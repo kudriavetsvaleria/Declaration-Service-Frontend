@@ -15,7 +15,7 @@ export default function DashboardPage() {
       const data = await listDeclarations();
       setItems(data);
     } catch (e: any) {
-      setError(e?.message ?? "Ошибка загрузки");
+      setError(e?.message ?? "Помилка завантаження");
     }
   }
 
@@ -27,7 +27,7 @@ export default function DashboardPage() {
       await load();
       nav(`/declarations/${created.id}`);
     } catch (e: any) {
-      setError(e?.message ?? "Ошибка создания");
+      setError(e?.message ?? "Помилка створення декларації");
     } finally {
       setLoading(false);
     }
@@ -39,25 +39,26 @@ export default function DashboardPage() {
 
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: 24, fontFamily: "system-ui" }}>
-      <h1>Dashboard</h1>
+      <h1>Панель</h1>
 
       <button onClick={onCreate} disabled={loading} style={{ padding: "10px 14px" }}>
-        {loading ? "Создаём..." : "Создать декларацию"}
+        {loading ? "Створюємо..." : "Створити декларацію"}
       </button>
 
       <button onClick={load} style={{ padding: "10px 14px", marginLeft: 8 }}>
-        Обновить список
+        Оновити список
       </button>
 
       {error && (
         <div style={{ marginTop: 16, color: "crimson" }}>
-          <b>Ошибка:</b> {error}
+          <b>Помилка:</b> {error}
         </div>
       )}
 
-      <h3 style={{ marginTop: 16 }}>Мои декларации</h3>
+      <h3 style={{ marginTop: 16 }}>Мої декларації</h3>
+
       {items.length === 0 ? (
-        <p>Пока нет деклараций. Нажми “Создать декларацию”.</p>
+        <p>Поки що немає декларацій. Натисніть «Створити декларацію».</p>
       ) : (
         <ul>
           {items.map((x) => (

@@ -22,3 +22,21 @@ export function listDeclarations() {
 export function getDeclaration(id: string) {
   return api<DeclarationDto>(`/api/v1/declarations/${id}`);
 }
+
+export type UpdateDeclarationRequest = {
+  taxYear: number;
+  countryCode: string;
+};
+
+export function updateDeclaration(id: string, req: UpdateDeclarationRequest) {
+  return api<DeclarationDto>(`/api/v1/declarations/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(req),
+  });
+}
+
+export function submitDeclaration(id: string) {
+  return api<DeclarationDto>(`/api/v1/declarations/${id}/submit`, {
+    method: "POST",
+  });
+}
