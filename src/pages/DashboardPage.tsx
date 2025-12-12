@@ -3,6 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import { createDeclaration, listDeclarations } from "../api/declarations";
 import type { DeclarationDto } from "../api/declarations";
 
+function statusUa(status: string) {
+  if (status === "Draft") return "Чернетка";
+  if (status === "Completed") return "Зафіксовано";
+  return status;
+}
+
 export default function DashboardPage() {
   const nav = useNavigate();
   const [items, setItems] = useState<DeclarationDto[]>([]);
@@ -38,40 +44,56 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: 24, fontFamily: "system-ui" }}>
-      <h1>Панель</h1>
+    <div className="container">
+      <div className="stack">
+        <div className="card">
+          <div className="stack">
+            <div>
+              <h1 className="h1">Панель</h1>
+              <div className="muted">Керуйте чернетками та зафіксованими деклараціями.</div>
+            </div>
 
-      <button onClick={onCreate} disabled={loading} style={{ padding: "10px 14px" }}>
-        {loading ? "Створюємо..." : "Створити декларацію"}
-      </button>
+            <div className="row">
+              <button className="btn btn-primary" onClick={onCreate} disabled={loading}>
+                {loading ? "Створюємо..." : "Створити декларацію"}
+              </button>
+              <button className="btn" onClick={load}>
+                Оновити список
+              </button>
+            </div>
 
-      <button onClick={load} style={{ padding: "10px 14px", marginLeft: 8 }}>
-        Оновити список
-      </button>
-
-      {error && (
-        <div style={{ marginTop: 16, color: "crimson" }}>
-          <b>Помилка:</b> {error}
+            {error && (
+              <div className="alert">
+                <b>Помилка:</b> {error}
+              </div>
+            )}
+          </div>
         </div>
-      )}
 
-      <h3 style={{ marginTop: 16 }}>Мої декларації</h3>
+        <div className="card">
+          <div className="stack">
+            <h2 className="h2">Мої декларації</h2>
 
-      {items.length === 0 ? (
-        <p>Поки що немає декларацій. Натисніть «Створити декларацію».</p>
-      ) : (
-        <ul>
-          {items.map((x) => (
-            <li key={x.id}>
-              <Link to={`/declarations/${x.id}`}>
-                {x.countryCode} {x.taxYear}
-              </Link>{" "}
-              — {x.status}
-              <div style={{ fontSize: 12, opacity: 0.8 }}>{x.id}</div>
-            </li>
-          ))}
-        </ul>
-      )}
+            {items.length === 0 ? (
+              <div className="muted">Поки що немає декларацій. Натисніть «Створити декларацію».</div>
+            ) : (
+              <ul className="list">
+                {items.map((x) => (
+                  <li key={x.id} style={{ marginBottom: 10 }}>
+                    <div className="row" style={{ justifyContent: "space-between" }}>
+                      <Link to={`/declarations/${x.id}`}>
+                        {x.countryCode} {x.taxYear}
+                      </Link>
+                      <span className="badge">{statusUa(x.status)}</span>
+                    </div>
+                    <div className="small">{x.id}</div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

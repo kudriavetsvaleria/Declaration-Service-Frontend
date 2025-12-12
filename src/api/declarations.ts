@@ -36,7 +36,8 @@ export function updateDeclaration(id: string, req: UpdateDeclarationRequest) {
 }
 
 export function submitDeclaration(id: string) {
-  return api<DeclarationDto>(`/api/v1/declarations/${id}/submit`, {
+  return api<DeclarationDto>(`/api/v1/declarations/${id}/complete`, {
     method: "POST",
   });
 }
+

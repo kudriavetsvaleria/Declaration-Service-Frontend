@@ -5,9 +5,12 @@ import DeclarationPage from "./pages/DeclarationPage";
 export default function App() {
   return (
     <div>
-      <header style={{ padding: 16, borderBottom: "1px solid #333" }}>
-        <div style={{ maxWidth: 720, margin: "0 auto", display: "flex", gap: 12 }}>
-          <Link to="/dashboard">Dashboard</Link>
+      <header className="header">
+        <div className="header-inner">
+          <div className="brand">Declaration Service</div>
+          <nav className="nav">
+            <Link to="/dashboard">Панель</Link>
+          </nav>
         </div>
       </header>
 

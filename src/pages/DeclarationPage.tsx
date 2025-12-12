@@ -3,6 +3,12 @@ import { Link, useParams } from "react-router-dom";
 import { getDeclaration, submitDeclaration, updateDeclaration } from "../api/declarations";
 import type { DeclarationDto } from "../api/declarations";
 
+function statusUa(status: string) {
+  if (status === "Draft") return "Чернетка";
+  if (status === "Completed") return "Зафіксовано";
+  return status;
+}
+
 export default function DeclarationPage() {
   const { id } = useParams();
 
@@ -16,7 +22,7 @@ export default function DeclarationPage() {
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const canSubmit = useMemo(() => item?.status !== "Submitted", [item]);
+  const canComplete = useMemo(() => item?.status !== "Completed", [item]);
 
   async function load() {
     if (!id) return;
@@ -38,7 +44,6 @@ export default function DeclarationPage() {
   async function onSave() {
     if (!id) return;
 
-    // простая валидация на фронте
     const cc = countryCode.trim().toUpperCase();
     if (cc.length !== 2) {
       setError("Код країни має містити 2 літери (наприклад: PL).");
@@ -62,7 +67,7 @@ export default function DeclarationPage() {
     }
   }
 
-  async function onSubmit() {
+  async function onComplete() {
     if (!id) return;
 
     setSubmitting(true);
@@ -79,109 +84,111 @@ export default function DeclarationPage() {
   }
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto", padding: 24, fontFamily: "system-ui" }}>
-      <Link to="/dashboard">← Назад</Link>
-
-      <h1 style={{ marginTop: 12 }}>Декларація</h1>
-
-      {error && (
-        <div style={{ marginTop: 12, color: "crimson" }}>
-          <b>Помилка:</b> {error}
+    <div className="container">
+      <div className="stack">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <Link to="/dashboard">← Назад</Link>
+          {item && <span className="badge">Статус: {statusUa(item.status)}</span>}
         </div>
-      )}
 
-      {!item && !error && <p>Завантаження...</p>}
+        <div className="card">
+          <div className="stack">
+            <div>
+              <h1 className="h1" style={{ fontSize: 34 }}>Декларація</h1>
+              <div className="muted">Перегляд, редагування та фіксація даних.</div>
+            </div>
 
-      {item && (
-        <div style={{ marginTop: 12 }}>
-          <p>
-            <b>ID:</b> <code>{item.id}</code>
-          </p>
-
-          <p>
-            <b>Статус:</b> {item.status}
-          </p>
-
-          <p>
-            <b>Створено:</b> {new Date(item.createdAtUtc).toLocaleString()}
-          </p>
-
-          <hr style={{ opacity: 0.2, margin: "16px 0" }} />
-
-          {!isEditing ? (
-            <>
-              <p>
-                <b>Країна:</b> {item.countryCode}
-              </p>
-              <p>
-                <b>Рік:</b> {item.taxYear}
-              </p>
-
-              <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-                <button onClick={() => setIsEditing(true)} style={{ padding: "10px 14px" }}>
-                  Редагувати
-                </button>
-
-                <button
-                  onClick={onSubmit}
-                  disabled={!canSubmit || submitting}
-                  style={{ padding: "10px 14px" }}
-                  title={!canSubmit ? "Декларація вже зафіксована" : ""}
-                >
-                  {submitting ? "Фіксуємо..." : "Зафіксувати декларацію"}
-                </button>
-
-                <button onClick={load} style={{ padding: "10px 14px" }}>
-                  Оновити
-                </button>
+            {error && (
+              <div className="alert">
+                <b>Помилка:</b> {error}
               </div>
-            </>
-          ) : (
-            <>
-              <div style={{ display: "grid", gap: 12, maxWidth: 320 }}>
-                <label style={{ display: "grid", gap: 6 }}>
-                  <span><b>Країна</b> (код 2 літери)</span>
-                  <input
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    placeholder="PL"
-                    style={{ padding: "10px 12px" }}
-                  />
-                </label>
+            )}
 
-                <label style={{ display: "grid", gap: 6 }}>
-                  <span><b>Рік</b></span>
-                  <input
-                    type="number"
-                    value={taxYear}
-                    onChange={(e) => setTaxYear(Number(e.target.value))}
-                    style={{ padding: "10px 12px" }}
-                  />
-                </label>
-              </div>
+            {!item && !error && <div className="muted">Завантаження...</div>}
 
-              <div style={{ display: "flex", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
-                <button onClick={onSave} disabled={saving} style={{ padding: "10px 14px" }}>
-                  {saving ? "Зберігаємо..." : "Зберегти"}
-                </button>
+            {item && (
+              <>
+                <div className="kv">
+                  <b>ID</b> <code>{item.id}</code>
+                  <b>Створено</b> <span>{new Date(item.createdAtUtc).toLocaleString()}</span>
+                </div>
 
-                <button
-                  onClick={() => {
-                    setIsEditing(false);
-                    // вернуть значения к серверным
-                    setCountryCode(item.countryCode);
-                    setTaxYear(item.taxYear);
-                    setError(null);
-                  }}
-                  style={{ padding: "10px 14px" }}
-                >
-                  Скасувати
-                </button>
-              </div>
-            </>
-          )}
+                <hr className="hr" />
+
+                {!isEditing ? (
+                  <>
+                    <div className="kv">
+                      <b>Країна</b> <span>{item.countryCode}</span>
+                      <b>Рік</b> <span>{item.taxYear}</span>
+                    </div>
+
+                    <div className="row" style={{ marginTop: 10 }}>
+                      <button className="btn" onClick={() => setIsEditing(true)}>
+                        Редагувати
+                      </button>
+
+                      <button
+                        className="btn btn-primary"
+                        onClick={onComplete}
+                        disabled={!canComplete || submitting}
+                        title={!canComplete ? "Декларація вже зафіксована" : ""}
+                      >
+                        {submitting ? "Фіксуємо..." : "Зафіксувати декларацію"}
+                      </button>
+
+                      <button className="btn" onClick={load}>
+                        Оновити
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="row">
+                      <label style={{ display: "grid", gap: 6 }}>
+                        <span className="muted"><b>Країна</b> (код 2 літери)</span>
+                        <input
+                          className="input"
+                          value={countryCode}
+                          onChange={(e) => setCountryCode(e.target.value)}
+                          placeholder="PL"
+                        />
+                      </label>
+
+                      <label style={{ display: "grid", gap: 6 }}>
+                        <span className="muted"><b>Рік</b></span>
+                        <input
+                          className="input"
+                          type="number"
+                          value={taxYear}
+                          onChange={(e) => setTaxYear(Number(e.target.value))}
+                        />
+                      </label>
+                    </div>
+
+                    <div className="row" style={{ marginTop: 8 }}>
+                      <button className="btn btn-primary" onClick={onSave} disabled={saving}>
+                        {saving ? "Зберігаємо..." : "Зберегти"}
+                      </button>
+
+                      <button
+                        className="btn"
+                        onClick={() => {
+                          setIsEditing(false);
+                          setCountryCode(item.countryCode);
+                          setTaxYear(item.taxYear);
+                          setError(null);
+                        }}
+                      >
+                        Скасувати
+                      </button>
+                    </div>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
