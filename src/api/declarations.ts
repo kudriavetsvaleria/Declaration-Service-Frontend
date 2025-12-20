@@ -2,16 +2,24 @@ import { api } from "./http";
 
 export type DeclarationDto = {
   id: string;
+  userId: string;
   taxYear: number;
   countryCode: string;
   status: string;
   createdAtUtc: string;
+  updatedAtUtc?: string;
+  submittedAtUtc?: string;
 };
 
-export function createDeclaration() {
+export type CreateDeclarationRequest = {
+  taxYear: number;
+  countryCode: string;
+};
+
+export function createDeclaration(req?: CreateDeclarationRequest) {
   return api<DeclarationDto>("/api/v1/declarations", {
     method: "POST",
-    body: JSON.stringify({ taxYear: 2025, countryCode: "PL" }),
+    body: JSON.stringify(req || { taxYear: new Date().getFullYear(), countryCode: "PL" }),
   });
 }
 
@@ -36,7 +44,7 @@ export function updateDeclaration(id: string, req: UpdateDeclarationRequest) {
 }
 
 export function submitDeclaration(id: string) {
-  return api<DeclarationDto>(`/api/v1/declarations/${id}/complete`, {
+  return api<DeclarationDto>(`/api/v1/declarations/${id}/submit`, {
     method: "POST",
   });
 }

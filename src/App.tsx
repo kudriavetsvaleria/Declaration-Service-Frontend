@@ -1,24 +1,32 @@
-import { Link, Route, Routes } from "react-router-dom";
-import DashboardPage from "./pages/DashboardPage";
-import DeclarationPage from "./pages/DeclarationPage";
+import { Routes, Route } from 'react-router-dom';
+import { useState } from 'react';
+import { Layout } from './components/Layout';
+import { HomePage } from './pages/HomePage';
+import { ProfilePage } from './pages/ProfilePage';
+import { TaxQuestionnaire } from './pages/TaxQuestionnaire';
+import { FAQPage } from './pages/FAQPage';
+import { SupportPage } from './pages/SupportPage';
+import { UserProfile } from '@/types';
 
-export default function App() {
+function App() {
+  const [userProfile, setUserProfile] = useState<UserProfile>({
+    country: '',
+    incomeType: '',
+    employmentStatus: '',
+    annualIncome: '',
+  });
+
   return (
-    <div>
-      <header className="header">
-        <div className="header-inner">
-          <div className="brand">Declaration Service</div>
-          <nav className="nav">
-            <Link to="/dashboard">Панель</Link>
-          </nav>
-        </div>
-      </header>
-
-      <Routes>
-        <Route path="/" element={<DashboardPage />} />
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/declarations/:id" element={<DeclarationPage />} />
-      </Routes>
-    </div>
+    <Routes>
+      <Route path="/" element={<Layout />}>
+        <Route index element={<HomePage />} />
+        <Route path="profile" element={<ProfilePage userProfile={userProfile} onUpdateProfile={setUserProfile} />} />
+        <Route path="calculate" element={<TaxQuestionnaire initialData={userProfile} onComplete={setUserProfile} />} />
+        <Route path="faq" element={<FAQPage />} />
+        <Route path="support" element={<SupportPage />} />
+      </Route>
+    </Routes>
   );
 }
+
+export default App;
