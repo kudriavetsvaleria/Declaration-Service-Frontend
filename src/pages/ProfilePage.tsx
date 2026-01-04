@@ -252,9 +252,6 @@ export function ProfilePage({ userProfile, onUpdateProfile }: ProfilePageProps) 
                     <SelectContent>
                       <SelectItem value="uk">Українська</SelectItem>
                       <SelectItem value="en">English</SelectItem>
-                      <SelectItem value="de">Deutsch</SelectItem>
-                      <SelectItem value="nl">Nederlands</SelectItem>
-                      <SelectItem value="pl">Polski</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

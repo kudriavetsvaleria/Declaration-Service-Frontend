@@ -1,6 +1,5 @@
-import { BookOpen, ExternalLink, Globe, FileText, ArrowRight, Building2, Scale } from 'lucide-react';
+import { BookOpen, ExternalLink, Globe, FileText, ArrowRight, Building2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { useLanguage } from '../i18n/LanguageContext';
 
 export function SupportPage() {

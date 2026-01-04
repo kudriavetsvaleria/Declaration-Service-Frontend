@@ -7,11 +7,15 @@ import { ThemeProvider } from "./components/ThemeProvider";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ToastProvider } from "./components/ToastProvider";
 import { LanguageProvider } from '@/i18n/LanguageContext'; // Added import for LanguageProvider
+import { preloadExchangeRates } from '@/lib/tax/exchange-rates';
 import "./index.css";
 
 // Initialize theme from localStorage
 const savedTheme = localStorage.getItem("theme") || "dark";
 document.documentElement.setAttribute("data-theme", savedTheme);
+
+// Preload exchange rates on app startup
+preloadExchangeRates();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

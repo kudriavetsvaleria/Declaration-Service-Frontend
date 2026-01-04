@@ -1,0 +1,260 @@
+export type ResidenceStatus = 'RESIDENT' | 'NON_RESIDENT' | 'UNCERTAIN';
+export type ObligationVerdict = 'MUST_FILE' | 'LIKELY_MUST_FILE' | 'LIKELY_NO_FILE' | 'UNCERTAIN';
+export type ConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW';
+export type Severity = 'INFO' | 'WARNING' | 'BLOCKING';
+
+export interface TaxProfile {
+    meta: { version: string };
+    taxYear: number;
+    residencePeriods: Array<{ country: string; start: string; end: string }>;
+    hasWorkLocationMismatch: boolean;
+    workPeriods: Array<{ country: string; start: string; end: string }>;
+    centerOfVitalInterests: string;
+
+    // Status in Bulgaria (for Ukrainians)
+    residenceStatus?: {
+        type: 'TEMPORARY_PROTECTION' | 'WORK_VISA' | 'FAMILY_VISA' | 'PERMANENT_RESIDENCE' | 'OTHER';
+        issueDate?: string; // YYYY-MM-DD
+        expiryDate?: string; // YYYY-MM-DD (if applicable)
+        otherDescription?: string; // If OTHER
+    };
+
+    isSelfInsured: 'YES' | 'NO' | 'UNKNOWN';
+    
+    // Employment type (for social insurance)
+    employmentType?: 'EMPLOYEE' | 'SELF_EMPLOYED' | 'BUSINESS_OWNER' | 'UNEMPLOYED';
+    socialInsurance?: {
+        isRegisteredInBG: boolean;
+        isVoluntary: boolean;
+        contributionsPaidInBG?: number;
+        contributionsPaidInUkraine?: number; // For potential credit
+    };
+
+    employers: Array<{
+        id: string;
+        name: string;
+        country: string;
+        isBgEmployer: boolean;
+        didEqualization?: boolean;
+    }>;
+
+    incomes: Array<{
+        id: string;
+        employerId?: string;
+        category: 'EMPLOYMENT' | 'FREELANCE' | 'RENT' | 'DIVIDEND' | 'INTEREST' | 'PENSION' | 'ROYALTY' | 'PROPERTY_SALE' | 'OTHER';
+        sourceCountry: string;
+        workCountry?: string;
+        date?: string;
+        grossAmount: number;
+        currency?: string;
+        taxWithheld: number;
+        taxPaidCountry?: string;
+        hasProofOfTax: boolean;
+        isFinalTax?: boolean;
+        // For Ukrainian income
+        isFromUkraine?: boolean;
+        taxPaidInUkraine?: number; // Amount of taxes paid in Ukraine
+        taxPaidInUkraineCurrency?: string;
+        hasUkraineTaxCertificate?: boolean; // Has certificate from Ukrainian tax office
+    }>;
+    
+    // Assets in Ukraine
+    ukraineAssets?: {
+        hasProperty: boolean;
+        propertyTypes?: Array<'APARTMENT' | 'HOUSE' | 'LAND'>;
+        propertyRentalIncome?: number; // Rental income from property
+        hasBankAccounts: boolean;
+        bankInterestIncome?: number; // Interest from deposits
+        hasBusiness: boolean;
+        businessOwnership?: number; // Percentage of ownership
+        businessType?: string;
+        businessDividends?: number;
+        soldAssets: boolean;
+        soldAssetsDetails?: Array<{
+            type: string;
+            saleAmount: number;
+            taxPaidInUkraine: number;
+        }>;
+    };
+    
+    // Financial assistance
+    financialAssistance?: {
+        receivedGovernmentAid: boolean;
+        governmentAidDetails?: Array<{
+            type: string;
+            amount: number;
+            currency: string;
+        }>;
+        receivedTransfers: boolean;
+        transferDetails?: Array<{
+            from: 'RELATIVES' | 'FRIENDS' | 'OTHER';
+            amount: number;
+            currency: string;
+        }>;
+        receivedHumanitarianAid: boolean;
+    };
+
+    documents: Array<{
+        id: string;
+        type: string;
+        relatedIncomeId?: string;
+        uploaded?: boolean;
+    }>;
+
+    triggers: {
+        loans: { givenTotal: number; receivedTotal: number; outstandingTotal: number };
+        foreignShares: boolean;
+        foreignProperty: boolean;
+    };
+
+    // Bulgarian Tax Deductions and Credits (2024)
+    deductions: {
+        // Children deductions: 600 BGN for 1 child, 1200 for 2, 1800 for 3+
+        // Only for children under 18 OR adults who don't work/study
+        children: Array<{
+            id: string;
+            birthDate: string; // YYYY-MM-DD
+            isDisabled?: boolean; // 50%+ disability
+            isWorking?: boolean; // If adult (18+), is the child working?
+            isStudying?: boolean; // If adult (18+), is the child studying?
+        }>;
+        
+        // Disability deduction (for taxpayer or dependents with 50%+ disability)
+        hasDisability: boolean;
+        disabilityPercentage?: number; // 50-100
+        
+        // Mortgage interest deduction (for young families under 35)
+        mortgageInterest: {
+            hasMortgage: boolean;
+            isYoungFamily: boolean; // Under 35 years old
+            interestPaid: number; // Annual interest paid in BGN
+            propertyType?: 'PRIMARY' | 'SECONDARY'; // Primary residence only
+        };
+        
+        // Education expenses
+        education: {
+            hasEducationExpenses: boolean;
+            expenses: Array<{
+                id: string;
+                type: 'SELF' | 'CHILD' | 'SPOUSE';
+                amount: number; // In BGN
+                description?: string;
+            }>;
+        };
+        
+        // Voluntary pension and health insurance contributions
+        voluntaryContributions: {
+            pension: number; // Annual voluntary pension contributions in BGN
+            health: number; // Annual voluntary health insurance in BGN
+        };
+        
+        // Charitable donations
+        donations: Array<{
+            id: string;
+            organization: string;
+            amount: number; // In BGN
+            isPublicBenefit?: boolean; // Public benefit organizations get higher deduction
+        }>;
+        
+        // Home renovation expenses (with contractor)
+        homeRenovation: {
+            hasRenovation: boolean;
+            amount: number; // In BGN
+            contractorName?: string;
+        };
+        
+        // EU subsidies (for farmers)
+        euSubsidies: {
+            received: boolean;
+            amount: number; // In BGN
+        };
+        
+        // Cashless payment discount (5% discount if filing online before March 31)
+        earlyFilingDiscount: boolean;
+    };
+
+    submissionIntent: 'FILE_NOW' | 'INSTRUCTIONS' | 'SELF';
+}
+
+export interface TaxFacts {
+    daysInBulgaria: number;
+    hasForeignIncome: boolean;
+    mayBeSelfInsured: boolean;
+    isSelfInsured: boolean;
+}
+
+export interface ResidenceResult {
+    status: ResidenceStatus;
+    confidence: ConfidenceLevel;
+    reasons: string[];
+}
+
+export interface RiskFlags {
+    sourceRuleNeedsVerification: boolean;
+    loanThresholdsExceeded: boolean;
+    foreignAssetDisclosure: boolean;
+    workCountryUndefined: boolean;
+    brokenResidencyLogic: boolean;
+}
+
+export interface ObligationResult {
+    verdict: ObligationVerdict;
+    obligationConfidence: ConfidenceLevel;
+    reasons: string[];
+    annexes: string[];
+    riskFlags: RiskFlags;
+}
+
+export const DEFAULT_PROFILE: TaxProfile = {
+    meta: { version: '3.3.0' },
+    taxYear: 2024,
+    residencePeriods: [],
+    hasWorkLocationMismatch: false,
+    workPeriods: [],
+    centerOfVitalInterests: 'UNCERTAIN',
+    residenceStatus: undefined,
+    isSelfInsured: 'NO',
+    employmentType: undefined,
+    socialInsurance: undefined,
+    employers: [],
+    incomes: [],
+    documents: [],
+    triggers: {
+        loans: { givenTotal: 0, receivedTotal: 0, outstandingTotal: 0 },
+        foreignShares: false,
+        foreignProperty: false
+    },
+    deductions: {
+        children: [],
+        hasDisability: false,
+        disabilityPercentage: undefined,
+        mortgageInterest: {
+            hasMortgage: false,
+            isYoungFamily: false,
+            interestPaid: 0,
+            propertyType: undefined
+        },
+        education: {
+            hasEducationExpenses: false,
+            expenses: []
+        },
+        voluntaryContributions: {
+            pension: 0,
+            health: 0
+        },
+        donations: [],
+        homeRenovation: {
+            hasRenovation: false,
+            amount: 0,
+            contractorName: undefined
+        },
+        euSubsidies: {
+            received: false,
+            amount: 0
+        },
+        earlyFilingDiscount: false
+    },
+    ukraineAssets: undefined,
+    financialAssistance: undefined,
+    submissionIntent: 'INSTRUCTIONS'
+};

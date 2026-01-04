@@ -21,7 +21,7 @@ function App() {
       <Route path="/" element={<Layout />}>
         <Route index element={<HomePage />} />
         <Route path="profile" element={<ProfilePage userProfile={userProfile} onUpdateProfile={setUserProfile} />} />
-        <Route path="calculate" element={<TaxQuestionnaire initialData={userProfile} onComplete={setUserProfile} />} />
+        <Route path="calculate" element={<TaxQuestionnaire />} />
         <Route path="faq" element={<FAQPage />} />
         <Route path="support" element={<SupportPage />} />
       </Route>
