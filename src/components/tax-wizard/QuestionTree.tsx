@@ -2,43 +2,13 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import { CheckCircle2, Circle, Lock, ArrowRightCircle } from 'lucide-react';
 import { WizardNodeDisplay, StepId } from '@/lib/wizard/types';
-import { useLanguage } from '@/i18n/LanguageContext';
 
 interface QuestionTreeProps {
     nodes: WizardNodeDisplay[];
     onNodeClick: (id: StepId) => void;
 }
 
-// Mapping from step IDs to translation keys
-const STEP_TRANSLATION_KEYS: Record<StepId, string> = {
-    'residence_country': 'wizard.residence_country.title',
-    'residence_status': 'wizard.residence_status.title',
-    'residence_year': 'wizard.residence_year.title',
-    'residence_dates': 'wizard.residence_dates.title',
-    'work_mismatch_check': 'wizard.work_mismatch.title',
-    'work_mismatch_details': 'wizard.work_details.title',
-    'residence_vital_interests': 'wizard.vital_interests.title',
-    'income_intro': 'wizard.income.title',
-    'income_list': 'wizard.income.detailsTitle',
-    'assets_ukraine': 'wizard.assets_ukraine.title',
-    'social_insurance': 'wizard.social_insurance.title',
-    'financial_assistance': 'wizard.financial_assistance.title',
-    'deductions_health_insurance': 'wizard.deductions.socialHealthTitle',
-    'deductions_loans': 'wizard.deductions.loansTitle',
-    'deductions_foreign_assets': 'wizard.deductions.assetsTitle',
-    'deductions_children': 'wizard.deductions.childrenTitle',
-    'deductions_disability': 'wizard.deductions.disabilityTitle',
-    'deductions_mortgage': 'wizard.deductions.mortgageTitle',
-    'deductions_education': 'wizard.deductions.educationTitle',
-    'deductions_voluntary': 'wizard.deductions.voluntaryTitle',
-    'deductions_donations': 'wizard.deductions.donationsTitle',
-    'deductions_renovation': 'wizard.deductions.renovationTitle',
-    'deductions_early_filing': 'wizard.deductions.earlyFilingTitle',
-    'summary': 'wizard.summary.title',
-};
-
 export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick }) => {
-    const { t } = useLanguage();
     return (
         <div className="space-y-1">
             {nodes.map((node) => {
@@ -64,7 +34,7 @@ export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick }
                         </div>
 
                         <div className="flex-1 truncate">
-                            {t(STEP_TRANSLATION_KEYS[node.id]) || node.title}
+                            {node.title}
                         </div>
 
                         {node.status === 'current' && (

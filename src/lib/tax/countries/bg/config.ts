@@ -16,11 +16,11 @@ export const BG_TAX_CONFIG = {
         total: 0.1638 // Total employee portion
     },
 
-    // Thresholds
+    // Thresholds (in EUR)
     thresholds: {
-        loansDeclarable: 10000, // BGN - loans above this must be declared
-        minInsurableIncome: 933, // BGN per month (2024)
-        maxInsurableIncome: 3750, // BGN per month (2024)
+        loansDeclarable: 5000, // EUR - loans above this must be declared (10000 BGN ≈ 5000 EUR)
+        minInsurableIncome: 477, // EUR per month (2024) (933 BGN ≈ 477 EUR)
+        maxInsurableIncome: 1918, // EUR per month (2024) (3750 BGN ≈ 1918 EUR)
     },
 
     // Filing deadlines
@@ -33,8 +33,8 @@ export const BG_TAX_CONFIG = {
     annexes: ['1', '2', '3', '4', '5', '6', '8'],
 
     // Currency
-    currency: 'BGN',
-    euroRate: 1.95583 // Fixed EUR/BGN rate
+    currency: 'EUR',
+    euroRate: 1.0 // EUR is now the base currency for Bulgaria
 };
 
 // Residence rules for Bulgaria

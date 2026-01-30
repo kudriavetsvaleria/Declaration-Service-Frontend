@@ -7,31 +7,32 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
-import { Info, Globe } from 'lucide-react';
-import { CurrencySelector } from '@/components/ui/currency-selector';
+import { Info } from 'lucide-react';
 
-export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepId, displayCurrency = 'EUR', setDisplayCurrency }) => {
+export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
 
-    // --- HEALTH INSURANCE ---
-    if (stepId === 'deductions_health_insurance') {
-        return (
-            <div className="space-y-6 animate-in fade-in duration-500 max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.socialHealthTitle') || 'Health Insurance Status'}</h3>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
-                </div>
+    // Overview step
+    if (stepId === 'deductions_intro') {
+
+    const updateLoans = (field: 'givenTotal' | 'receivedTotal' | 'outstandingTotal', value: number) => {
+        setProfile(prev => ({
+            ...prev,
+            triggers: {
+                ...prev.triggers,
+                loans: {
+                    ...prev.triggers.loans,
+                    [field]: value
+                }
+            }
+        }));
+    };
+
+    return (
+        <div className="space-y-8 animate-in fade-in duration-500">
+            {/* Health Insurance Status */}
+            <div>
+                <h3 className="text-lg font-medium mb-4">{t('wizard.deductions.socialHealthTitle')}</h3>
                 <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base">{t('wizard.deductions.selfInsuredTitle')}</CardTitle>
@@ -61,41 +62,12 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                     </CardContent>
                 </Card>
             </div>
-        );
-    }
 
-    // --- LOANS ---
-    if (stepId === 'deductions_loans') {
-        const updateLoans = (field: 'givenTotal' | 'receivedTotal' | 'outstandingTotal', value: number) => {
-            setProfile(prev => ({
-                ...prev,
-                triggers: {
-                    ...prev.triggers,
-                    loans: {
-                        ...prev.triggers.loans,
-                        [field]: value
-                    }
-                }
-            }));
-        };
+            <Separator />
 
-        return (
-            <div className="space-y-6 animate-in fade-in duration-500 max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.loansTitle') || 'Loans & Financials'}</h3>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
-                </div>
+            {/* Loans */}
+            <div>
+                <h3 className="text-lg font-medium mb-4">{t('wizard.deductions.loansTitle')}</h3>
                 <Card>
                     <CardHeader className="pb-3">
                         <CardTitle className="text-base">{t('wizard.deductions.loansDeclarable')}</CardTitle>
@@ -136,28 +108,10 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                     </CardContent>
                 </Card>
             </div>
-        );
-    }
 
-    // --- FOREIGN ASSETS ---
-    if (stepId === 'deductions_foreign_assets') {
-        return (
-            <div className="space-y-6 animate-in fade-in duration-500 max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.assetsTitle') || 'Foreign Assets'}</h3>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
-                </div>
+            {/* Foreign Assets */}
+            <div>
+                <h3 className="text-lg font-medium mb-4">{t('wizard.deductions.assetsTitle')}</h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Card className="flex flex-row items-center justify-between p-6">
                         <div className="space-y-0.5">
@@ -181,6 +135,7 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                     </Card>
                 </div>
             </div>
+        </div>
         );
     }
 
@@ -189,22 +144,8 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.earlyFilingTitle') || 'Early Filing Discount'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.earlyFilingSubtitle') || 'If you file your tax declaration online before March 31 and have no outstanding tax obligations, you can receive a 5% discount (maximum 500 BGN).'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.earlyFilingTitle') || 'Early Filing Discount'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.earlyFilingSubtitle') || 'If you file your tax declaration online before March 31 and have no outstanding tax obligations, you can receive a 5% discount (maximum 500 BGN).'}</p>
                 </div>
 
                 <Card>

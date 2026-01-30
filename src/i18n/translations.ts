@@ -8,14 +8,13 @@ const en = {
         calculate: 'Calculate',
         faq: 'FAQ',
         support: 'Resources',
-        appName: 'EU Tax Assistant for Ukrainians',
+        appName: 'EuroTax Helper',
     },
     common: {
         saved: 'Saved successfully',
         selectCountry: 'Select country...',
         yes: 'Yes',
-        no: 'No',
-        of: 'of'
+        no: 'No'
     },
     wizard: {
         add: 'Add',
@@ -24,16 +23,15 @@ const en = {
         dateEnd: 'End Date',
         country: 'Country',
         optional: 'Optional',
-        sidebarTitle: 'My Tax Journey',
-        mobileTitle: 'Tax Wizard',
-        progress: 'Progress',
-        menu: 'Menu',
-        closeMenu: 'Close Menu',
-        close: 'Close',
-        backButton: 'Back',
-        nextButton: 'Next',
-        saveDraft: 'Save Draft',
 
+        residence_country: {
+            title: 'Tax Residence Country',
+            subtitle: 'Select the country for your tax declaration. Supported: Bulgaria, Poland.'
+        },
+        residence_status: {
+            title: 'Residence Status',
+            subtitle: 'What is your residence status in the selected country?'
+        },
         residence_year: {
             title: 'Tax Year',
             subtitle: 'Select the year for your tax declaration.',
@@ -42,56 +40,51 @@ const en = {
         },
         residence_dates: {
             title: 'Periods of Residence',
-            subtitle: 'Specify your residence periods in Bulgaria. If you were not in Bulgaria for the entire year or left and returned, you can add multiple periods.',
-            country: 'Country',
-            startDate: 'Start Date',
-            endDate: 'End Date',
-            addPeriod: 'Add Period',
-            multiplePeriodsNote: 'You can add multiple periods if you left and returned to Bulgaria during the tax year.'
-        },
-        residence_country: {
-            title: 'Tax Residence Country',
-            subtitle: 'Select the country for your tax declaration. Currently only Bulgaria is supported.',
-            addCountry: 'Add Country',
-            searchCountry: 'Search country...',
-            noCountryFound: 'No country found.'
+            subtitle: 'Specify your residence periods in the selected country.'
         },
         work_mismatch: {
             title: 'Did you work in a different country?',
-            subtitle: 'Sometimes while living in one country, you physically perform work in another.',
-            no: 'No, I worked in Bulgaria',
-            yes: 'Yes, I worked in a different country'
+            subtitle: 'Sometimes while living in one country, you physically perform work in another.'
         },
         work_details: {
-            title: 'Work Location Details',
-            subtitle: 'Where did you physically perform your work?',
-            country: 'Country',
-            start: 'Start',
-            end: 'End',
-            addWorkPeriod: 'Add Work Period'
+            title: 'Work Location Details'
         },
         vital_interests: {
             title: 'Center of Vital Interests',
-            subtitle: 'Where was your center of vital interests in 2024 (family, home, main economic ties)?',
-            bulgaria: 'Bulgaria',
-            abroad: 'Abroad',
-            uncertain: 'Uncertain / Other'
+            subtitle: 'Where was your center of vital interests in 2024 (family, home, main economic ties)?'
         },
-        residence_status: {
-            title: 'Residence Status in Bulgaria',
-            subtitle: 'What is your legal status in Bulgaria? This helps determine your tax obligations.',
-            type: 'Status Type',
-            selectStatus: 'Select status...',
-            issueDate: 'Issue Date',
-            expiryDate: 'Expiry Date (if applicable)',
-            otherDescription: 'Other Description',
-            types: {
-                TEMPORARY_PROTECTION: 'Temporary Protection',
-                WORK_VISA: 'Work Visa',
-                FAMILY_VISA: 'Family Visa',
-                PERMANENT_RESIDENCE: 'Permanent Residence',
-                OTHER: 'Other'
-            }
+        financial_assistance: {
+            bg: {
+                title: 'Financial Assistance',
+                desc: 'Did you receive any financial assistance?'
+            },
+            pl: {
+                title: 'Financial Assistance',
+                desc: 'Did you receive any financial assistance in Poland?'
+            },
+            question: 'Did you receive financial assistance?',
+            amount: 'Total Amount',
+            note: 'This step is optional. You can skip it if you didn\'t receive financial assistance.'
+        },
+        assets_ukraine: {
+            title: 'Assets in Ukraine',
+            subtitle: 'Do you have assets in Ukraine that need to be declared?',
+            property: 'Real Estate (Property)',
+            propertyDesc: 'Do you own apartments, houses, or land in Ukraine?',
+            propertyTypes: 'Property Types',
+            apartment: 'Apartment',
+            house: 'House',
+            land: 'Land',
+            rentalIncome: 'Rental Income (UAH, optional)',
+            bankAccounts: 'Bank Accounts',
+            bankAccountsDesc: 'Do you have bank accounts in Ukraine?',
+            business: 'Business',
+            businessDesc: 'Do you own a business in Ukraine?',
+            sales: 'Asset Sales',
+            salesDesc: 'Did you sell any assets in Ukraine during the tax year?',
+            salesAmount: 'Sale Amount (UAH)',
+            taxPaid: 'Tax Paid in Ukraine (UAH)',
+            note: 'Note: This information may be required for tax declaration purposes depending on your country of residence.'
         },
 
         residence: {
@@ -130,18 +123,16 @@ const en = {
             taxPaid: 'Tax Withheld/Paid',
             proof: 'Proof?',
             addSource: 'Add Income Source',
-            remove: 'Remove Income Source',
             totalGross: 'Total Gross',
             noSources: 'No income sources added yet.',
             checkAmount: 'Check amount',
             invalid: 'Invalid',
             negative: 'Negative',
-            // Ukrainian income specific fields
-            isFromUkraine: 'Income from Ukraine',
-            taxPaidInUkraine: 'Tax Paid in Ukraine',
-            hasUkraineTaxCertificate: 'Has Tax Certificate from Ukraine',
-            dtaInfo: 'Double Taxation Agreement',
-            dtaInfoText: 'Bulgaria and Ukraine have a double taxation agreement. Taxes paid in Ukraine may be credited against your Bulgarian tax obligation.',
+            period: {
+                month: 'Month',
+                year: 'Year',
+                hint: 'Select whether this amount is monthly or annual'
+            },
             cat: {
                 EMPLOYMENT: 'Employment',
                 FREELANCE: 'Freelance / Self-employed',
@@ -154,70 +145,25 @@ const en = {
                 OTHER: 'Other'
             }
         },
-        assets_ukraine: {
-            title: 'Assets in Ukraine',
-            subtitle: 'Do you own any assets in Ukraine (property, bank accounts, business)?',
-            hasProperty: 'Do you own property in Ukraine?',
-            propertyTypes: 'Property Types',
-            propertyRentalIncome: 'Rental Income from Property (BGN)',
-            hasBankAccounts: 'Do you have bank accounts in Ukraine?',
-            bankInterestIncome: 'Interest Income from Deposits (BGN)',
-            hasBusiness: 'Do you own a business in Ukraine?',
-            businessOwnership: 'Ownership Percentage (%)',
-            businessType: 'Business Type',
-            businessDividends: 'Dividends from Business (BGN)',
-            soldAssets: 'Did you sell assets in Ukraine this year?',
-            soldAssetsDetails: 'Sold Assets Details',
-            soldAssetType: 'Asset Type',
-            saleAmount: 'Sale Amount (BGN)',
-            taxPaidInUkraine: 'Tax Paid in Ukraine (BGN)',
-            addSoldAsset: 'Add Sold Asset',
-            propertyTypeApartment: 'Apartment',
-            propertyTypeHouse: 'House',
-            propertyTypeLand: 'Land'
-        },
-        social_insurance: {
-            title: 'Social Insurance',
-            subtitle: 'Information about your social insurance status in Bulgaria',
-            employmentType: 'Employment Type',
-            employmentTypes: {
-                EMPLOYEE: 'Employee',
-                SELF_EMPLOYED: 'Self-Employed',
-                BUSINESS_OWNER: 'Business Owner',
-                UNEMPLOYED: 'Unemployed'
-            },
-            isRegisteredInBG: 'Are you registered in Bulgarian social insurance system?',
-            isVoluntary: 'Are you paying voluntary contributions?',
-            contributionsPaidInBG: 'Contributions Paid in Bulgaria (BGN)',
-            contributionsPaidInUkraine: 'Contributions Paid in Ukraine (BGN)',
-            note: 'Note: If you are employed, your employer typically pays contributions. Self-employed individuals must register and pay themselves.'
-        },
-        financial_assistance: {
-            title: 'Financial Assistance and Transfers',
-            subtitle: 'Have you received any financial assistance or money transfers?',
-            receivedGovernmentAid: 'Did you receive government assistance from Bulgaria or EU?',
-            governmentAidDetails: 'Government Assistance Details',
-            aidType: 'Assistance Type',
-            aidAmount: 'Amount',
-            addAid: 'Add Assistance',
-            receivedTransfers: 'Did you receive money transfers from abroad (excluding income)?',
-            transferDetails: 'Transfer Details',
-            transferFrom: 'From',
-            transferFromTypes: {
-                RELATIVES: 'Relatives',
-                FRIENDS: 'Friends',
-                OTHER: 'Other'
-            },
-            transferAmount: 'Amount',
-            addTransfer: 'Add Transfer',
-            receivedHumanitarianAid: 'Did you receive humanitarian aid?',
-            note: 'Note: Not all transfers are taxable. Government assistance and humanitarian aid are typically not taxable.'
-        },
 
+        social_insurance: {
+            bg: {
+                title: 'Social Insurance',
+                desc: 'Are you registered in the social insurance system in Bulgaria?',
+                question: 'Are you self-insured in Bulgaria?'
+            },
+            pl: {
+                title: 'Social Insurance (ZUS)',
+                desc: 'Are you registered in the Polish social insurance system (ZUS)?',
+                question: 'Are you self-insured in Poland (ZUS)?',
+                contributionsPaid: 'Contributions Paid in Poland (PLN)',
+                note: 'Enter the total amount of ZUS contributions you paid in Poland during the tax year.'
+            }
+        },
         deductions: {
             socialHealthTitle: 'Social Security & Health',
             selfInsuredTitle: 'Self-Insured Status',
-            selfInsuredDesc: 'Are you self-insured in Bulgaria?',
+            selfInsuredDesc: 'Are you self-insured?',
             yes: 'Yes',
             noEmployer: 'No / Employer Insured',
             unsure: 'Unsure',
@@ -316,50 +262,10 @@ const en = {
 
         summary: {
             title: 'Tax Assessment Preview',
-            subtitle: 'Please verify your data below before calculating.',
-            preparingData: 'Preparing data...',
-            residencePeriod: 'Residence & Period',
-            incomeSources: 'Income Sources',
-            edit: 'Edit',
-            taxYear: 'Tax Year',
-            noIncomeDeclared: 'No income declared.',
-            confirmMessage: 'By clicking below, you confirm that the data entered is complete for the selected period. The system will generate a preliminary tax estimation.',
-            calculateTax: 'Calculate Tax Obligations',
-            preliminaryTaxCalculation: 'Preliminary Tax Calculation',
-            detailedBreakdown: 'Detailed breakdown of your tax obligations',
-            incomeSummary: 'Income Summary',
-            totalGrossIncome: 'Total Gross Income',
-            byCurrency: 'By Currency:',
-            deductions: 'Deductions',
-            socialSecurity: 'Social Security Contributions',
-            healthInsurance: 'Health Insurance',
-            totalDeductions: 'Total Deductions',
-            taxableIncome: 'Taxable Income',
-            incomeTax: 'Income Tax (10%)',
-            taxCalculationSection: 'Tax Calculation',
-            earlyFilingDiscount: 'Early Filing Discount (5%)',
-            finalTaxDue: 'Final Tax Due',
-            estimatedTaxDue: 'Estimated Tax Due',
-            taxAlreadyPaid: 'Tax Already Paid/Withheld',
-            noAdditionalTaxDue: 'No additional tax due',
-            taxResidencyStatus: 'Tax Residency Status',
-            confidence: 'Confidence',
-            socialSecurityLabel: 'Social Security',
-            healthInsuranceLabel: 'Health Insurance',
-            childrenDeduction: 'Children Deduction',
-            disabilityDeduction: 'Disability Deduction',
-            mortgageInterest: 'Mortgage Interest',
-            educationExpenses: 'Education Expenses',
-            voluntaryContributions: 'Voluntary Contributions',
-            charitableDonations: 'Charitable Donations',
-            homeRenovation: 'Home Renovation',
-            dividendTax: 'Dividend Tax',
-            rentTax: 'Rent Tax',
-            specialIncomeTaxes: 'Special Income Taxes',
+            subtitle: 'Based on provided data (Draft v3.1.1a)',
             tax_due_title: 'Estimated Tax Calculation',
             residenceStatus: 'Residence Status',
             filingObligation: 'Filing Obligation',
-            filingObligationDescription: 'Based on your inputs, you are required to submit an annual tax declaration.',
             requiredAnnexes: 'Required Annexes',
             riskFlags: 'Risk Flags',
             risks: {
@@ -379,8 +285,7 @@ const en = {
                 RESIDENT: 'TAX RESIDENT',
                 NON_RESIDENT: 'NON-RESIDENT',
                 UNCERTAIN: 'UNCERTAIN'
-            },
-            disclaimer: 'Disclaimer: This is an automated estimation for educational purposes. It does not constitute official tax advice. Please consult with a professional accountant for your final filing.'
+            }
         }
     },
 
@@ -388,110 +293,19 @@ const en = {
         heroTitle: 'Tax Guidance for Ukrainians in the EU',
         heroDescription: 'Navigate European tax systems with confidence.',
         startButton: 'Start Tax Calculation',
-        howItWorks: 'How It Works',
-        step1Title: 'Answer Questions',
-        step1Description: 'Fill out a simple questionnaire about your income and residency status.',
-        step2Title: 'Calculate Taxes',
-        step2Description: 'Our system calculates your tax obligations automatically based on your answers.',
-        step3Title: 'Get Results',
-        step3Description: 'Receive detailed tax calculation and filing instructions for your situation.',
-        whyUse: 'Why Use Our Service',
-        benefit1: 'Free tax calculation for Ukrainians in Bulgaria',
-        benefit2: 'Support for double taxation agreement between Ukraine and Bulgaria',
-        benefit3: 'Step-by-step guidance in Ukrainian language',
-        benefit4: 'Automatic calculation of deductions and credits',
-        benefit5: 'Clear explanations of tax obligations',
-        benefit6: 'Save time and avoid costly mistakes',
-        ctaTitle: 'Ready to Get Started?',
-        ctaDescription: 'Start your tax calculation now - it takes just a few minutes.',
-        ctaButton: 'Start Calculation'
+        howItWorks: 'How It Works', step1Title: 'Answer', step1Description: '...', step2Title: 'Calc', step2Description: '...', step3Title: 'Result', step3Description: '...', whyUse: 'Why', benefit1: '.', benefit2: '.', benefit3: '.', benefit4: '.', benefit5: '.', benefit6: '.', ctaTitle: 'Ready?', ctaDescription: '.', ctaButton: 'Go'
     },
     questionnaire: {
-        stepOf: 'Step',
-        results: 'Results',
-        fileUploaded: 'Uploaded',
-        fileInvalid: 'Invalid',
-        back: 'Back',
-        next: 'Next',
-        calculate: 'Calculate',
-        reviewTitle: 'Review Your Information',
-        reviewDescription: 'Please review all your information before submitting.',
-        annualIncome: 'Annual Income',
-        estimatedTax: 'Estimated Tax',
-        netIncome: 'Net Income',
-        yourInformation: 'Your Information',
-        country: 'Country',
-        incomeType: 'Income Type',
-        employmentStatus: 'Employment Status',
-        nextSteps: 'Next Steps',
-        importantNotice: 'Important Notice',
-        noticeText: 'This calculation is for informational purposes only. Please consult with a tax professional for official advice.',
-        reviewAnswers: 'Review Answers',
-        saveToProfile: 'Save to Profile'
+        stepOf: 'Step', results: 'Results', fileUploaded: 'Uploaded', fileInvalid: 'Invalid', step1Title: 'Res', step1Description: 'Desc', step1Label: 'Lab', step1Placeholder: 'Pl', step2Title: 'Inc', step2Description: 'Desc', step2Label: 'Lab', step2Placeholder: 'Pl', step3Title: 'Emp', step3Description: 'Desc', step3Label: 'Lab', step3Placeholder: 'Pl', step4Title: 'Ann', step4Description: 'Desc', step4Label: 'Lab', step4Placeholder: 'Pl', step4Help: 'Hlp', reviewTitle: 'Rev', reviewDescription: 'Desc', back: 'Back', next: 'Next', calculate: 'Calc', resultsTitle: 'Res', resultsDescription: 'Desc', annualIncome: 'Ann', estimatedTax: 'Est', netIncome: 'Net', yourInformation: 'Info', country: 'Ctry', incomeType: 'Inc', employmentStatus: 'Emp', nextSteps: 'Nxt', importantNotice: 'Not', noticeText: 'Txt', reviewAnswers: 'Rev', saveToProfile: 'Save', incomeEmployment: 'Emp', incomeSelfEmployment: 'Self', incomeFreelance: 'Free', incomeBusiness: 'Bus', incomeMixed: 'Mix', statusFullTime: 'Full', statusPartTime: 'Part', statusSelfEmployed: 'Self', statusFreelancer: 'Free', statusContract: 'Con', statusUnemployed: 'Un', germany: 'DE', poland: 'PL', czechRepublic: 'CZ', netherlands: 'NL', france: 'FR', italy: 'IT', spain: 'ES', austria: 'AT', belgium: 'BE', otherEU: 'Other', rec1: 'R1', rec2: 'R2', rec3: 'R3', rec4: 'R4', rec5: 'R5', rec6: 'R6', rec7: 'R7'
     },
     profile: {
-        title: 'Profile',
-        description: 'Manage your profile information',
-        personalInfo: 'Personal Information',
-        taxDetails: 'Tax Details',
-        myData: 'My Data',
-        myDeclarations: 'My Declarations',
-        settings: 'Settings',
-        edit: 'Edit',
-        noDataTitle: 'No Profile Data',
-        noDataDescription: 'You haven\'t created a profile yet. Start by creating your tax profile.',
-        addProfile: 'Add Profile',
-        country: 'Country',
-        incomeType: 'Income Type',
-        employmentStatus: 'Employment Status',
-        annualIncome: 'Annual Income',
-        selectCountry: 'Select Country',
-        selectIncomeType: 'Select Income Type',
-        selectEmploymentStatus: 'Select Employment Status',
-        saveChanges: 'Save Changes',
-        saved: 'Saved',
-        cancel: 'Cancel',
-        notSet: 'Not Set'
+        title: 'Profile', description: 'Desc', personalInfo: 'Info', taxDetails: 'Tax', myData: 'Data', myDeclarations: 'Decs', settings: 'Sets', edit: 'Edit', noDataTitle: 'No', noDataDescription: 'Desc', addProfile: 'Add', country: 'Ctry', incomeType: 'Inc', employmentStatus: 'Emp', annualIncome: 'Ann', selectCountry: 'Sel', selectIncomeType: 'Sel', selectEmploymentStatus: 'Sel', saveChanges: 'Save', saved: 'Saved', cancel: 'Canc', notSet: 'Not'
     },
     faq: {
-        title: 'Frequently Asked Questions',
-        description: 'Find answers to common questions about tax declarations in Bulgaria',
-        stillHaveQuestions: 'Still Have Questions?',
-        visitSupport: 'Visit our support page for more resources and help.',
-        q1: 'Do I need to file a tax declaration in Bulgaria?',
-        a1: 'If you are a tax resident of Bulgaria (spent more than 183 days in the country) or have income from Bulgarian sources, you likely need to file a tax declaration.',
-        q2: 'What is the deadline for filing tax declarations?',
-        a2: 'The deadline for filing annual tax declarations in Bulgaria is typically April 30 of the following year.',
-        q3: 'Can I file my tax declaration online?',
-        a3: 'Yes, you can file your tax declaration online through the NRA (National Revenue Agency) portal. Early filing (before March 31) may qualify you for a discount.',
-        q4: 'What documents do I need to file my tax declaration?',
-        a4: 'You will need proof of income (employment certificates, invoices, etc.), proof of tax payments, and any documents related to deductions you are claiming.',
-        q5: 'How does the double taxation agreement with Ukraine work?',
-        a5: 'Bulgaria and Ukraine have a double taxation agreement. Generally, income is taxed in the country where it is earned, but you may need to declare worldwide income if you are a Bulgarian tax resident.',
-        q6: 'What deductions can I claim?',
-        a6: 'You can claim deductions for children, disability, education expenses, mortgage interest, charitable donations, and more. The system will guide you through available deductions.',
-        q7: 'What if I have income from Ukraine?',
-        a7: 'If you are a Bulgarian tax resident, you need to declare income from Ukraine. Taxes paid in Ukraine may be credited against your Bulgarian tax obligation under the double taxation agreement.',
-        q8: 'Do I need to pay social security contributions?',
-        a8: 'If you are employed, your employer typically pays social security contributions. If you are self-employed, you need to register and pay contributions yourself.',
-        q9: 'What happens if I file my declaration late?',
-        a9: 'Late filing may result in penalties and interest charges. It is important to file on time to avoid additional costs.',
-        q10: 'Is this service free?',
-        a10: 'Yes, this service is free to use. However, it is for informational purposes only and does not replace professional tax advice.'
+        title: 'FAQ', description: 'Desc', stillHaveQuestions: 'Q?', visitSupport: 'Sup', q1: 'Q1', a1: 'A1', q2: 'Q2', a2: 'A2', q3: 'Q3', a3: 'A3', q4: 'Q4', a4: 'A4', q5: 'Q5', a5: 'A5', q6: 'Q6', a6: 'A6', q7: 'Q7', a7: 'A7', q8: 'Q8', a8: 'A8', q9: 'Q9', a9: 'A9', q10: 'Q10', a10: 'A10'
     },
     resources: {
-        title: 'Resources',
-        description: 'Helpful resources and links for tax information',
-        officialSources: 'Official Sources',
-        articles: 'Articles and Guides',
-        readTime: 'min read',
-        readMore: 'Read More',
-        guide1: 'Cryptocurrency Tax Guide',
-        guide1Desc: 'Learn about cryptocurrency taxation in Bulgaria and the EU',
-        guide2: 'Tax Residency Guide',
-        guide2Desc: 'Understand how tax residency is determined in Bulgaria',
-        guide3: 'Double Taxation Agreements',
-        guide3Desc: 'Information about double taxation agreements and how they affect you'
+        title: 'Res', description: 'Desc', officialSources: 'Off', articles: 'Art', readTime: 'min', readMore: 'Read', guide1: 'G1', guide1Desc: 'D1', guide2: 'G2', guide2Desc: 'D2', guide3: 'G3', guide3Desc: 'D3', link1: 'L1', link2: 'L2', link3: 'L3'
     },
     footer: {
         copyright: 'Copyright', disclaimer: 'Disclaimer'
@@ -506,13 +320,20 @@ const uk = {
         calculate: 'Розрахунок',
         faq: 'Питання',
         support: 'Корисні ресурси',
-        appName: 'EU Tax Assistant for Ukrainians',
+        appName: 'EuroTax Helper',
     },
     common: {
         saved: 'Успішно збережено',
         selectCountry: 'Оберіть країну...',
         yes: 'Так',
-        no: 'Ні'
+        no: 'Ні',
+        noResults: 'Нічого не знайдено.',
+        edit: 'Редагувати',
+        country: 'Країна',
+        startDate: 'Дата початку',
+        endDate: 'Дата кінця',
+        addPeriod: 'Додати період',
+        addWorkPeriod: 'Додати період роботи'
     },
     wizard: {
         add: 'Додати',
@@ -521,24 +342,37 @@ const uk = {
         dateEnd: 'Дата кінця',
         country: 'Країна',
         optional: 'Необов\'язково',
-        sidebarTitle: 'Моя податкова подорож',
-        mobileTitle: 'Податковий майстер',
-        progress: 'Прогрес',
-        menu: 'Меню',
-        closeMenu: 'Закрити меню',
-        close: 'Закрити',
-        backButton: 'Назад',
-        nextButton: 'Далі',
-        saveDraft: 'Зберегти чернетку',
 
         residence_country: {
-            title: 'Країна податкового резидентства',
-            subtitle: 'Оберіть країну для подачі вашої податкової декларації. Наразі підтримується лише Болгарія.',
-            addCountry: 'Додати країну',
+            title: 'Країна податкової резидентності',
+            subtitle: 'Оберіть країну для подання декларації. Підтримуються: Болгарія, Польща.',
+            selectCountry: 'Оберіть країну',
+            changeCountry: 'Змінити країну',
             searchCountry: 'Пошук країни...',
-            noCountryFound: 'Країну не знайдено.'
+            noResults: 'Країну не знайдено.',
+            validationError: 'Будь ласка, оберіть країну перед продовженням.'
         },
-
+        residence_status: {
+            title: 'Статус проживання',
+            subtitle: 'Який у вас статус проживання в обраній країні?',
+            bg: {
+                TEMPORARY_PROTECTION: 'Тимчасова захист',
+                WORK_VISA: 'Робоча віза',
+                FAMILY_VISA: 'Віза для возз\'єднання сім\'ї',
+                PERMANENT_RESIDENCE: 'Постійне резидентство',
+                OTHER: 'Інше'
+            },
+            pl: {
+                TEMPORARY_RESIDENCE: 'Тимчасове проживання',
+                PERMANENT_RESIDENCE: 'Постійне проживання',
+                EU_CITIZEN: 'Громадянин ЄС',
+                WORK_PERMIT: 'Робочий дозвіл',
+                BUSINESS_VISA: 'Бізнес-віза',
+                OTHER: 'Інше'
+            },
+            otherDescription: 'Опишіть ваш статус...',
+            otherLabel: 'Інший опис'
+        },
         residence_year: {
             title: 'Податковий рік',
             subtitle: 'Оберіть рік для подання декларації.',
@@ -547,49 +381,73 @@ const uk = {
         },
         residence_dates: {
             title: 'Періоди проживання',
-            subtitle: 'Вкажіть періоди проживання в Болгарії. Якщо ви не були в Болгарії весь рік або виїжджали та поверталися, ви можете додати кілька періодів.',
-            country: 'Країна',
-            startDate: 'Дата початку',
-            endDate: 'Дата кінця',
-            addPeriod: 'Додати період',
-            multiplePeriodsNote: 'Ви можете додати кілька періодів, якщо ви виїжджали та поверталися до Болгарії протягом податкового року.'
+            subtitle: 'Вкажіть періоди проживання в країні податкової резидентності.'
         },
         work_mismatch: {
             title: 'Ви працювали в іншій країні?',
             subtitle: 'Іноді живучи в одній країні, ви фізично працюєте в іншій.',
-            no: 'Ні, я працював у Болгарії',
+            no: 'Ні, я працював у тій самій країні',
             yes: 'Так, я працював в іншій країні'
         },
         work_details: {
             title: 'Деталі місця роботи',
-            subtitle: 'Де ви фізично виконували роботу?',
-            country: 'Країна',
-            start: 'Початок',
-            end: 'Кінець',
-            addWorkPeriod: 'Додати період роботи'
+            subtitle: 'Де ви фізично виконували свою роботу?'
         },
         vital_interests: {
             title: 'Центр життєвих інтересів',
             subtitle: 'Де був ваш центр життєвих інтересів у 2024 (сім\'я, дім)?',
-            bulgaria: 'Болгарія',
+            inCountry: 'В обраній країні',
             abroad: 'За кордоном',
             uncertain: 'Невизначено / Інше'
         },
-        residence_status: {
-            title: 'Статус перебування в Болгарії',
-            subtitle: 'Який у вас юридичний статус в Болгарії? Це допомагає визначити ваші податкові зобов\'язання.',
-            type: 'Тип статусу',
-            selectStatus: 'Оберіть статус...',
-            issueDate: 'Дата отримання',
-            expiryDate: 'Дата закінчення (якщо застосовується)',
-            otherDescription: 'Інший опис',
-            types: {
-                TEMPORARY_PROTECTION: 'Тимчасова захист',
-                WORK_VISA: 'Робоча віза',
-                FAMILY_VISA: 'Сімейна віза',
-                PERMANENT_RESIDENCE: 'Постійне резидентство',
-                OTHER: 'Інше'
-            }
+        tax_class: {
+            title: 'Податковий клас',
+            subtitle: 'Оберіть ваш податковий клас (тільки для Польщі)',
+            KLASA_I: 'Клас I - Одинокий, без дітей',
+            KLASA_II: 'Клас II - Одинокий з дітьми',
+            KLASA_III: 'Клас III - Одружений, працює один подружжя',
+            KLASA_IV: 'Клас IV - Одружений, працюють обидва подружжя',
+            KLASA_V: 'Клас V - Розлучений/вдівець'
+        },
+        tax_regime: {
+            title: 'Податковий режим',
+            subtitle: 'Оберіть ваш податковий режим (тільки для Польщі)',
+            PROGRESSIVE: 'Прогресивний (шкала податків)',
+            FLAT_RATE: 'Єдина ставка (19%)',
+            LUMP_SUM: 'Річна сума (ryczałt)'
+        },
+        financial_assistance: {
+            bg: {
+                title: 'Фінансова допомога',
+                desc: 'Чи отримували ви фінансову допомогу?'
+            },
+            pl: {
+                title: 'Фінансова допомога',
+                desc: 'Чи отримували ви фінансову допомогу в Польщі?'
+            },
+            question: 'Чи отримували ви фінансову допомогу?',
+            amount: 'Загальна сума',
+            note: 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не отримували фінансову допомогу.'
+        },
+        assets_ukraine: {
+            title: 'Активи в Україні',
+            subtitle: 'Чи є у вас активи в Україні, які потрібно задекларувати?',
+            property: 'Нерухомість',
+            propertyDesc: 'Чи володієте ви квартирами, будинками або землею в Україні?',
+            propertyTypes: 'Типи нерухомості',
+            apartment: 'Квартира',
+            house: 'Будинок',
+            land: 'Земля',
+            rentalIncome: 'Дохід від оренди (UAH, необов\'язково)',
+            bankAccounts: 'Банківські рахунки',
+            bankAccountsDesc: 'Чи є у вас банківські рахунки в Україні?',
+            business: 'Бізнес',
+            businessDesc: 'Чи володієте ви бізнесом в Україні?',
+            sales: 'Продаж активів',
+            salesDesc: 'Чи продавали ви активи в Україні протягом податкового року?',
+            salesAmount: 'Сума продажу (UAH)',
+            taxPaid: 'Податок сплачено в Україні (UAH)',
+            note: 'Примітка: Ця інформація може бути необхідна для подачі декларації залежно від країни вашого резидентства.'
         },
 
         residence: {
@@ -604,7 +462,7 @@ const uk = {
             addWorkPeriod: 'Додати період',
             vitalTitle: 'Центр інтересів',
             vitalDesc: 'Статус залежить від центру.',
-            vitalBg: 'Болгарія',
+            vitalBg: 'Обрана країна',
             vitalBgDesc: 'Дім тут.',
             vitalAbroad: 'За кордоном',
             vitalAbroadDesc: 'Дім там.',
@@ -628,18 +486,16 @@ const uk = {
             taxPaid: 'Сплачений/Утриманий податок',
             proof: 'Доказ?',
             addSource: 'Додати джерело',
-            remove: 'Видалити джерело доходу',
             totalGross: 'Всього брутто',
             noSources: 'Джерела ще не додані.',
             checkAmount: 'Перевірте суму',
             invalid: 'Невірно',
             negative: 'Від\'ємне',
-            // Ukrainian income specific fields
-            isFromUkraine: 'Дохід з України',
-            taxPaidInUkraine: 'Податок сплачений в Україні',
-            hasUkraineTaxCertificate: 'Є довідка з податкової України',
-            dtaInfo: 'Угода про уникнення подвійного оподаткування',
-            dtaInfoText: 'Болгарія та Україна мають угоду про уникнення подвійного оподаткування. Податки, сплачені в Україні, можуть бути зараховані до вашого болгарського податкового зобов\'язання.',
+            period: {
+                month: 'Місяць',
+                year: 'Рік',
+                hint: 'Виберіть, чи це сума за місяць чи за рік'
+            },
             cat: {
                 EMPLOYMENT: 'Працевлаштування',
                 FREELANCE: 'Фріланс / Самозайнятість',
@@ -652,70 +508,25 @@ const uk = {
                 OTHER: 'Інше'
             }
         },
-        assets_ukraine: {
-            title: 'Активи в Україні',
-            subtitle: 'Чи володієте ви активами в Україні (нерухомість, банківські рахунки, бізнес)?',
-            hasProperty: 'Чи володієте ви нерухомістю в Україні?',
-            propertyTypes: 'Типи нерухомості',
-            propertyRentalIncome: 'Дохід від оренди нерухомості (BGN)',
-            hasBankAccounts: 'Чи є у вас банківські рахунки в Україні?',
-            bankInterestIncome: 'Дохід від відсотків по депозитах (BGN)',
-            hasBusiness: 'Чи володієте ви бізнесом в Україні?',
-            businessOwnership: 'Відсоток володіння (%)',
-            businessType: 'Тип бізнесу',
-            businessDividends: 'Дивіденди від бізнесу (BGN)',
-            soldAssets: 'Чи продавали ви активи в Україні цього року?',
-            soldAssetsDetails: 'Деталі проданих активів',
-            soldAssetType: 'Тип активу',
-            saleAmount: 'Сума продажу (BGN)',
-            taxPaidInUkraine: 'Податок сплачений в Україні (BGN)',
-            addSoldAsset: 'Додати проданий актив',
-            propertyTypeApartment: 'Квартира',
-            propertyTypeHouse: 'Будинок',
-            propertyTypeLand: 'Земля'
-        },
-        social_insurance: {
-            title: 'Соціальне страхування',
-            subtitle: 'Інформація про ваш статус соціального страхування в Болгарії',
-            employmentType: 'Тип зайнятості',
-            employmentTypes: {
-                EMPLOYEE: 'Найманий працівник',
-                SELF_EMPLOYED: 'Самозайнятий',
-                BUSINESS_OWNER: 'Власник бізнесу',
-                UNEMPLOYED: 'Безробітний'
-            },
-            isRegisteredInBG: 'Чи зареєстровані ви в системі соціального страхування Болгарії?',
-            isVoluntary: 'Чи платите ви добровільні внески?',
-            contributionsPaidInBG: 'Внески сплачені в Болгарії (BGN)',
-            contributionsPaidInUkraine: 'Внески сплачені в Україні (BGN)',
-            note: 'Примітка: Якщо ви найманий працівник, ваш роботодавець зазвичай платить внески. Самозайняті особи повинні зареєструватися та платити самостійно.'
-        },
-        financial_assistance: {
-            title: 'Фінансова допомога та перекази',
-            subtitle: 'Чи отримували ви фінансову допомогу або грошові перекази?',
-            receivedGovernmentAid: 'Чи отримували ви державну допомогу від Болгарії або ЄС?',
-            governmentAidDetails: 'Деталі державної допомоги',
-            aidType: 'Тип допомоги',
-            aidAmount: 'Сума',
-            addAid: 'Додати допомогу',
-            receivedTransfers: 'Чи отримували ви грошові перекази з-за кордону (окрім доходу)?',
-            transferDetails: 'Деталі переказу',
-            transferFrom: 'Від',
-            transferFromTypes: {
-                RELATIVES: 'Родичі',
-                FRIENDS: 'Друзі',
-                OTHER: 'Інше'
-            },
-            transferAmount: 'Сума',
-            addTransfer: 'Додати переказ',
-            receivedHumanitarianAid: 'Чи отримували ви гуманітарну допомогу?',
-            note: 'Примітка: Не всі перекази оподатковуються. Державна допомога та гуманітарна допомога зазвичай не оподатковуються.'
-        },
 
+        social_insurance: {
+            bg: {
+                title: 'Соціальне страхування',
+                desc: 'Чи зареєстровані ви в системі соціального страхування в Болгарії?',
+                question: 'Ви самозастраховані в Болгарії?'
+            },
+            pl: {
+                title: 'Соціальне страхування (ZUS)',
+                desc: 'Чи зареєстровані ви в системі соціального страхування Польщі (ZUS)?',
+                question: 'Ви самозастраховані в Польщі (ZUS)?',
+                contributionsPaid: 'Внески сплачені в Польщі (PLN)',
+                note: 'Введіть загальну суму внесків ZUS, які ви сплатили в Польщі протягом податкового року.'
+            }
+        },
         deductions: {
             socialHealthTitle: 'Соц. страхування та медицина',
             selfInsuredTitle: 'Самостийне страхування',
-            selfInsuredDesc: 'Ви самозастраховані в Болгарії?',
+            selfInsuredDesc: 'Ви самозастраховані?',
             yes: 'Так',
             noEmployer: 'Ні / Роботодавець',
             unsure: 'Не впевнений',
@@ -734,7 +545,8 @@ const uk = {
             propertyDesc: 'Володієте майном?',
             // Children deductions
             childrenTitle: 'Податкові пільги на дітей',
-            childrenSubtitle: 'Ви можете отримати пільги на утримуваних дітей: 600 BGN за 1 дитину, 1200 BGN за 2, 1800 BGN за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які не працюють (якщо не навчаються або не мають інвалідності).',
+            childrenSubtitleBG: 'Ви можете отримати пільги на утримуваних дітей: 300 EUR за 1 дитину, 600 EUR за 2, 900 EUR за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які не працюють (якщо не навчаються або не мають інвалідності).',
+            childrenSubtitlePL: 'Ви можете отримати пільги на утримуваних дітей: 1,112.04 PLN за 1 дитину, 2,224.08 PLN за 2, 3,336.12 PLN за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які навчаються або мають інвалідність.',
             child: 'Дитина',
             birthDate: 'Дата народження',
             age: 'Вік',
@@ -758,7 +570,7 @@ const uk = {
             mortgageSubtitle: 'Молоді сім\'ї (до 35 років) можуть отримати пільгу на відсотки за іпотеку для основного місця проживання.',
             hasMortgage: 'Чи є у вас іпотека?',
             isYoungFamily: 'Чи ви до 35 років?',
-            mortgageInterest: 'Річні відсотки за іпотеку (BGN)',
+            mortgageInterest: 'Річні відсотки за іпотеку',
             propertyType: 'Тип нерухомості',
             primaryResidence: 'Основне місце проживання',
             secondaryResidence: 'Другорядне місце проживання',
@@ -768,7 +580,7 @@ const uk = {
             forWhom: 'Для кого?',
             self: 'Сам',
             spouse: 'Супруг',
-            educationAmount: 'Сума (BGN)',
+            educationAmount: 'Сума',
             educationDescription: 'Опис (необов\'язково)',
             addEducationExpense: 'Додати витрати на освіту',
             totalEducationExpenses: 'Загальні витрати на освіту',
@@ -776,30 +588,65 @@ const uk = {
             // Voluntary contributions
             voluntaryTitle: 'Добровільні внески',
             voluntarySubtitle: 'Ви можете отримати пільгу на добровільні пенсійні та медичні внески.',
-            voluntaryPension: 'Добровільні пенсійні внески (BGN)',
-            voluntaryHealth: 'Добровільне медичне страхування (BGN)',
+            voluntaryPension: 'Добровільні пенсійні внески',
+            voluntaryHealth: 'Добровільне медичне страхування',
             // Donations
             donationsTitle: 'Благодійні пожертви',
             donationsSubtitle: 'Ви можете отримати пільгу на пожертви організаціям суспільної користі та благодійним організаціям.',
             organizationName: 'Назва організації',
             organizationNamePlaceholder: 'Назва організації',
-            donationAmount: 'Сума (BGN)',
+            donationAmount: 'Сума',
             publicBenefit: 'Організація суспільної користі (більша пільга)',
             addDonation: 'Додати пожертву',
             // Renovation
             renovationTitle: 'Витрати на ремонт житла',
             renovationSubtitle: 'Ви можете отримати пільгу на витрати на ремонт житла, якщо роботи виконувались ліцензованим підрядником.',
             hasRenovation: 'Чи ремонтували ви житло з підрядником?',
-            renovationAmount: 'Сума ремонту (BGN)',
+            renovationAmount: 'Сума ремонту',
             contractorName: 'Назва підрядника (необов\'язково)',
             contractorNamePlaceholder: 'Назва компанії підрядника',
             addChild: 'Додати дитину',
             // Early filing
             earlyFilingTitle: 'Знижка за ранню подачу',
-            earlyFilingSubtitle: 'Якщо ви подасте декларацію онлайн до 31 березня і не матимете непогашених зобов\'язань, ви можете отримати знижку 5% (максимум 500 BGN).',
+            earlyFilingSubtitle: 'Якщо ви подасте декларацію онлайн до 31 березня і не матимете непогашених зобов\'язань, ви можете отримати знижку 5% (максимум 250 EUR).',
             willFileEarly: 'Чи будете ви подавати до 31 березня?',
             earlyFilingYes: 'Так, я подам до 31 березня',
-            earlyFilingDiscount: '✓ Ви отримаєте знижку 5% на податок (максимум 500 BGN), якщо подасте онлайн до 31 березня і не матимете непогашених зобов\'язань.'
+            earlyFilingDiscount: '✓ Ви отримаєте знижку 5% на податок (максимум 250 EUR), якщо подасте онлайн до 31 березня і не матимете непогашених зобов\'язань.',
+            // Poland-specific deductions
+            spouseTitle: 'Пільга на подружжя',
+            spouseSubtitle: 'Ви можете отримати пільгу на подружжя (до 1,200 PLN на рік).',
+            spouseNote: 'Ця пільга доступна для податкових класів III та IV (одружені пари).',
+            spouseQuestion: 'Чи маєте ви право на пільгу на подружжя?',
+            spouseAmount: 'Сума пільги (PLN)',
+            spouseAmountPlaceholder: 'Максимум 1,200 PLN',
+            dependentsTitle: 'Пільга на утриманців',
+            dependentsSubtitle: 'Ви можете отримати пільгу на утриманців (до 1,200 PLN на утриманця на рік).',
+            dependentsNote: 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте утриманців.',
+            dependentsQuestion: 'Чи маєте ви утриманців?',
+            addDependent: 'Додати утриманця',
+            dependentName: 'Ім\'я утриманця (необов\'язково)',
+            dependentAmount: 'Сума пільги (PLN)',
+            dependentAmountPlaceholder: 'Максимум 1,200 PLN',
+            medicalTitle: 'Пільга на медичні витрати',
+            medicalSubtitle: 'Ви можете отримати пільгу на медичні витрати (до 7,500 PLN на рік).',
+            medicalNote: 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте медичних витрат.',
+            medicalQuestion: 'Чи маєте ви медичні витрати?',
+            medicalAmount: 'Сума медичних витрат (PLN)',
+            medicalAmountPlaceholder: 'Максимум 7,500 PLN',
+            internetTitle: 'Пільга на інтернет',
+            internetSubtitle: 'Ви можете отримати пільгу на витрати на інтернет (до 760 PLN на рік), якщо у вас є діти.',
+            internetNote: 'Ця пільга доступна тільки для сімей з дітьми.',
+            internetQuestion: 'Чи маєте ви витрати на інтернет?',
+            internetAmount: 'Сума витрат на інтернет (PLN)',
+            internetAmountPlaceholder: 'Максимум 760 PLN',
+            pensionTitle: 'Пільга на пенсійні внески',
+            pensionSubtitle: 'Ви можете отримати пільгу на пенсійні внески (IKZE: до 8,000 PLN, IKE: до 12,000 PLN на рік).',
+            pensionNote: 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте пенсійних внесків.',
+            pensionQuestion: 'Чи маєте ви пенсійні внески?',
+            pensionIKZE: 'IKZE внески (PLN)',
+            pensionIKZEPlaceholder: 'Максимум 8,000 PLN',
+            pensionIKE: 'IKE внески (PLN)',
+            pensionIKEPlaceholder: 'Максимум 12,000 PLN'
         },
 
         documents: {
@@ -813,59 +660,25 @@ const uk = {
         },
 
         summary: {
-            title: 'Попередній розрахунок',
-            subtitle: 'Будь ласка, перевірте ваші дані перед розрахунком.',
-            preparingData: 'Підготовка даних...',
-            residencePeriod: 'Проживання та період',
-            incomeSources: 'Джерела доходу',
-            edit: 'Редагувати',
-            taxYear: 'Податковий рік',
-            noIncomeDeclared: 'Дохід не задекларовано.',
-            confirmMessage: 'Натискаючи нижче, ви підтверджуєте, що введені дані повні для обраного періоду. Система згенерує попередню оцінку податку.',
-            calculateTax: 'Розрахувати податкові зобов\'язання',
-            preliminaryTaxCalculation: 'Попередній розрахунок податку',
-            detailedBreakdown: 'Детальна розбивка ваших податкових зобов\'язань',
-            incomeSummary: 'Підсумок доходу',
-            totalGrossIncome: 'Загальний брутто-дохід',
-            byCurrency: 'За валютою:',
-            deductions: 'Пільги',
-            socialSecurity: 'Внески на соціальне страхування',
-            healthInsurance: 'Медичне страхування',
-            totalDeductions: 'Загальні пільги',
-            taxableIncome: 'Оподатковуваний дохід',
-            incomeTax: 'Податок на дохід (10%)',
-            taxCalculationSection: 'Розрахунок податку',
-            earlyFilingDiscount: 'Знижка за ранню подачу (5%)',
-            finalTaxDue: 'Фінальна сума податку',
-            estimatedTaxDue: 'Орієнтовна сума податку',
-            taxAlreadyPaid: 'Податок вже сплачено/утримано',
-            noAdditionalTaxDue: 'Додаткового податку не нараховано',
-            taxResidencyStatus: 'Статус податкової резидентності',
-            confidence: 'Впевненість',
-            socialSecurityLabel: 'Соціальне страхування',
-            healthInsuranceLabel: 'Медичне страхування',
-            childrenDeduction: 'Пільга на дітей',
-            childrenTaxSaved: 'Економія податку (10%)',
-            disabilityDeduction: 'Пільга з інвалідності',
-            mortgageInterest: 'Відсотки за іпотекою',
-            educationExpenses: 'Витрати на освіту',
-            voluntaryContributions: 'Добровільні внески',
-            charitableDonations: 'Благодійні пожертви',
-            homeRenovation: 'Ремонт житла',
-            dividendTax: 'Податок на дивіденди',
-            rentTax: 'Податок на оренду',
-            specialIncomeTaxes: 'Спеціальні податки на дохід',
+            title: 'Підтвердити та розрахувати',
+            subtitle: 'Будь ласка, перевірте ваші дані нижче перед розрахунком.',
             tax_due_title: 'Орієнтовний розрахунок податку',
             residenceStatus: 'Статус резидента',
             filingObligation: 'Зобов\'язання',
-            filingObligationDescription: 'На основі ваших даних, вам потрібно подати річну податкову декларацію.',
             requiredAnnexes: 'Додатки',
             riskFlags: 'Ризики',
+            residencePeriod: 'Проживання та період',
+            incomeSources: 'Джерела доходу',
+            taxYear: 'Податковий рік',
+            noIncome: 'Дохід не задекларовано.',
+            confirmData: 'Натискаючи нижче, ви підтверджуєте, що введені дані повні для обраного періоду. Система згенерує попередню оцінку податку.',
+            calculateButton: 'Розрахувати податкові зобов\'язання',
+            preliminaryTax: 'Попередній розрахунок податку',
+            detailedBreakdown: 'Детальна розбивка ваших податкових зобов\'язань',
+            incomeSummary: 'Підсумок доходу',
+            totalGrossIncome: 'Загальний брутто-дохід',
             risks: {
-                loans: 'Ризик кредитів',
-                assets: 'Ризик активів',
-                sourceRule: 'Ризик джерела',
-                workCountry: 'Ризик країни роботи'
+                loans: 'Ризик кредитів', assets: 'Ризик активів', sourceRule: 'Ризик джерела', workCountry: 'Ризик країни роботи'
             },
             analyzing: 'Аналіз...',
             verdict: {
@@ -878,118 +691,14 @@ const uk = {
                 RESIDENT: 'ПОДАТКОВИЙ РЕЗИДЕНТ',
                 NON_RESIDENT: 'НЕРЕЗИДЕНТ',
                 UNCERTAIN: 'НЕВИЗНАЧЕНО'
-            },
-            disclaimer: 'Застереження: Це автоматична оцінка для навчальних цілей. Вона не є офіційною податковою консультацією. Будь ласка, зверніться до професійного бухгалтера для остаточної подачі.'
+            }
         }
     },
     home: {
         heroTitle: 'Податкова допомога для українців у ЄС',
         heroDescription: 'Розрахуйте свої податки просто.',
         startButton: 'Розпочати розрахунок',
-        howItWorks: 'Як це працює',
-        step1Title: 'Відповідайте на запитання',
-        step1Description: 'Заповніть просту анкету про ваш дохід та статус резидентності.',
-        step2Title: 'Розрахунок податків',
-        step2Description: 'Наша система автоматично розрахує ваші податкові зобов\'язання на основі ваших відповідей.',
-        step3Title: 'Отримайте результат',
-        step3Description: 'Отримайте детальний розрахунок податків та інструкції щодо подання декларації для вашої ситуації.',
-        whyUse: 'Чому користуватися нашим сервісом',
-        benefit1: 'Безкоштовний розрахунок податків для українців у Болгарії',
-        benefit2: 'Підтримка угоди про уникнення подвійного оподаткування між Україною та Болгарією',
-        benefit3: 'Покрокові інструкції українською мовою',
-        benefit4: 'Автоматичний розрахунок пільг та вирахувань',
-        benefit5: 'Зрозумілі пояснення податкових зобов\'язань',
-        benefit6: 'Економте час та уникніть дорогих помилок',
-        ctaTitle: 'Готові почати?',
-        ctaDescription: 'Почніть розрахунок податків зараз - це займе лише кілька хвилин.',
-        ctaButton: 'Розпочати розрахунок'
-    },
-    questionnaire: {
-        stepOf: 'Крок',
-        results: 'Результати',
-        fileUploaded: 'Завантажено',
-        fileInvalid: 'Невірно',
-        back: 'Назад',
-        next: 'Далі',
-        calculate: 'Розрахувати',
-        reviewTitle: 'Перевірте вашу інформацію',
-        reviewDescription: 'Будь ласка, перевірте всю вашу інформацію перед поданням.',
-        annualIncome: 'Річний дохід',
-        estimatedTax: 'Орієнтовний податок',
-        netIncome: 'Чистий дохід',
-        yourInformation: 'Ваша інформація',
-        country: 'Країна',
-        incomeType: 'Тип доходу',
-        employmentStatus: 'Статус зайнятості',
-        nextSteps: 'Наступні кроки',
-        importantNotice: 'Важливе повідомлення',
-        noticeText: 'Цей розрахунок є лише інформаційним. Будь ласка, зверніться до податкового консультанта для офіційної консультації.',
-        reviewAnswers: 'Перевірити відповіді',
-        saveToProfile: 'Зберегти в профіль'
-    },
-    profile: {
-        title: 'Профіль',
-        description: 'Керуйте інформацією вашого профілю',
-        personalInfo: 'Особиста інформація',
-        taxDetails: 'Податкові дані',
-        myData: 'Мої дані',
-        myDeclarations: 'Мої декларації',
-        settings: 'Налаштування',
-        edit: 'Редагувати',
-        noDataTitle: 'Немає даних профілю',
-        noDataDescription: 'Ви ще не створили профіль. Почніть зі створення вашого податкового профілю.',
-        addProfile: 'Додати профіль',
-        country: 'Країна',
-        incomeType: 'Тип доходу',
-        employmentStatus: 'Статус зайнятості',
-        annualIncome: 'Річний дохід',
-        selectCountry: 'Оберіть країну',
-        selectIncomeType: 'Оберіть тип доходу',
-        selectEmploymentStatus: 'Оберіть статус зайнятості',
-        saveChanges: 'Зберегти зміни',
-        saved: 'Збережено',
-        cancel: 'Скасувати',
-        notSet: 'Не встановлено'
-    },
-    faq: {
-        title: 'Часті запитання',
-        description: 'Знайдіть відповіді на поширені запитання про подання податкових декларацій у Болгарії',
-        stillHaveQuestions: 'Залишилися питання?',
-        visitSupport: 'Відвідайте нашу сторінку підтримки для отримання додаткових ресурсів та допомоги.',
-        q1: 'Чи потрібно мені подавати податкову декларацію в Болгарії?',
-        a1: 'Якщо ви є податковим резидентом Болгарії (провели більше 183 днів у країні) або маєте дохід з болгарських джерел, вам, ймовірно, потрібно подати декларацію.',
-        q2: 'Який крайній термін подання податкових декларацій?',
-        a2: 'Крайній термін подання річних податкових декларацій у Болгарії зазвичай 30 квітня наступного року.',
-        q3: 'Чи можу я подати декларацію онлайн?',
-        a3: 'Так, ви можете подати декларацію онлайн через портал НАП (Національне агентство з доходів). Рання подача (до 31 березня) може дати вам знижку.',
-        q4: 'Які документи мені потрібні для подання декларації?',
-        a4: 'Вам знадобляться докази доходу (довідки про роботу, рахунки-фактури тощо), докази сплати податків та будь-які документи, пов\'язані з пільгами, які ви заявляєте.',
-        q5: 'Як працює угода про уникнення подвійного оподаткування з Україною?',
-        a5: 'Болгарія та Україна мають угоду про уникнення подвійного оподаткування. Зазвичай дохід оподатковується в країні, де він заробляється, але вам може знадобитися задекларувати світовий дохід, якщо ви є податковим резидентом Болгарії.',
-        q6: 'Які пільги я можу заявити?',
-        a6: 'Ви можете заявити пільги на дітей, інвалідність, витрати на освіту, відсотки за іпотекою, благодійні пожертви та інше. Система проведе вас через доступні пільги.',
-        q7: 'Що робити, якщо у мене є дохід з України?',
-        a7: 'Якщо ви є податковим резидентом Болгарії, вам потрібно задекларувати дохід з України. Податки, сплачені в Україні, можуть бути зараховані до вашого болгарського податкового зобов\'язання відповідно до угоди про уникнення подвійного оподаткування.',
-        q8: 'Чи потрібно мені платити внески на соціальне страхування?',
-        a8: 'Якщо ви працевлаштовані, ваш роботодавець зазвичай платить внески на соціальне страхування. Якщо ви самозайняті, вам потрібно зареєструватися та платити внески самостійно.',
-        q9: 'Що станеться, якщо я подам декларацію пізно?',
-        a9: 'Пізня подача може призвести до штрафів та процентних нарахувань. Важливо подавати вчасно, щоб уникнути додаткових витрат.',
-        q10: 'Чи є цей сервіс безкоштовним?',
-        a10: 'Так, цей сервіс безкоштовний. Однак, він є лише інформаційним і не замінює професійну податкову консультацію.'
-    },
-    resources: {
-        title: 'Ресурси',
-        description: 'Корисні ресурси та посилання для податкової інформації',
-        officialSources: 'Офіційні джерела',
-        articles: 'Статті та посібники',
-        readTime: 'хв читання',
-        readMore: 'Читати далі',
-        guide1: 'Посібник з оподаткування криптовалют',
-        guide1Desc: 'Дізнайтеся про оподаткування криптовалют у Болгарії та ЄС',
-        guide2: 'Посібник з податкової резидентності',
-        guide2Desc: 'Зрозумійте, як визначається податкова резидентність у Болгарії',
-        guide3: 'Угоди про уникнення подвійного оподаткування',
-        guide3Desc: 'Інформація про угоди про уникнення подвійного оподаткування та як вони впливають на вас'
+        howItWorks: 'Як це працює', step1Title: 'Крок 1', step1Description: '...', step2Title: 'Крок 2', step2Description: '...', step3Title: 'Крок 3', step3Description: '...', whyUse: 'Чому ми', benefit1: '.', benefit2: '.', benefit3: '.', benefit4: '.', benefit5: '.', benefit6: '.', ctaTitle: 'Готові?', ctaDescription: '.', ctaButton: 'Почати'
     }
 };
 

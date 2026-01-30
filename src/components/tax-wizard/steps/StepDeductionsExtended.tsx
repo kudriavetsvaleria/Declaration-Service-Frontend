@@ -8,23 +8,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { Plus, Trash2, Info, Globe } from 'lucide-react';
+import { Plus, Trash2, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { CurrencySelector } from '@/components/ui/currency-selector';
-import { Currency, Money } from '@/lib/tax/money';
+import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
 
-export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfile, stepId, displayCurrency = 'EUR', setDisplayCurrency }) => {
+export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
-    
-    // Helper function to format amounts in display currency
-    const formatAmount = (bgnAmount: number): { amount: number; currency: Currency } => {
-        if (displayCurrency === 'BGN') {
-            return { amount: bgnAmount, currency: 'BGN' };
-        }
-        const money = Money.bgn(bgnAmount);
-        const converted = money.toCurrency(displayCurrency);
-        return { amount: converted.rounded(2), currency: displayCurrency };
-    };
+    const countryCode = profile.residencePeriods[0]?.country || 'BG';
+    const taxSystem = getCountryTaxSystem(countryCode);
+    const currency = taxSystem.currency;
 
     // --- CHILDREN DEDUCTIONS ---
     if (stepId === 'deductions_children') {
@@ -76,52 +68,65 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         };
 
         // Check if child is eligible for deduction
-        // IMPORTANT: Child relief is ONLY for minors (<18)
-        // Adult children are NOT eligible, even if studying/not working
         const isChildEligible = (child: typeof profile.deductions.children[0]): boolean => {
             const age = getChildAge(child.birthDate);
             if (age === null) return false;
             
-            // ONLY children under 18 are eligible for child relief
-            return age < 18;
+            // Under 18 - always eligible
+            if (age < 18) return true;
+            
+            // 18+ - eligible only if not working OR studying OR disabled
+            if (age >= 18) {
+                return !child.isWorking || child.isStudying || child.isDisabled;
+            }
+            
+            return false;
         };
 
         const getChildDeduction = () => {
-            // Count only MINOR children (<18)
+            // Count only eligible children
             const eligibleChildren = profile.deductions.children.filter(child => {
                 const age = getChildAge(child.birthDate);
-                return age !== null && age < 18; // Only minors eligible
+                if (age === null) return false;
+                if (age < 18) return true; // Under 18 always eligible
+                if (age >= 18) {
+                    // 18+ eligible only if not working OR studying OR disabled
+                    return !child.isWorking || child.isStudying || child.isDisabled;
+                }
+                return false;
             });
             
             const count = eligibleChildren.length;
-            if (count === 0) return { base: 0, taxSaved: 0 };
-            // Base deduction amounts (BGN)
-            const baseDeduction = count === 1 ? 6000 : (count === 2 ? 12000 : 18000);
-            // Tax saved = 10% of base deduction (max ~600 BGN for 1 child)
-            const taxSaved = Math.min(baseDeduction * 0.10, 600 * count);
+            if (count === 0) return 0;
             
-            return { base: baseDeduction, taxSaved };
+            // Country-specific deduction amounts
+            if (countryCode === 'PL') {
+                // Poland: 1,112.04 PLN per child
+                const CHILD_DEDUCTION_BASE = 1112.04;
+                const disabledCount = eligibleChildren.filter(c => c.isDisabled).length;
+                const baseDeduction = count * CHILD_DEDUCTION_BASE;
+                const disabledAdditional = disabledCount * CHILD_DEDUCTION_BASE;
+                return baseDeduction + disabledAdditional;
+            } else {
+                // Bulgaria: 300 EUR for 1, 600 EUR for 2, 900 EUR for 3+
+                if (count === 1) return 300;
+                if (count === 2) return 600;
+                // For 3+, calculate: 900 base + 150 per disabled child
+                const disabledCount = eligibleChildren.filter(c => c.isDisabled).length;
+                return 900 + (disabledCount * 150);
+            }
         };
 
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.childrenTitle') || 'Children Deductions'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.childrenSubtitle') || 'Tax relief for children: only for children under 18 years old. Base deduction: 6000 BGN for 1 child (reduces taxable base). Tax saved: up to 600 BGN (10% of deduction).'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.childrenTitle') || 'Children Deductions'}</h3>
+                    <p className="text-slate-600">
+                        {countryCode === 'PL' 
+                            ? (t('wizard.deductions.childrenSubtitlePL') || 'Ви можете отримати пільги на утримуваних дітей: 1,112.04 PLN за 1 дитину, 2,224.08 PLN за 2, 3,336.12 PLN за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які навчаються або мають інвалідність.')
+                            : (t('wizard.deductions.childrenSubtitleBG') || 'Ви можете отримати пільги на утримуваних дітей: 300 EUR за 1 дитину, 600 EUR за 2, 900 EUR за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які не працюють (якщо не навчаються або не мають інвалідності).')
+                        }
+                    </p>
                 </div>
 
                 <div className="space-y-4">
@@ -201,7 +206,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                         {!isEligible && (
                                             <div className="p-3 bg-red-50 border border-red-200 rounded-md">
                                                 <p className="text-sm text-red-800 font-medium">
-                                                    {t('wizard.deductions.notEligible') || '⚠ This child is not eligible for child relief: only children under 18 are eligible. Adult children do not qualify for this deduction.'}
+                                                    {t('wizard.deductions.notEligible') || '⚠ This child is not eligible for deduction: adults who work are not eligible unless they are studying or disabled.'}
                                                 </p>
                                             </div>
                                         )}
@@ -232,35 +237,18 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                     </Button>
                 </div>
 
-                {profile.deductions.children.length > 0 && (() => {
-                    const deduction = getChildDeduction();
-                    return (
-                        <Card className="bg-green-50 border-green-200">
-                            <CardContent className="p-4 space-y-2">
-                                <div className="flex justify-between items-center">
-                                    <span className="font-semibold text-green-800">{t('wizard.deductions.totalChildrenDeduction') || 'Base Deduction (reduces taxable income)'}:</span>
-                                    <span className="text-lg font-bold text-green-900">
-                                        {(() => {
-                                            const { amount, currency } = formatAmount(deduction.base);
-                                            return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currency}`;
-                                        })()}
-                                    </span>
-                                </div>
-                                {deduction.taxSaved > 0 && (
-                                    <div className="flex justify-between items-center pt-2 border-t border-green-300">
-                                        <span className="text-sm text-green-700">{t('wizard.deductions.childrenTaxSaved') || 'Tax Saved (10%)'}:</span>
-                                        <span className="text-base font-semibold text-green-900">
-                                            {(() => {
-                                                const { amount, currency } = formatAmount(deduction.taxSaved);
-                                                return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currency}`;
-                                            })()}
-                                        </span>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                    );
-                })()}
+                {profile.deductions.children.length > 0 && (
+                    <Card className="bg-green-50 border-green-200">
+                        <CardContent className="p-4">
+                            <div className="flex justify-between items-center">
+                                <span className="font-semibold text-green-800">{t('wizard.deductions.totalChildrenDeduction') || 'Total Children Deduction'}:</span>
+                                <span className="text-xl font-bold text-green-900">
+                                    {getChildDeduction().toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}
+                                </span>
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
             </div>
         );
     }
@@ -270,22 +258,8 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.disabilityTitle') || 'Disability Deduction'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.disabilitySubtitle') || 'If you or your dependents have a disability of 50% or more, you may be eligible for additional deductions.'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.disabilityTitle') || 'Disability Deduction'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.disabilitySubtitle') || 'If you or your dependents have a disability of 50% or more, you may be eligible for additional deductions.'}</p>
                 </div>
 
                 <Card>
@@ -348,22 +322,8 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.mortgageTitle') || 'Mortgage Interest Deduction'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.mortgageSubtitle') || 'Young families (under 35) can deduct mortgage interest paid for their primary residence.'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.mortgageTitle') || 'Mortgage Interest Deduction'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.mortgageSubtitle') || 'Young families (under 35) can deduct mortgage interest paid for their primary residence.'}</p>
                 </div>
 
                 <Card>
@@ -430,7 +390,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                 {profile.deductions.mortgageInterest.isYoungFamily && (
                                     <>
                                         <div className="space-y-2">
-                                            <Label className="text-sm font-semibold">{t('wizard.deductions.mortgageInterest') || 'Annual Mortgage Interest Paid (BGN)'}</Label>
+                                            <Label className="text-sm font-semibold">{t('wizard.deductions.mortgageInterest') || 'Annual Mortgage Interest Paid'}</Label>
                                             <Input
                                                 type="number"
                                                 min="0"
@@ -542,22 +502,8 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.educationTitle') || 'Education Expenses'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.educationSubtitle') || 'You can deduct education expenses for yourself, your spouse, or your children.'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.educationTitle') || 'Education Expenses'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.educationSubtitle') || 'You can deduct education expenses for yourself, your spouse, or your children.'}</p>
                 </div>
 
                 <div className="space-y-4">
@@ -577,7 +523,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     </select>
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationAmount') || 'Amount (BGN)'}</Label>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationAmount') || 'Amount'}</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -617,11 +563,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <div className="flex justify-between items-center">
                                 <span className="font-semibold text-blue-800">{t('wizard.deductions.totalEducationExpenses') || 'Total Education Expenses'}:</span>
                                 <span className="text-xl font-bold text-blue-900">
-                                    {(() => {
-                                        const total = profile.deductions.education.expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
-                                        const { amount, currency } = formatAmount(total);
-                                        return `${amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currency}`;
-                                    })()}
+                                    {profile.deductions.education.expenses.reduce((sum, e) => sum + (e.amount || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}
                                 </span>
                             </div>
                         </CardContent>
@@ -636,28 +578,14 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.voluntaryTitle') || 'Voluntary Contributions'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.voluntarySubtitle') || 'You can deduct voluntary pension and health insurance contributions.'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.voluntaryTitle') || 'Voluntary Contributions'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.voluntarySubtitle') || 'You can deduct voluntary pension and health insurance contributions.'}</p>
                 </div>
 
                 <Card>
                     <CardContent className="p-6 space-y-6">
                         <div className="space-y-2">
-                            <Label className="text-sm font-semibold">{t('wizard.deductions.voluntaryPension') || 'Voluntary Pension Contributions (BGN)'}</Label>
+                            <Label className="text-sm font-semibold">{t('wizard.deductions.voluntaryPension') || 'Voluntary Pension Contributions'}</Label>
                             <Input
                                 type="number"
                                 min="0"
@@ -677,7 +605,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label className="text-sm font-semibold">{t('wizard.deductions.voluntaryHealth') || 'Voluntary Health Insurance (BGN)'}</Label>
+                            <Label className="text-sm font-semibold">{t('wizard.deductions.voluntaryHealth') || 'Voluntary Health Insurance'}</Label>
                             <Input
                                 type="number"
                                 min="0"
@@ -745,22 +673,8 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.donationsTitle') || 'Charitable Donations'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.donationsSubtitle') || 'You can deduct donations to public benefit and charitable organizations.'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.donationsTitle') || 'Charitable Donations'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.donationsSubtitle') || 'You can deduct donations to public benefit and charitable organizations.'}</p>
                 </div>
 
                 <div className="space-y-4">
@@ -776,7 +690,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.donationAmount') || 'Amount (BGN)'}</Label>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.donationAmount') || 'Amount'}</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -819,28 +733,14 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.deductions.renovationTitle') || 'Home Renovation Expenses'}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.deductions.renovationSubtitle') || 'You can deduct home renovation expenses if work was done by a licensed contractor.'}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
-                            </div>
-                        )}
-                    </div>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.renovationTitle') || 'Home Renovation Expenses'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.renovationSubtitle') || 'You can deduct home renovation expenses if work was done by a licensed contractor.'}</p>
                 </div>
 
                 <Card>
                     <CardContent className="p-6 space-y-6">
                         <div className="space-y-2">
-                            <Label className="text-base font-semibold">{t('wizard.deductions.hasRenovation') || 'Did you renovate your home with a contractor?'}</Label>
+                            <Label className="text-base font-semibold">Did you renovate your home with a contractor?</Label>
                             <RadioGroup
                                 value={profile.deductions.homeRenovation.hasRenovation ? 'YES' : 'NO'}
                                 onValueChange={(val) => setProfile(prev => ({
@@ -857,11 +757,11 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             >
                                 <div className="flex items-center space-x-2">
                                     <RadioGroupItem value="YES" id="renov-yes" />
-                                    <Label htmlFor="renov-yes" className="cursor-pointer">{t('common.yes') || 'Yes'}</Label>
+                                    <Label htmlFor="renov-yes" className="cursor-pointer">Yes</Label>
                                 </div>
                                 <div className="flex items-center space-x-2">
                                     <RadioGroupItem value="NO" id="renov-no" />
-                                    <Label htmlFor="renov-no" className="cursor-pointer">{t('common.no') || 'No'}</Label>
+                                    <Label htmlFor="renov-no" className="cursor-pointer">No</Label>
                                 </div>
                             </RadioGroup>
                         </div>
@@ -869,7 +769,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                         {profile.deductions.homeRenovation.hasRenovation && (
                             <div className="space-y-4 pt-4 border-t animate-in fade-in">
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.renovationAmount') || 'Renovation Amount (BGN)'}</Label>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.renovationAmount') || 'Renovation Amount'}</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -908,6 +808,420 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             </div>
                         )}
                     </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- SPOUSE DEDUCTION (Poland) ---
+    if (stepId === 'deductions_spouse') {
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.spouseTitle') || 'Пільга на подружжя'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.spouseSubtitle') || 'Ви можете отримати пільгу на подружжя (до 1,200 PLN на рік).'}</p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.spouseNote') || 'Ця пільга доступна для податкових класів III та IV (одружені пари).'}</p>
+                    
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <Label className="text-base font-semibold">{t('wizard.deductions.spouseQuestion') || 'Чи маєте ви право на пільгу на подружжя?'}</Label>
+                            <Switch
+                                checked={profile.deductions.spouse.hasSpouse || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    deductions: {
+                                        ...p.deductions,
+                                        spouse: {
+                                            ...p.deductions.spouse,
+                                            hasSpouse: checked,
+                                            amount: checked ? p.deductions.spouse.amount : 0
+                                        }
+                                    }
+                                }))}
+                            />
+                        </div>
+                        
+                        {profile.deductions.spouse.hasSpouse && (
+                            <div className="pt-4 border-t space-y-3 animate-in fade-in">
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.spouseAmount') || 'Сума пільги (PLN)'}</Label>
+                                    <Input
+                                        type="number"
+                                        placeholder={t('wizard.deductions.spouseAmountPlaceholder') || 'Максимум 1,200 PLN'}
+                                        min="0"
+                                        max="1200"
+                                        value={profile.deductions.spouse.amount || ''}
+                                        onChange={(e) => {
+                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 1200);
+                                            setProfile(p => ({
+                                                ...p,
+                                                deductions: {
+                                                    ...p.deductions,
+                                                    spouse: {
+                                                        ...p.deductions.spouse,
+                                                        amount: value
+                                                    }
+                                                }
+                                            }));
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {t('wizard.deductions.spouseAmountPlaceholder') || 'Максимум 1,200 PLN на рік'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- DEPENDENTS DEDUCTION (Poland) ---
+    if (stepId === 'deductions_dependents') {
+        const addDependent = () => {
+            const newId = typeof crypto !== 'undefined' && crypto.randomUUID
+                ? crypto.randomUUID()
+                : `dependent_${Date.now()}`;
+            setProfile(prev => ({
+                ...prev,
+                deductions: {
+                    ...prev.deductions,
+                    dependents: {
+                        ...prev.deductions.dependents,
+                        hasDependents: true,
+                        dependents: [...prev.deductions.dependents.dependents, { id: newId, amount: 0 }]
+                    }
+                }
+            }));
+        };
+
+        const removeDependent = (index: number) => {
+            setProfile(prev => {
+                const newDependents = prev.deductions.dependents.dependents.filter((_, i) => i !== index);
+                return {
+                    ...prev,
+                    deductions: {
+                        ...prev.deductions,
+                        dependents: {
+                            ...prev.deductions.dependents,
+                            hasDependents: newDependents.length > 0,
+                            dependents: newDependents
+                        }
+                    }
+                };
+            });
+        };
+
+        const updateDependent = (index: number, field: 'name' | 'amount', value: string | number) => {
+            setProfile(prev => {
+                const newDependents = [...prev.deductions.dependents.dependents];
+                newDependents[index] = { ...newDependents[index], [field]: value };
+                return {
+                    ...prev,
+                    deductions: {
+                        ...prev.deductions,
+                        dependents: {
+                            ...prev.deductions.dependents,
+                            dependents: newDependents
+                        }
+                    }
+                };
+            });
+        };
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.dependentsTitle') || 'Пільга на утриманців'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.dependentsSubtitle') || 'Ви можете отримати пільгу на утриманців (до 1,200 PLN на утриманця на рік).'}</p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.dependentsNote') || 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте утриманців.'}</p>
+                    
+                    <div className="space-y-4">
+                        {profile.deductions.dependents.dependents.map((dependent, index) => (
+                            <Card key={dependent.id} className="p-4 border-2">
+                                <div className="space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <Label className="text-sm font-semibold">
+                                            {t('wizard.deductions.dependentsTitle') || 'Утриманець'} {index + 1}
+                                        </Label>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => removeDependent(index)}
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </Button>
+                                    </div>
+                                    
+                                    <div className="space-y-2">
+                                        <Label className="text-sm">{t('wizard.deductions.dependentName') || 'Ім\'я утриманця (необов\'язково)'}</Label>
+                                        <Input
+                                            placeholder={t('wizard.deductions.dependentName') || 'Ім\'я утриманця'}
+                                            value={dependent.name || ''}
+                                            onChange={(e) => updateDependent(index, 'name', e.target.value)}
+                                        />
+                                    </div>
+                                    
+                                    <div className="space-y-2">
+                                        <Label className="text-sm font-semibold">{t('wizard.deductions.dependentAmount') || 'Сума пільги (PLN)'}</Label>
+                                        <Input
+                                            type="number"
+                                            placeholder={t('wizard.deductions.dependentAmountPlaceholder') || 'Максимум 1,200 PLN'}
+                                            min="0"
+                                            max="1200"
+                                            value={dependent.amount || ''}
+                                            onChange={(e) => {
+                                                const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 1200);
+                                                updateDependent(index, 'amount', value);
+                                            }}
+                                        />
+                                        <p className="text-xs text-muted-foreground">
+                                            {t('wizard.deductions.dependentAmountPlaceholder') || 'Максимум 1,200 PLN на утриманця'}
+                                        </p>
+                                    </div>
+                                </div>
+                            </Card>
+                        ))}
+                        
+                        <Button
+                            variant="outline"
+                            onClick={addDependent}
+                            className="w-full"
+                        >
+                            <Plus className="w-4 h-4 mr-2" /> {t('wizard.deductions.addDependent') || 'Додати утриманця'}
+                        </Button>
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- MEDICAL EXPENSES DEDUCTION (Poland) ---
+    if (stepId === 'deductions_medical') {
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.medicalTitle') || 'Пільга на медичні витрати'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.medicalSubtitle') || 'Ви можете отримати пільгу на медичні витрати (до 7,500 PLN на рік).'}</p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.medicalNote') || 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте медичних витрат.'}</p>
+                    
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <Label className="text-base font-semibold">{t('wizard.deductions.medicalQuestion') || 'Чи маєте ви медичні витрати?'}</Label>
+                            <Switch
+                                checked={profile.deductions.medical.hasMedicalExpenses || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    deductions: {
+                                        ...p.deductions,
+                                        medical: {
+                                            ...p.deductions.medical,
+                                            hasMedicalExpenses: checked,
+                                            amount: checked ? p.deductions.medical.amount : 0
+                                        }
+                                    }
+                                }))}
+                            />
+                        </div>
+                        
+                        {profile.deductions.medical.hasMedicalExpenses && (
+                            <div className="pt-4 border-t space-y-3 animate-in fade-in">
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.medicalAmount') || 'Сума медичних витрат (PLN)'}</Label>
+                                    <Input
+                                        type="number"
+                                        placeholder={t('wizard.deductions.medicalAmountPlaceholder') || 'Максимум 7,500 PLN'}
+                                        min="0"
+                                        max="7500"
+                                        value={profile.deductions.medical.amount || ''}
+                                        onChange={(e) => {
+                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 7500);
+                                            setProfile(p => ({
+                                                ...p,
+                                                deductions: {
+                                                    ...p.deductions,
+                                                    medical: {
+                                                        ...p.deductions.medical,
+                                                        amount: value
+                                                    }
+                                                }
+                                            }));
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {t('wizard.deductions.medicalAmountPlaceholder') || 'Максимум 7,500 PLN на рік'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- INTERNET DEDUCTION (Poland) ---
+    if (stepId === 'deductions_internet') {
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.internetTitle') || 'Пільга на інтернет'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.internetSubtitle') || 'Ви можете отримати пільгу на витрати на інтернет (до 760 PLN на рік), якщо у вас є діти.'}</p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.internetNote') || 'Ця пільга доступна тільки для сімей з дітьми.'}</p>
+                    
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <Label className="text-base font-semibold">{t('wizard.deductions.internetQuestion') || 'Чи маєте ви витрати на інтернет?'}</Label>
+                            <Switch
+                                checked={profile.deductions.internet.hasInternetExpenses || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    deductions: {
+                                        ...p.deductions,
+                                        internet: {
+                                            ...p.deductions.internet,
+                                            hasInternetExpenses: checked,
+                                            amount: checked ? p.deductions.internet.amount : 0
+                                        }
+                                    }
+                                }))}
+                            />
+                        </div>
+                        
+                        {profile.deductions.internet.hasInternetExpenses && (
+                            <div className="pt-4 border-t space-y-3 animate-in fade-in">
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.internetAmount') || 'Сума витрат на інтернет (PLN)'}</Label>
+                                    <Input
+                                        type="number"
+                                        placeholder={t('wizard.deductions.internetAmountPlaceholder') || 'Максимум 760 PLN'}
+                                        min="0"
+                                        max="760"
+                                        value={profile.deductions.internet.amount || ''}
+                                        onChange={(e) => {
+                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 760);
+                                            setProfile(p => ({
+                                                ...p,
+                                                deductions: {
+                                                    ...p.deductions,
+                                                    internet: {
+                                                        ...p.deductions.internet,
+                                                        amount: value
+                                                    }
+                                                }
+                                            }));
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {t('wizard.deductions.internetAmountPlaceholder') || 'Максимум 760 PLN на рік'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- PENSION CONTRIBUTIONS DEDUCTION (Poland) ---
+    if (stepId === 'deductions_pension') {
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.pensionTitle') || 'Пільга на пенсійні внески'}</h3>
+                    <p className="text-slate-600">{t('wizard.deductions.pensionSubtitle') || 'Ви можете отримати пільгу на пенсійні внески (IKZE: до 8,000 PLN, IKE: до 12,000 PLN на рік).'}</p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.pensionNote') || 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте пенсійних внесків.'}</p>
+                    
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <Label className="text-base font-semibold">{t('wizard.deductions.pensionQuestion') || 'Чи маєте ви пенсійні внески?'}</Label>
+                            <Switch
+                                checked={profile.deductions.pension.hasPensionContributions || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    deductions: {
+                                        ...p.deductions,
+                                        pension: {
+                                            ...p.deductions.pension,
+                                            hasPensionContributions: checked,
+                                            ikze: checked ? p.deductions.pension.ikze : 0,
+                                            ike: checked ? p.deductions.pension.ike : 0
+                                        }
+                                    }
+                                }))}
+                            />
+                        </div>
+                        
+                        {profile.deductions.pension.hasPensionContributions && (
+                            <div className="pt-4 border-t space-y-4 animate-in fade-in">
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.pensionIKZE') || 'IKZE внески (PLN)'}</Label>
+                                    <Input
+                                        type="number"
+                                        placeholder={t('wizard.deductions.pensionIKZEPlaceholder') || 'Максимум 8,000 PLN'}
+                                        min="0"
+                                        max="8000"
+                                        value={profile.deductions.pension.ikze || ''}
+                                        onChange={(e) => {
+                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 8000);
+                                            setProfile(p => ({
+                                                ...p,
+                                                deductions: {
+                                                    ...p.deductions,
+                                                    pension: {
+                                                        ...p.deductions.pension,
+                                                        ikze: value
+                                                    }
+                                                }
+                                            }));
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {t('wizard.deductions.pensionIKZEPlaceholder') || 'Максимум 8,000 PLN на рік'}
+                                    </p>
+                                </div>
+                                
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.pensionIKE') || 'IKE внески (PLN)'}</Label>
+                                    <Input
+                                        type="number"
+                                        placeholder={t('wizard.deductions.pensionIKEPlaceholder') || 'Максимум 12,000 PLN'}
+                                        min="0"
+                                        max="12000"
+                                        value={profile.deductions.pension.ike || ''}
+                                        onChange={(e) => {
+                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 12000);
+                                            setProfile(p => ({
+                                                ...p,
+                                                deductions: {
+                                                    ...p.deductions,
+                                                    pension: {
+                                                        ...p.deductions.pension,
+                                                        ike: value
+                                                    }
+                                                }
+                                            }));
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {t('wizard.deductions.pensionIKEPlaceholder') || 'Максимум 12,000 PLN на рік'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </Card>
             </div>
         );

@@ -12,15 +12,16 @@ import { StepDeductions } from './steps/StepDeductions';
 import { StepDeductionsExtended } from './steps/StepDeductionsExtended';
 import { StepSummary } from './steps/StepSummary';
 import { QuestionTree } from './QuestionTree';
-import { getNextStep, getPreviousStep, getTreeNodes, WIZARD_GROUPS, isStepRelevant } from '@/lib/wizard/flow';
+import { getNextStep, getPreviousStep, getTreeNodes, getWizardGroups, isStepRelevant, isStepValid } from '@/lib/wizard/flow';
 import { StepId, StepProps } from '@/lib/wizard/types';
-import { Currency } from '@/lib/tax/money';
 
 function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     if (stepId.startsWith('residence_')) return StepResidence;
     if (stepId.startsWith('work_mismatch_')) return StepResidence;
-    if (stepId.startsWith('income_') || stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance') return StepIncome;
-    if (stepId === 'deductions_early_filing' || stepId === 'deductions_health_insurance' || stepId === 'deductions_loans' || stepId === 'deductions_foreign_assets') return StepDeductions;
+    if (stepId === 'tax_class' || stepId === 'tax_regime') return StepResidence;
+    if (stepId.startsWith('income_')) return StepIncome;
+    if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance') return StepIncome;
+    if (stepId === 'deductions_intro' || stepId === 'deductions_early_filing') return StepDeductions;
     if (stepId.startsWith('deductions_')) return StepDeductionsExtended;
     if (stepId === 'summary') return StepSummary;
     return null;
@@ -31,8 +32,6 @@ export function WizardShell() {
     const [currentStepId, setCurrentStepId] = useState<StepId>('residence_country');
     const [profile, setProfile] = useState<TaxProfile>(DEFAULT_PROFILE);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-    // Global currency selector - EUR by default
-    const [displayCurrency, setDisplayCurrency] = useState<Currency>('EUR');
 
     // Initial Load
     useEffect(() => {
@@ -57,13 +56,22 @@ export function WizardShell() {
 
     // Derived State
     const treeNodes = getTreeNodes(currentStepId, profile);
-    const allSteps = WIZARD_GROUPS.flatMap(g => g.steps);
+    const wizardGroups = getWizardGroups(profile);
+    const allSteps = wizardGroups.flatMap(g => g.steps);
     const relevantSteps = allSteps.filter(s => isStepRelevant(s as StepId, profile));
     const currentIndex = relevantSteps.indexOf(currentStepId);
     const totalRelevantSteps = relevantSteps.length;
     const progress = currentIndex >= 0 ? ((currentIndex + 1) / totalRelevantSteps) * 100 : 0;
 
     const handleNext = () => {
+        // Validate current step before proceeding
+        if (!isStepValid(currentStepId, profile)) {
+            if (currentStepId === 'residence_country') {
+                toast.error(t('wizard.residence_country.validationError') || 'Будь ласка, оберіть країну перед продовженням.');
+            }
+            return;
+        }
+        
         const next = getNextStep(currentStepId, profile);
         if (next) {
             setCurrentStepId(next);
@@ -82,6 +90,12 @@ export function WizardShell() {
     };
 
     const handleJump = (stepId: StepId) => {
+        // Block jumping to steps that require country selection if country is not selected
+        if (stepId !== 'residence_country' && (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country)) {
+            toast.error(t('wizard.residence_country.validationError') || 'Будь ласка, спочатку оберіть країну.');
+            return;
+        }
+        
         // Allow jumping if step is accessible (e.g. completed or current)
         // In this liberal design, we might allow jumping to any 'relevant' step,
         // but typically only 'completed' ones.
@@ -103,7 +117,7 @@ export function WizardShell() {
             {/* Sidebar / Question Tree - Desktop */}
             <div className="hidden md:block w-80 p-6 border-r border-border h-screen sticky top-0 overflow-y-auto bg-muted/10">
                 <div className="mb-8">
-                    <h2 className="text-lg font-bold mb-2">{t('wizard.sidebarTitle') || 'My Tax Journey'}</h2>
+                    <h2 className="text-lg font-bold mb-2">My Tax Journey</h2>
                 </div>
                 <QuestionTree
                     nodes={treeNodes}
@@ -113,9 +127,9 @@ export function WizardShell() {
 
             {/* Mobile Header / Sidebar Toggle */}
             <div className="md:hidden flex items-center justify-between p-4 border-b bg-card">
-                <h1 className="font-semibold">{t('wizard.mobileTitle') || 'Tax Wizard'}</h1>
+                <h1 className="font-semibold">Tax Wizard</h1>
                 <Button variant="outline" size="sm" onClick={() => setIsSidebarOpen(!isSidebarOpen)}>
-                    {isSidebarOpen ? (t('wizard.closeMenu') || 'Close Menu') : (t('wizard.menu') || 'Menu')}
+                    {isSidebarOpen ? 'Close Menu' : 'Menu'}
                 </Button>
             </div>
 
@@ -123,8 +137,8 @@ export function WizardShell() {
             {isSidebarOpen && (
                 <div className="md:hidden fixed inset-0 z-50 bg-background/95 p-6 overflow-y-auto">
                     <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-lg font-bold">{t('wizard.progress') || 'Progress'}</h2>
-                        <Button variant="ghost" onClick={() => setIsSidebarOpen(false)}>{t('wizard.close') || 'Close'}</Button>
+                        <h2 className="text-lg font-bold">Progress</h2>
+                        <Button variant="ghost" onClick={() => setIsSidebarOpen(false)}>Close</Button>
                     </div>
                     <QuestionTree
                         nodes={treeNodes}
@@ -143,7 +157,7 @@ export function WizardShell() {
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm" onClick={handleSave}>
                             <Save className="w-4 h-4 mr-2" />
-                            {t('wizard.saveDraft') || 'Save Draft'}
+                            Save Draft
                         </Button>
                     </div>
                 </header>
@@ -173,8 +187,6 @@ export function WizardShell() {
                                 onBack={handleBack}
                                 onJump={handleJump}
                                 stepId={currentStepId}
-                                displayCurrency={displayCurrency}
-                                setDisplayCurrency={setDisplayCurrency}
                             />
                         ) : (
                             <div>Step Component Not Found for {currentStepId}</div>
@@ -187,18 +199,20 @@ export function WizardShell() {
                     <div className="max-w-4xl mx-auto w-full flex justify-between">
                         <Button
                             variant="outline"
-                            size="lg"
                             onClick={handleBack}
                             disabled={!getPreviousStep(currentStepId, profile)}
                         >
-                            <ArrowLeft className="w-5 h-5 mr-2" />
-                            {t('wizard.backButton') || 'Back'}
+                            <ArrowLeft className="w-4 h-4 mr-2" />
+                            Back
                         </Button>
 
                         {!currentStepId.includes('summary') && (
-                            <Button size="lg" onClick={handleNext}>
-                                {t('wizard.nextButton') || 'Next'}
-                                <ArrowRight className="w-5 h-5 ml-2" />
+                            <Button 
+                                onClick={handleNext}
+                                disabled={!isStepValid(currentStepId, profile)}
+                            >
+                                Next
+                                <ArrowRight className="w-4 h-4 ml-2" />
                             </Button>
                         )}
                     </div>

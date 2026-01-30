@@ -10,10 +10,14 @@ export interface TaxProfile {
     hasWorkLocationMismatch: boolean;
     workPeriods: Array<{ country: string; start: string; end: string }>;
     centerOfVitalInterests: string;
+    
+    // Poland-specific fields
+    taxClass?: 'KLASA_I' | 'KLASA_II' | 'KLASA_III' | 'KLASA_IV' | 'KLASA_V'; // Tax class for Poland
+    taxRegime?: 'PROGRESSIVE' | 'FLAT_RATE' | 'LUMP_SUM'; // Tax regime for Poland
 
-    // Status in Bulgaria (for Ukrainians)
+    // Status in country (for Ukrainians)
     residenceStatus?: {
-        type: 'TEMPORARY_PROTECTION' | 'WORK_VISA' | 'FAMILY_VISA' | 'PERMANENT_RESIDENCE' | 'OTHER';
+        type: 'TEMPORARY_PROTECTION' | 'WORK_VISA' | 'FAMILY_VISA' | 'PERMANENT_RESIDENCE' | 'TEMPORARY_RESIDENCE' | 'EU_CITIZEN' | 'WORK_PERMIT' | 'BUSINESS_VISA' | 'OTHER';
         issueDate?: string; // YYYY-MM-DD
         expiryDate?: string; // YYYY-MM-DD (if applicable)
         otherDescription?: string; // If OTHER
@@ -47,6 +51,7 @@ export interface TaxProfile {
         date?: string;
         grossAmount: number;
         currency?: string;
+        period?: 'MONTH' | 'YEAR'; // Period for the amount (monthly or annual)
         taxWithheld: number;
         taxPaidCountry?: string;
         hasProofOfTax: boolean;
@@ -171,6 +176,42 @@ export interface TaxProfile {
         
         // Cashless payment discount (5% discount if filing online before March 31)
         earlyFilingDiscount: boolean;
+        
+        // Poland-specific deductions
+        // Spouse deduction: up to 1,200 PLN per year (for tax classes III and IV)
+        spouse: {
+            hasSpouse: boolean;
+            amount: number; // Annual amount in PLN (max 1,200)
+        };
+        
+        // Dependents deduction: up to 1,200 PLN per dependent per year
+        dependents: {
+            hasDependents: boolean;
+            dependents: Array<{
+                id: string;
+                name?: string; // Optional name
+                amount: number; // Annual amount in PLN (max 1,200 per dependent)
+            }>;
+        };
+        
+        // Medical expenses deduction: up to 7,500 PLN per year
+        medical: {
+            hasMedicalExpenses: boolean;
+            amount: number; // Annual amount in PLN (max 7,500)
+        };
+        
+        // Internet deduction: up to 760 PLN per year (for families with children)
+        internet: {
+            hasInternetExpenses: boolean;
+            amount: number; // Annual amount in PLN (max 760)
+        };
+        
+        // Pension contributions deduction (IKZE/IKE)
+        pension: {
+            hasPensionContributions: boolean;
+            ikze: number; // IKZE contributions in PLN (max 8,000)
+            ike: number; // IKE contributions in PLN (max 12,000)
+        };
     };
 
     submissionIntent: 'FILE_NOW' | 'INSTRUCTIONS' | 'SELF';
@@ -252,7 +293,29 @@ export const DEFAULT_PROFILE: TaxProfile = {
             received: false,
             amount: 0
         },
-        earlyFilingDiscount: false
+        earlyFilingDiscount: false,
+        // Poland-specific deductions
+        spouse: {
+            hasSpouse: false,
+            amount: 0
+        },
+        dependents: {
+            hasDependents: false,
+            dependents: []
+        },
+        medical: {
+            hasMedicalExpenses: false,
+            amount: 0
+        },
+        internet: {
+            hasInternetExpenses: false,
+            amount: 0
+        },
+        pension: {
+            hasPensionContributions: false,
+            ikze: 0,
+            ike: 0
+        }
     },
     ukraineAssets: undefined,
     financialAssistance: undefined,

@@ -13,7 +13,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     const [language, setLanguageState] = useState<Language>(() => {
         // Get language from localStorage or default to Ukrainian
         const saved = localStorage.getItem('language');
-        if (saved && ['en', 'uk'].includes(saved)) {
+        if (saved && ['en', 'uk', 'de', 'nl', 'pl'].includes(saved)) {
             return saved as Language;
         }
         return 'uk';

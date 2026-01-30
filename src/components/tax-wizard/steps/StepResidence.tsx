@@ -12,15 +12,16 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLanguage } from '@/i18n/LanguageContext';
 
-// MVP: Bulgaria only. Other countries will be added when their tax rules are implemented.
+// Supported countries with implemented tax systems
 // Country-specific rules are in: src/lib/tax/countries/{countryCode}/
-const COUNTRIES = [
-    { value: 'BG', label: 'Bulgaria' }
-    // Future: UA, DE, PL, etc. - requires implementing country-specific tax rules
-];
+import { getSupportedCountries, getCountryName } from '@/lib/tax/core/country-registry';
+
+const COUNTRIES = getSupportedCountries().map(code => ({
+    value: code,
+    label: getCountryName(code)
+}));
 
 export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
@@ -63,169 +64,192 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         });
     };
 
-    // --- STEP: RESIDENCE STATUS ---
+    // --- STEP 1: SELECT COUNTRY (SINGLE COUNTRY ONLY) ---
+    if (stepId === 'residence_country') {
+        const currentCountry = profile.residencePeriods[0]?.country || '';
+        
+        const handleCountrySelect = (countryCode: string) => {
+            setProfile(prev => {
+                // Replace existing country with new one (only one country allowed)
+                return {
+                    ...prev,
+                    residencePeriods: [{ 
+                        country: countryCode, 
+                        start: `${prev.taxYear}-01-01`, 
+                        end: `${prev.taxYear}-12-31` 
+                    }]
+                };
+            });
+            setOpen(false);
+        };
+
+        return (
+            <div className="space-y-6 animate-in fade-in">
+                <div>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_country.title') || "Країна податкової резидентності"}</h3>
+                    <p className="text-muted-foreground">
+                        {t('wizard.residence_country.subtitle') || "Оберіть країну для подання декларації. Підтримуються: Болгарія, Польща."}
+                    </p>
+                </div>
+
+                <Card className="p-6">
+                    <div className="space-y-4">
+                        {/* Selected Country Display */}
+                        {currentCountry && (
+                            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                                <div className="flex items-center gap-2">
+                                    <Check className="w-5 h-5 text-primary" />
+                                    <span className="font-medium">
+                                        {COUNTRIES.find(c => c.value === currentCountry)?.label || currentCountry}
+                                    </span>
+                                </div>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                        setProfile(prev => ({
+                                            ...prev,
+                                            residencePeriods: []
+                                        }));
+                                    }}
+                                >
+                                    <Trash2 className="w-4 h-4" />
+                                </Button>
+                            </div>
+                        )}
+
+                        {/* Country Selection */}
+                        <div>
+                            <Label className="mb-2 block">
+                                {currentCountry ? (t('wizard.residence_country.changeCountry') || "Змінити країну") : (t('wizard.residence_country.selectCountry') || "Оберіть країну")}
+                            </Label>
+                            <Popover open={open} onOpenChange={setOpen}>
+                                <PopoverTrigger asChild>
+                                    <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
+                                        {currentCountry 
+                                            ? COUNTRIES.find(c => c.value === currentCountry)?.label || currentCountry
+                                            : (t('common.selectCountry') || "Оберіть країну...")
+                                        }
+                                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                    </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-[400px] p-0">
+                                    <Command>
+                                        <CommandInput placeholder={t('wizard.residence_country.searchCountry') || "Пошук країни..."} />
+                                        <CommandList>
+                                            <CommandEmpty>{t('wizard.residence_country.noResults') || "Країну не знайдено."}</CommandEmpty>
+                                            <CommandGroup>
+                                                {COUNTRIES.map((country) => (
+                                                    <CommandItem
+                                                        key={country.value}
+                                                        value={country.value}
+                                                        onSelect={() => handleCountrySelect(country.value)}
+                                                    >
+                                                        <Check
+                                                            className={cn(
+                                                                "mr-2 h-4 w-4",
+                                                                currentCountry === country.value ? "opacity-100" : "opacity-0"
+                                                            )}
+                                                        />
+                                                        {country.label}
+                                                    </CommandItem>
+                                                ))}
+                                            </CommandGroup>
+                                        </CommandList>
+                                    </Command>
+                                </PopoverContent>
+                            </Popover>
+                        </div>
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- STEP 2: RESIDENCE STATUS ---
     if (stepId === 'residence_status') {
-        const statusTypes = [
-            { value: 'TEMPORARY_PROTECTION', label: t('wizard.residence_status.types.TEMPORARY_PROTECTION') || 'Temporary Protection' },
-            { value: 'WORK_VISA', label: t('wizard.residence_status.types.WORK_VISA') || 'Work Visa' },
-            { value: 'FAMILY_VISA', label: t('wizard.residence_status.types.FAMILY_VISA') || 'Family Visa' },
-            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.types.PERMANENT_RESIDENCE') || 'Permanent Residence' },
-            { value: 'OTHER', label: t('wizard.residence_status.types.OTHER') || 'Other' }
+        const countryCode = profile.residencePeriods[0]?.country || 'BG';
+        const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
+        
+        const statusOptions = countryCode === 'PL' ? [
+            { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.pl.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.pl.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+            { value: 'EU_CITIZEN', label: t('wizard.residence_status.pl.EU_CITIZEN') || 'Громадянин ЄС' },
+            { value: 'WORK_PERMIT', label: t('wizard.residence_status.pl.WORK_PERMIT') || 'Робочий дозвіл' },
+            { value: 'BUSINESS_VISA', label: t('wizard.residence_status.pl.BUSINESS_VISA') || 'Бізнес-віза' },
+            { value: 'OTHER', label: t('wizard.residence_status.pl.OTHER') || 'Інше' }
+        ] : [
+            { value: 'TEMPORARY_PROTECTION', label: t('wizard.residence_status.bg.TEMPORARY_PROTECTION') || 'Тимчасова захист' },
+            { value: 'WORK_VISA', label: t('wizard.residence_status.bg.WORK_VISA') || 'Робоча віза' },
+            { value: 'FAMILY_VISA', label: t('wizard.residence_status.bg.FAMILY_VISA') || 'Віза для возз\'єднання сім\'ї' },
+            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.bg.PERMANENT_RESIDENCE') || 'Постійне резидентство' },
+            { value: 'OTHER', label: t('wizard.residence_status.bg.OTHER') || 'Інше' }
         ];
 
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_status.title') || "Residence Status in Bulgaria"}</h3>
-                    <p className="text-muted-foreground">{t('wizard.residence_status.subtitle') || "What is your legal status in Bulgaria?"}</p>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_status.title') || 'Статус проживання'}</h3>
+                    <p className="text-muted-foreground">
+                        {t('wizard.residence_status.subtitle') || `Який у вас статус проживання в ${countryName}?`}
+                    </p>
                 </div>
 
-                <div className="space-y-4">
-                    <div className="space-y-2">
-                        <Label>{t('wizard.residence_status.type') || 'Status Type'}</Label>
-                        <Select
-                            value={profile.residenceStatus?.type || ''}
-                            onValueChange={(val: any) => setProfile(prev => ({
-                                ...prev,
-                                residenceStatus: { ...prev.residenceStatus, type: val } as any
+                <div className="space-y-3">
+                    {statusOptions.map(option => (
+                        <Card
+                            key={option.value}
+                            className={`p-4 cursor-pointer border-2 transition-all ${profile.residenceStatus?.type === option.value ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
+                            onClick={() => setProfile(p => ({
+                                ...p,
+                                residenceStatus: {
+                                    ...p.residenceStatus,
+                                    type: option.value as any
+                                }
                             }))}
                         >
-                            <SelectTrigger><SelectValue placeholder={t('wizard.residence_status.selectStatus') || t('common.select') || "Select status..."} /></SelectTrigger>
-                            <SelectContent>
-                                {statusTypes.map(st => (
-                                    <SelectItem key={st.value} value={st.value}>{st.label}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    {profile.residenceStatus?.type && (
-                        <>
-                            <div className="space-y-2">
-                                <Label>{t('wizard.residence_status.issueDate') || 'Issue Date'}</Label>
-                                <Input
-                                    type="date"
-                                    value={profile.residenceStatus.issueDate || ''}
-                                    onChange={(e) => setProfile(prev => ({
-                                        ...prev,
-                                        residenceStatus: { ...prev.residenceStatus, issueDate: e.target.value } as any
-                                    }))}
-                                />
+                            <div className="flex items-center gap-3">
+                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${profile.residenceStatus?.type === option.value ? 'border-primary' : 'border-muted-foreground'}`}>
+                                    {profile.residenceStatus?.type === option.value && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                </div>
+                                <Label className="flex-1 cursor-pointer font-medium">{option.label}</Label>
                             </div>
-
-                            {(profile.residenceStatus.type === 'TEMPORARY_PROTECTION' || profile.residenceStatus.type === 'WORK_VISA' || profile.residenceStatus.type === 'FAMILY_VISA') && (
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.residence_status.expiryDate') || 'Expiry Date (if applicable)'}</Label>
-                                    <Input
-                                        type="date"
-                                        value={profile.residenceStatus.expiryDate || ''}
-                                        onChange={(e) => setProfile(prev => ({
-                                            ...prev,
-                                            residenceStatus: { ...prev.residenceStatus, expiryDate: e.target.value } as any
-                                        }))}
-                                    />
-                                </div>
-                            )}
-
-                            {profile.residenceStatus.type === 'OTHER' && (
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.residence_status.otherDescription') || 'Other Description'}</Label>
-                                    <Input
-                                        value={profile.residenceStatus.otherDescription || ''}
-                                        onChange={(e) => setProfile(prev => ({
-                                            ...prev,
-                                            residenceStatus: { ...prev.residenceStatus, otherDescription: e.target.value } as any
-                                        }))}
-                                        placeholder={t('wizard.residence_status.otherDescription') || 'Describe your status'}
-                                    />
-                                </div>
-                            )}
-                        </>
-                    )}
+                        </Card>
+                    ))}
                 </div>
+
+                {profile.residenceStatus?.type === 'OTHER' && (
+                    <div className="space-y-2 animate-in fade-in">
+                        <Label>{t('wizard.residence_status.otherLabel') || 'Інший опис'}</Label>
+                        <Input
+                            value={profile.residenceStatus?.otherDescription || ''}
+                            onChange={(e) => setProfile(p => ({
+                                ...p,
+                                residenceStatus: {
+                                    ...p.residenceStatus,
+                                    otherDescription: e.target.value
+                                }
+                            }))}
+                            placeholder={t('wizard.residence_status.otherDescription') || 'Опишіть ваш статус...'}
+                        />
+                    </div>
+                )}
             </div>
         );
     }
 
-    // --- STEP 1: SELECT COUNTRY (MULTI-COUNTRY SUPPORT) ---
-    if (stepId === 'residence_country') {
-        const getCountryLabel = (code: string) => COUNTRIES.find(c => c.value === code)?.label || code;
-
-        return (
-            <div className="space-y-6 animate-in fade-in">
-                <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_country.title') || "Tax Residence Country"}</h3>
-                    <p className="text-muted-foreground">{t('wizard.residence_country.subtitle') || "Select the country for your tax declaration. Currently only Bulgaria is supported."}</p>
-                </div>
-
-                <div className="space-y-4">
-                    {/* Selected Countries List */}
-                    <div className="flex flex-wrap gap-2">
-                        {profile.residencePeriods.map((period, index) => (
-                            <Badge key={index} variant="secondary" className="text-base py-1 px-3 flex items-center gap-2">
-                                {getCountryLabel(period.country)}
-                                <Trash2
-                                    className="w-3 h-3 cursor-pointer hover:text-destructive transition-colors"
-                                    onClick={() => removePeriod(index, 'residence')}
-                                />
-                            </Badge>
-                        ))}
-                    </div>
-
-                    {/* Add Country Combobox - Always Visible */}
-                    <div className="pt-2">
-                        <Label className="mb-2 block">{t('wizard.residence_country.addCountry') || "Add Country"}</Label>
-                        <Popover open={open} onOpenChange={setOpen}>
-                            <PopoverTrigger asChild>
-                                <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
-                                    {t('common.selectCountry') || "Select country..."}
-                                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                                </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-[300px] p-0">
-                                <Command>
-                                    <CommandInput placeholder={t('wizard.residence_country.searchCountry') || "Search country..."} />
-                                    <CommandList>
-                                        <CommandEmpty>{t('wizard.residence_country.noCountryFound') || "No country found."}</CommandEmpty>
-                                        <CommandGroup>
-                                            {COUNTRIES.map((country) => (
-                                                <CommandItem
-                                                    key={country.value}
-                                                    value={country.label}
-                                                    onSelect={() => addPeriod(country.value)}
-                                                >
-                                                    <Check
-                                                        className={cn(
-                                                            "mr-2 h-4 w-4",
-                                                            profile.residencePeriods.some(p => p.country === country.value) ? "opacity-100" : "opacity-0"
-                                                        )}
-                                                    />
-                                                    {country.label}
-                                                </CommandItem>
-                                            ))}
-                                        </CommandGroup>
-                                    </CommandList>
-                                </Command>
-                            </PopoverContent>
-                        </Popover>
-                    </div>
-                </div>
-            </div>
-        );
-    }
-
-    // --- STEP 2: TAX YEAR ---
+    // --- STEP 3: TAX YEAR ---
     if (stepId === 'residence_year') {
         const years = [
-            { value: 2024, label: '2024', desc: t('wizard.residence_year.current') || 'Current tax year (deadline: April 2025)' },
-            { value: 2023, label: '2023', desc: t('wizard.residence_year.previous') || 'Previous year (overdue filing)' }
+            { value: 2024, label: '2024', desc: t('wizard.residence_year.current') || 'Поточний податковий рік (дедлайн: квітень 2025)' },
+            { value: 2023, label: '2023', desc: t('wizard.residence_year.previous') || 'Попередній рік (прострочена подача)' }
         ];
 
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_year.title') || "Tax Year"}</h3>
-                    <p className="text-muted-foreground">{t('wizard.residence_year.subtitle') || "Select the year for your tax declaration."}</p>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_year.title') || "Податковий рік"}</h3>
+                    <p className="text-muted-foreground">{t('wizard.residence_year.subtitle') || "Оберіть рік для подання декларації."}</p>
                 </div>
 
                 <div className="grid gap-4">
@@ -251,30 +275,33 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         );
     }
 
-    // --- STEP 3: DATES (Period within year) ---
+    // --- STEP 4: DATES (Period within year) ---
     if (stepId === 'residence_dates') {
+        const countryCode = profile.residencePeriods[0]?.country || 'BG';
+        const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
+        
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_dates.title') || "When were you in Bulgaria?"}</h3>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_dates.title') || `When were you in ${countryName}?`}</h3>
                     <p className="text-muted-foreground">
-                        {t('wizard.residence_dates.subtitle') || "If you lived in Bulgaria for the full year, confirm the dates."}
+                        {t('wizard.residence_dates.subtitle') || `If you lived in ${countryName} for the full year, confirm the dates.`}
                     </p>
                 </div>
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>{t('wizard.residence_dates.country') || 'Country'}</TableHead>
-                            <TableHead>{t('wizard.residence_dates.startDate') || 'Start Date'}</TableHead>
-                            <TableHead>{t('wizard.residence_dates.endDate') || 'End Date'}</TableHead>
-                            <TableHead></TableHead>
+                            <TableHead>{t('common.country') || 'Країна'}</TableHead>
+                            <TableHead>{t('common.startDate') || 'Дата початку'}</TableHead>
+                            <TableHead>{t('common.endDate') || 'Дата кінця'}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {profile.residencePeriods.map((period, index) => {
+                            const periodCountryName = COUNTRIES.find(c => c.value === period.country)?.label || period.country;
                             return (
                                 <TableRow key={index}>
-                                    <TableCell className="font-medium">{period.country === 'BG' ? 'Bulgaria' : period.country}</TableCell>
+                                    <TableCell className="font-medium">{periodCountryName}</TableCell>
                                     <TableCell>
                                         <Input
                                             type="date"
@@ -289,29 +316,11 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                             onChange={(e) => updatePeriod(index, 'end', e.target.value, 'residence')}
                                         />
                                     </TableCell>
-                                    <TableCell>
-                                        <Button variant="ghost" size="icon" onClick={() => removePeriod(index, 'residence')}>
-                                            <Trash2 className="w-4 h-4 text-destructive" />
-                                        </Button>
-                                    </TableCell>
                                 </TableRow>
                             );
                         })}
                     </TableBody>
                 </Table>
-                {profile.residencePeriods.length === 0 && (
-                    <div className="text-center py-8 text-muted-foreground">
-                        <p>{t('wizard.residence_dates.multiplePeriodsNote') || 'You can add multiple periods if you left and returned to Bulgaria during the tax year.'}</p>
-                    </div>
-                )}
-                <Button variant="outline" onClick={() => {
-                    const bgPeriod = profile.residencePeriods.find(p => p.country === 'BG');
-                    if (!bgPeriod) {
-                        addPeriod('BG');
-                    }
-                }} className="w-full">
-                    <Plus className="w-4 h-4 mr-2" /> {t('wizard.residence_dates.addPeriod') || 'Add Period'}
-                </Button>
             </div>
         );
     }
@@ -321,9 +330,9 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.work_mismatch.title') || "Did you work in a different country?"}</h3>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.work_mismatch.title') || "Ви працювали в іншій країні?"}</h3>
                     <p className="text-muted-foreground">
-                        {t('wizard.work_mismatch.subtitle') || "Sometimes while living in one country, you physically perform work in another (e.g. cross-border commuter)."}
+                        {t('wizard.work_mismatch.subtitle') || "Іноді живучи в одній країні, ви фізично працюєте в іншій."}
                     </p>
                 </div>
 
@@ -335,13 +344,13 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                     <div className="flex items-center space-x-2 border p-4 rounded-lg hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, hasWorkLocationMismatch: false }))}>
                         <RadioGroupItem value="NO" id="wm-no" />
                         <Label htmlFor="wm-no" className="cursor-pointer flex-1">
-                            {t('wizard.work_mismatch.no') || 'No, I worked in Bulgaria'}
+                            {t('wizard.work_mismatch.no') || 'Ні, я працював у тій самій країні'}
                         </Label>
                     </div>
                     <div className="flex items-center space-x-2 border p-4 rounded-lg hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, hasWorkLocationMismatch: true }))}>
                         <RadioGroupItem value="YES" id="wm-yes" />
                         <Label htmlFor="wm-yes" className="cursor-pointer flex-1">
-                            {t('wizard.work_mismatch.yes') || 'Yes, I worked in a different country'}
+                            {t('wizard.work_mismatch.yes') || 'Так, я працював в іншій країні'}
                         </Label>
                     </div>
                 </RadioGroup>
@@ -354,15 +363,15 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.work_details.title') || "Work Location Details"}</h3>
-                    <p className="text-muted-foreground">{t('wizard.work_details.subtitle') || "Where did you physically perform your work?"}</p>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.work_details.title') || "Деталі місця роботи"}</h3>
+                    <p className="text-muted-foreground">{t('wizard.work_details.subtitle') || "Де ви фізично виконували свою роботу?"}</p>
                 </div>
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>{t('wizard.work_details.country') || 'Country'}</TableHead>
-                            <TableHead>{t('wizard.work_details.start') || 'Start'}</TableHead>
-                            <TableHead>{t('wizard.work_details.end') || 'End'}</TableHead>
+                            <TableHead>{t('common.country') || 'Країна'}</TableHead>
+                            <TableHead>{t('common.startDate') || 'Початок'}</TableHead>
+                            <TableHead>{t('common.endDate') || 'Кінець'}</TableHead>
                             <TableHead></TableHead>
                         </TableRow>
                     </TableHeader>
@@ -393,7 +402,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                     </TableBody>
                 </Table>
                 <Button variant="outline" onClick={addWorkPeriod}>
-                    <Plus className="w-4 h-4 mr-2" /> {t('wizard.work_details.addWorkPeriod') || 'Add Work Period'}
+                    <Plus className="w-4 h-4 mr-2" /> {t('common.addWorkPeriod') || 'Додати період роботи'}
                 </Button>
             </div>
         );
@@ -401,12 +410,15 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
 
     // --- STEP 6: VITAL INTERESTS ---
     if (stepId === 'residence_vital_interests') {
+        const countryCode = profile.residencePeriods[0]?.country || 'BG';
+        const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
+        
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.vital_interests.title') || "Center of Vital Interests"}</h3>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.vital_interests.title') || "Центр життєвих інтересів"}</h3>
                     <p className="text-muted-foreground">
-                        {t('wizard.vital_interests.subtitle') || "Where was your center of vital interests in 2024?"}
+                        {t('wizard.vital_interests.subtitle') || `Де був ваш центр життєвих інтересів у ${profile.taxYear}?`}
                     </p>
                 </div>
 
@@ -415,22 +427,86 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                     onValueChange={(val) => setProfile(p => ({ ...p, centerOfVitalInterests: val }))}
                     className="space-y-3"
                 >
-                    <Card className="p-4 flex items-center space-x-3 hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, centerOfVitalInterests: 'BG' }))}>
-                        <RadioGroupItem value="BG" id="vi-bg" />
-                        <Label htmlFor="vi-bg" className="flex-1 cursor-pointer font-medium">{t('wizard.vital_interests.bulgaria') || 'Bulgaria'}</Label>
+                    <Card className="p-4 flex items-center space-x-3 hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, centerOfVitalInterests: countryCode }))}>
+                        <RadioGroupItem value={countryCode} id="vi-country" />
+                        <Label htmlFor="vi-country" className="flex-1 cursor-pointer font-medium">{countryName}</Label>
                     </Card>
                     <Card className="p-4 flex items-center space-x-3 hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, centerOfVitalInterests: 'ABROAD' }))}>
                         <RadioGroupItem value="ABROAD" id="vi-abroad" />
-                        <Label htmlFor="vi-abroad" className="flex-1 cursor-pointer font-medium">{t('wizard.vital_interests.abroad') || 'Abroad'}</Label>
+                        <Label htmlFor="vi-abroad" className="flex-1 cursor-pointer font-medium">{t('wizard.vital_interests.abroad') || 'За кордоном'}</Label>
                     </Card>
                     <Card className="p-4 flex items-center space-x-3 hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, centerOfVitalInterests: 'UNCERTAIN' }))}>
                         <RadioGroupItem value="UNCERTAIN" id="vi-uncertain" />
-                        <Label htmlFor="vi-uncertain" className="flex-1 cursor-pointer font-medium">{t('wizard.vital_interests.uncertain') || 'Uncertain / Other'}</Label>
+                        <Label htmlFor="vi-uncertain" className="flex-1 cursor-pointer font-medium">{t('wizard.vital_interests.uncertain') || 'Невизначено / Інше'}</Label>
                     </Card>
                 </RadioGroup>
             </div>
         );
     }
 
-    return <div>Residence Step Logic Error</div>;
+    // --- TAX CLASS (Poland) ---
+    if (stepId === 'tax_class') {
+        const taxClasses = [
+            { value: 'KLASA_I', label: t('wizard.tax_class.KLASA_I') || 'Клас I - Одинокий, без дітей' },
+            { value: 'KLASA_II', label: t('wizard.tax_class.KLASA_II') || 'Клас II - Одинокий з дітьми' },
+            { value: 'KLASA_III', label: t('wizard.tax_class.KLASA_III') || 'Клас III - Одружений, працює один подружжя' },
+            { value: 'KLASA_IV', label: t('wizard.tax_class.KLASA_IV') || 'Клас IV - Одружений, працюють обидва подружжя' },
+            { value: 'KLASA_V', label: t('wizard.tax_class.KLASA_V') || 'Клас V - Розлучений/вдівець' }
+        ];
+
+        return (
+            <div className="space-y-6 animate-in fade-in">
+                <div>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.tax_class.title') || 'Податковий клас'}</h3>
+                    <p className="text-muted-foreground">{t('wizard.tax_class.subtitle') || 'Оберіть ваш податковий клас (тільки для Польщі)'}</p>
+                </div>
+
+                <RadioGroup
+                    value={profile.taxClass || ''}
+                    onValueChange={(val) => setProfile(p => ({ ...p, taxClass: val as any }))}
+                    className="space-y-3"
+                >
+                    {taxClasses.map(tc => (
+                        <Card key={tc.value} className="p-4 flex items-center space-x-3 hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, taxClass: tc.value as any }))}>
+                            <RadioGroupItem value={tc.value} id={`tc-${tc.value}`} />
+                            <Label htmlFor={`tc-${tc.value}`} className="flex-1 cursor-pointer font-medium">{tc.label}</Label>
+                        </Card>
+                    ))}
+                </RadioGroup>
+            </div>
+        );
+    }
+
+    // --- TAX REGIME (Poland) ---
+    if (stepId === 'tax_regime') {
+        const taxRegimes = [
+            { value: 'PROGRESSIVE', label: t('wizard.tax_regime.PROGRESSIVE') || 'Прогресивний (шкала податків)' },
+            { value: 'FLAT_RATE', label: t('wizard.tax_regime.FLAT_RATE') || 'Єдина ставка (19%)' },
+            { value: 'LUMP_SUM', label: t('wizard.tax_regime.LUMP_SUM') || 'Річна сума (ryczałt)' }
+        ];
+
+        return (
+            <div className="space-y-6 animate-in fade-in">
+                <div>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.tax_regime.title') || 'Податковий режим'}</h3>
+                    <p className="text-muted-foreground">{t('wizard.tax_regime.subtitle') || 'Оберіть ваш податковий режим (тільки для Польщі)'}</p>
+                </div>
+
+                <RadioGroup
+                    value={profile.taxRegime || ''}
+                    onValueChange={(val) => setProfile(p => ({ ...p, taxRegime: val as any }))}
+                    className="space-y-3"
+                >
+                    {taxRegimes.map(tr => (
+                        <Card key={tr.value} className="p-4 flex items-center space-x-3 hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, taxRegime: tr.value as any }))}>
+                            <RadioGroupItem value={tr.value} id={`tr-${tr.value}`} />
+                            <Label htmlFor={`tr-${tr.value}`} className="flex-1 cursor-pointer font-medium">{tr.label}</Label>
+                        </Card>
+                    ))}
+                </RadioGroup>
+            </div>
+        );
+    }
+
+    return <div>Residence Step Logic Error: Unknown step {stepId}</div>;
 };

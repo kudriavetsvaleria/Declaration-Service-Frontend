@@ -10,30 +10,21 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { TaxProfile } from '@/lib/tax/types';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { Card, CardContent } from '@/components/ui/card';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { CurrencySelector } from '@/components/ui/currency-selector';
-import { Currency, Money } from '@/lib/tax/money';
-import { Globe } from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 
 const INCOME_CATEGORIES: Array<TaxProfile['incomes'][0]['category']> = [
     'EMPLOYMENT', 'FREELANCE', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
 ];
 
-const CURRENCIES = ['EUR', 'USD', 'BGN', 'GBP', 'UAH'];
+const CURRENCIES = ['EUR', 'USD', 'PLN', 'GBP', 'UAH'];
+const PERIODS = [
+    { value: 'MONTH', label: 'Month' },
+    { value: 'YEAR', label: 'Year' }
+] as const;
 
-export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, displayCurrency = 'EUR', setDisplayCurrency }) => {
+export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
-    
-    // Helper function to format amounts in display currency
-    const formatAmount = (amount: number, sourceCurrency: Currency = 'BGN'): { amount: number; currency: Currency } => {
-        if (displayCurrency === sourceCurrency) {
-            return { amount, currency: displayCurrency };
-        }
-        const money = Money.of(amount, sourceCurrency);
-        const converted = money.toCurrency(displayCurrency);
-        return { amount: converted.rounded(2), currency: displayCurrency };
-    };
 
     const addIncome = (category: TaxProfile['incomes'][0]['category'] = 'EMPLOYMENT') => {
         const newId = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -51,7 +42,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
                     grossAmount: 0,
                     taxWithheld: 0,
                     hasProofOfTax: false,
-                    currency: 'EUR' // Default
+                    currency: 'EUR', // Default
+                    period: 'YEAR' // Default to annual
                 }
             ]
         }));
@@ -94,8 +86,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
         return (
             <div className="space-y-8 animate-in fade-in max-w-4xl">
                 <div className="border-b border-slate-200 pb-6">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-3">{t('wizard.income.title') || 'Income Sources'}</h3>
-                    <p className="text-slate-600 leading-relaxed">{t('wizard.income.subtitle') || 'Select all types of income you received during the tax year. You can add multiple sources of the same type.'}</p>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-3">{t('wizard.income.title') || 'Джерела доходу'}</h3>
+                    <p className="text-slate-600 leading-relaxed">{t('wizard.income.subtitle') || 'Задекларуйте весь дохід, отриманий у 2024 році.'}</p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -153,8 +145,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
         return (
             <div className="space-y-8 animate-in fade-in max-w-5xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.income.detailsTitle') || 'Income Details'}</h3>
-                    <p className="text-sm text-slate-600">{t('wizard.income.detailsSubtitle') || 'Enter detailed information for each income source'}</p>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.income.detailsTitle') || 'Деталі доходу'}</h3>
+                    <p className="text-sm text-slate-600">{t('wizard.income.detailsSubtitle') || 'Введіть суми та дані про податки.'}</p>
                 </div>
 
                 <div className="space-y-6">
@@ -204,7 +196,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
                                                 value={income.currency || 'EUR'}
                                                 onValueChange={(val: any) => updateIncome(index, 'currency', val)}
                                             >
-                                                <SelectTrigger className="w-[110px] h-10"><SelectValue /></SelectTrigger>
+                                                <SelectTrigger className="w-[100px] h-10"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                                                 </SelectContent>
@@ -216,9 +208,22 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
                                                 value={income.grossAmount || ''}
                                                 onChange={(e) => updateIncome(index, 'grossAmount', parseFloat(e.target.value) || 0)}
                                                 placeholder="0.00"
-                                                className="h-10 text-base"
+                                                className="h-10 text-base flex-1"
                                             />
+                                            <Select
+                                                value={income.period || 'YEAR'}
+                                                onValueChange={(val: 'MONTH' | 'YEAR') => updateIncome(index, 'period', val)}
+                                            >
+                                                <SelectTrigger className="w-[100px] h-10"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="MONTH">{t('wizard.income.period.month') || 'Month'}</SelectItem>
+                                                    <SelectItem value="YEAR">{t('wizard.income.period.year') || 'Year'}</SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         </div>
+                                        <p className="text-xs text-slate-500">
+                                            {t('wizard.income.period.hint') || 'Виберіть, чи це сума за місяць чи за рік'}
+                                        </p>
                                         {isEmployerPaid && (
                                             <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
                                                 <p className="text-xs text-blue-700 font-medium">
@@ -285,292 +290,200 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
 
     // --- ASSETS IN UKRAINE ---
     if (stepId === 'assets_ukraine') {
-        const assets = profile.ukraineAssets || {
-            hasProperty: false,
-            hasBankAccounts: false,
-            hasBusiness: false,
-            soldAssets: false
-        };
-
-        const updateAssets = (field: keyof typeof assets, value: any) => {
-            setProfile(prev => ({
-                ...prev,
-                ukraineAssets: {
-                    ...prev.ukraineAssets,
-                    ...assets,
-                    [field]: value
-                } as any
-            }));
-        };
-
-        const addSoldAsset = () => {
-            const newAsset = { type: '', saleAmount: 0, taxPaidInUkraine: 0 };
-            setProfile(prev => ({
-                ...prev,
-                ukraineAssets: {
-                    ...prev.ukraineAssets,
-                    ...assets,
-                    soldAssetsDetails: [...(prev.ukraineAssets?.soldAssetsDetails || []), newAsset]
-                } as any
-            }));
-        };
-
-        const removeSoldAsset = (index: number) => {
-            setProfile(prev => ({
-                ...prev,
-                ukraineAssets: {
-                    ...prev.ukraineAssets,
-                    ...assets,
-                    soldAssetsDetails: prev.ukraineAssets?.soldAssetsDetails?.filter((_, i) => i !== index) || []
-                } as any
-            }));
-        };
-
-        const updateSoldAsset = (index: number, field: string, value: any) => {
-            setProfile(prev => {
-                const details = [...(prev.ukraineAssets?.soldAssetsDetails || [])];
-                details[index] = { ...details[index], [field]: value };
-                return {
-                    ...prev,
-                    ukraineAssets: {
-                        ...prev.ukraineAssets,
-                        ...assets,
-                        soldAssetsDetails: details
-                    } as any
-                };
-            });
-        };
-
-        const togglePropertyType = (type: 'APARTMENT' | 'HOUSE' | 'LAND') => {
-            const currentTypes = assets.propertyTypes || [];
-            const newTypes = currentTypes.includes(type)
-                ? currentTypes.filter(t => t !== type)
-                : [...currentTypes, type];
-            updateAssets('propertyTypes', newTypes);
-        };
-
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.assets_ukraine.title')}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.assets_ukraine.subtitle')}</p>
+                <div>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.assets_ukraine.title') || 'Assets in Ukraine'}</h3>
+                    <p className="text-muted-foreground">{t('wizard.assets_ukraine.subtitle') || 'Do you have assets in Ukraine that need to be declared?'}</p>
+                </div>
+
+                <Card className="p-6 space-y-6">
+                    {/* Property Assets */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.property') || 'Real Estate (Property)'}</Label>
+                                <p className="text-sm text-muted-foreground mt-1">
+                                    {t('wizard.assets_ukraine.propertyDesc') || 'Do you own apartments, houses, or land in Ukraine?'}
+                                </p>
+                            </div>
+                            <Switch
+                                checked={profile.ukraineAssets?.hasProperty || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    ukraineAssets: {
+                                        ...(p.ukraineAssets || {}),
+                                        hasProperty: checked
+                                    },
+                                    triggers: {
+                                        ...p.triggers,
+                                        foreignProperty: checked
+                                    }
+                                }))}
+                            />
                         </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
-                                />
+
+                        {profile.ukraineAssets?.hasProperty && (
+                            <div className="pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
+                                <div className="space-y-2">
+                                    <Label className="text-sm">{t('wizard.assets_ukraine.propertyTypes') || 'Property Types'}</Label>
+                                    <div className="flex flex-wrap gap-2">
+                                        {['APARTMENT', 'HOUSE', 'LAND'].map(type => (
+                                            <Button
+                                                key={type}
+                                                variant={profile.ukraineAssets?.propertyTypes?.includes(type as any) ? 'default' : 'outline'}
+                                                size="sm"
+                                                onClick={() => {
+                                                    const current = profile.ukraineAssets?.propertyTypes || [];
+                                                    const newTypes = current.includes(type as any)
+                                                        ? current.filter(t => t !== type)
+                                                        : [...current, type as any];
+                                                    setProfile(p => ({
+                                                        ...p,
+                                                        ukraineAssets: {
+                                                            ...(p.ukraineAssets || {}),
+                                                            propertyTypes: newTypes
+                                                        }
+                                                    }));
+                                                }}
+                                            >
+                                                {type === 'APARTMENT' ? t('wizard.assets_ukraine.apartment') || 'Apartment' :
+                                                 type === 'HOUSE' ? t('wizard.assets_ukraine.house') || 'House' :
+                                                 t('wizard.assets_ukraine.land') || 'Land'}
+                                            </Button>
+                                        ))}
+                                    </div>
+                                </div>
+                                {profile.ukraineAssets?.propertyTypes && profile.ukraineAssets.propertyTypes.length > 0 && (
+                                    <div className="space-y-2">
+                                        <Label className="text-sm">{t('wizard.assets_ukraine.rentalIncome') || 'Rental Income (UAH, optional)'}</Label>
+                                        <Input
+                                            type="number"
+                                            placeholder="0"
+                                            min="0"
+                                            value={profile.ukraineAssets?.propertyRentalIncome || ''}
+                                            onChange={(e) => setProfile(p => ({
+                                                ...p,
+                                                ukraineAssets: {
+                                                    ...(p.ukraineAssets || {}),
+                                                    propertyRentalIncome: parseFloat(e.target.value) || 0
+                                                }
+                                            }))}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         )}
                     </div>
-                </div>
 
-                <Card>
-                    <CardContent className="p-6 space-y-6">
-                        {/* Property */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.assets_ukraine.hasProperty')}</Label>
-                            <RadioGroup
-                                value={assets.hasProperty ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssets('hasProperty', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="prop-yes" />
-                                    <Label htmlFor="prop-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="prop-no" />
-                                    <Label htmlFor="prop-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                            {assets.hasProperty && (
-                                <div className="space-y-4 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                    <div className="space-y-2">
-                                        <Label>{t('wizard.assets_ukraine.propertyTypes')}</Label>
-                                        <div className="flex flex-wrap gap-3">
-                                            {(['APARTMENT', 'HOUSE', 'LAND'] as const).map(type => (
-                                                <div key={type} className="flex items-center space-x-2">
-                                                    <Checkbox
-                                                        checked={assets.propertyTypes?.includes(type) || false}
-                                                        onCheckedChange={() => togglePropertyType(type)}
-                                                        id={`prop-type-${type}`}
-                                                    />
-                                                    <Label htmlFor={`prop-type-${type}`} className="cursor-pointer">
-                                                        {type === 'APARTMENT' && t('wizard.assets_ukraine.propertyTypeApartment')}
-                                                        {type === 'HOUSE' && t('wizard.assets_ukraine.propertyTypeHouse')}
-                                                        {type === 'LAND' && t('wizard.assets_ukraine.propertyTypeLand')}
-                                                    </Label>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>{t('wizard.assets_ukraine.propertyRentalIncome')}</Label>
-                                        <Input
-                                            type="number"
-                                            value={assets.propertyRentalIncome || ''}
-                                            onChange={(e) => updateAssets('propertyRentalIncome', parseFloat(e.target.value) || 0)}
-                                            placeholder="0"
-                                        />
-                                    </div>
-                                </div>
-                            )}
+                    <Separator />
+
+                    {/* Bank Accounts */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.bankAccounts') || 'Bank Accounts'}</Label>
+                                <p className="text-sm text-muted-foreground mt-1">
+                                    {t('wizard.assets_ukraine.bankAccountsDesc') || 'Do you have bank accounts in Ukraine?'}
+                                </p>
+                            </div>
+                            <Switch
+                                checked={profile.ukraineAssets?.hasBankAccounts || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    ukraineAssets: {
+                                        ...(p.ukraineAssets || {}),
+                                        hasBankAccounts: checked
+                                    }
+                                }))}
+                            />
+                        </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Business Assets */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.business') || 'Business'}</Label>
+                                <p className="text-sm text-muted-foreground mt-1">
+                                    {t('wizard.assets_ukraine.businessDesc') || 'Do you own a business in Ukraine?'}
+                                </p>
+                            </div>
+                            <Switch
+                                checked={profile.ukraineAssets?.hasBusiness || false}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    ukraineAssets: {
+                                        ...(p.ukraineAssets || {}),
+                                        hasBusiness: checked
+                                    }
+                                }))}
+                            />
+                        </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Asset Sales */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.sales') || 'Asset Sales'}</Label>
+                                <p className="text-sm text-muted-foreground mt-1">
+                                    {t('wizard.assets_ukraine.salesDesc') || 'Did you sell any assets in Ukraine during the tax year?'}
+                                </p>
+                            </div>
+                            <Switch
+                                checked={false}
+                                onCheckedChange={(checked) => {
+                                    // Track asset sales if needed
+                                }}
+                            />
                         </div>
 
-                        <div className="border-t pt-4" />
-
-                        {/* Bank Accounts */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.assets_ukraine.hasBankAccounts')}</Label>
-                            <RadioGroup
-                                value={assets.hasBankAccounts ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssets('hasBankAccounts', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="bank-yes" />
-                                    <Label htmlFor="bank-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="bank-no" />
-                                    <Label htmlFor="bank-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                            {assets.hasBankAccounts && (
-                                <div className="space-y-2 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                    <Label>{t('wizard.assets_ukraine.bankInterestIncome')}</Label>
+                        {false && (
+                            <div className="pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
+                                <div className="space-y-2">
+                                    <Label className="text-sm">{t('wizard.assets_ukraine.salesAmount') || 'Sale Amount (UAH)'}</Label>
                                     <Input
                                         type="number"
-                                        value={assets.bankInterestIncome || ''}
-                                        onChange={(e) => updateAssets('bankInterestIncome', parseFloat(e.target.value) || 0)}
                                         placeholder="0"
+                                        min="0"
+                                        value={profile.ukraineAssets?.salesAmount || ''}
+                                        onChange={(e) => setProfile(p => ({
+                                            ...p,
+                                            ukraineAssets: {
+                                                ...p.ukraineAssets,
+                                                salesAmount: parseFloat(e.target.value) || 0
+                                            }
+                                        }))}
                                     />
                                 </div>
-                            )}
-                        </div>
+                                <div className="space-y-2">
+                                    <Label className="text-sm">{t('wizard.assets_ukraine.salesDate') || 'Sale Date'}</Label>
+                                    <Input
+                                        type="date"
+                                        value={profile.ukraineAssets?.salesDate || ''}
+                                        onChange={(e) => setProfile(p => ({
+                                            ...p,
+                                            ukraineAssets: {
+                                                ...p.ukraineAssets,
+                                                salesDate: e.target.value
+                                            }
+                                        }))}
+                                    />
+                                </div>
+                            </div>
+                        )}
+                    </div>
 
-                        <div className="border-t pt-4" />
-
-                        {/* Business */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.assets_ukraine.hasBusiness')}</Label>
-                            <RadioGroup
-                                value={assets.hasBusiness ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssets('hasBusiness', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="biz-yes" />
-                                    <Label htmlFor="biz-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="biz-no" />
-                                    <Label htmlFor="biz-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                            {assets.hasBusiness && (
-                                <div className="space-y-4 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                    <div className="space-y-2">
-                                        <Label>{t('wizard.assets_ukraine.businessOwnership')}</Label>
-                                        <Input
-                                            type="number"
-                                            min="0"
-                                            max="100"
-                                            value={assets.businessOwnership || ''}
-                                            onChange={(e) => updateAssets('businessOwnership', parseFloat(e.target.value) || 0)}
-                                            placeholder="0"
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>{t('wizard.assets_ukraine.businessType')}</Label>
-                                        <Input
-                                            value={assets.businessType || ''}
-                                            onChange={(e) => updateAssets('businessType', e.target.value)}
-                                            placeholder=""
-                                        />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label>{t('wizard.assets_ukraine.businessDividends')}</Label>
-                                        <Input
-                                            type="number"
-                                            value={assets.businessDividends || ''}
-                                            onChange={(e) => updateAssets('businessDividends', parseFloat(e.target.value) || 0)}
-                                            placeholder="0"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="border-t pt-4" />
-
-                        {/* Sold Assets */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.assets_ukraine.soldAssets')}</Label>
-                            <RadioGroup
-                                value={assets.soldAssets ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssets('soldAssets', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="sold-yes" />
-                                    <Label htmlFor="sold-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="sold-no" />
-                                    <Label htmlFor="sold-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                            {assets.soldAssets && (
-                                <div className="space-y-4 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                    {(assets.soldAssetsDetails || []).map((asset, idx) => (
-                                        <Card key={idx} className="p-4">
-                                            <div className="space-y-4">
-                                                <div className="space-y-2">
-                                                    <Label>{t('wizard.assets_ukraine.soldAssetType')}</Label>
-                                                    <Input
-                                                        value={asset.type}
-                                                        onChange={(e) => updateSoldAsset(idx, 'type', e.target.value)}
-                                                        placeholder=""
-                                                    />
-                                                </div>
-                                                <div className="space-y-2">
-                                                    <Label>{t('wizard.assets_ukraine.saleAmount')}</Label>
-                                                    <Input
-                                                        type="number"
-                                                        value={asset.saleAmount || ''}
-                                                        onChange={(e) => updateSoldAsset(idx, 'saleAmount', parseFloat(e.target.value) || 0)}
-                                                        placeholder="0"
-                                                    />
-                                                </div>
-                                                <div className="space-y-2">
-                                                    <Label>{t('wizard.assets_ukraine.taxPaidInUkraine')}</Label>
-                                                    <Input
-                                                        type="number"
-                                                        value={asset.taxPaidInUkraine || ''}
-                                                        onChange={(e) => updateSoldAsset(idx, 'taxPaidInUkraine', parseFloat(e.target.value) || 0)}
-                                                        placeholder="0"
-                                                    />
-                                                </div>
-                                                <Button variant="ghost" size="sm" onClick={() => removeSoldAsset(idx)} className="text-red-600">
-                                                    <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.remove')}
-                                                </Button>
-                                            </div>
-                                        </Card>
-                                    ))}
-                                    <Button variant="outline" onClick={addSoldAsset}>
-                                        <Plus className="w-4 h-4 mr-2" /> {t('wizard.assets_ukraine.addSoldAsset')}
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-                    </CardContent>
+                    <div className="pt-4 border-t">
+                        <p className="text-xs text-muted-foreground">
+                            {t('wizard.assets_ukraine.note') || 'Note: This information may be required for tax declaration purposes depending on your country of residence.'}
+                        </p>
+                    </div>
                 </Card>
             </div>
         );
@@ -578,137 +491,83 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
 
     // --- SOCIAL INSURANCE ---
     if (stepId === 'social_insurance') {
-        const insurance = profile.socialInsurance || {
-            isRegisteredInBG: false,
-            isVoluntary: false
-        };
-
-        const updateInsurance = (field: keyof typeof insurance, value: any) => {
-            setProfile(prev => ({
-                ...prev,
-                socialInsurance: {
-                    ...prev.socialInsurance,
-                    ...insurance,
-                    [field]: value
-                } as any
-            }));
-        };
-
-        const updateEmploymentType = (type: 'EMPLOYEE' | 'SELF_EMPLOYED' | 'BUSINESS_OWNER' | 'UNEMPLOYED') => {
-            setProfile(prev => ({ ...prev, employmentType: type }));
-        };
-
+        // Determine country from profile - check all residence periods
+        const countryCode = profile.residencePeriods && profile.residencePeriods.length > 0 
+            ? profile.residencePeriods[0].country 
+            : 'BG';
+        
+        // Force country code to be uppercase
+        const normalizedCountryCode = countryCode?.toUpperCase() === 'PL' ? 'PL' : 'BG';
+        
+        // Get country-specific translations
+        const titleKey = normalizedCountryCode === 'PL' 
+            ? 'wizard.social_insurance.pl.title' 
+            : 'wizard.social_insurance.bg.title';
+        const descKey = normalizedCountryCode === 'PL'
+            ? 'wizard.social_insurance.pl.desc'
+            : 'wizard.social_insurance.bg.desc';
+        const questionKey = normalizedCountryCode === 'PL'
+            ? 'wizard.social_insurance.pl.question'
+            : 'wizard.social_insurance.bg.question';
+        
+        // Get translations
+        const title = t(titleKey);
+        const desc = t(descKey);
+        const question = t(questionKey);
+        
+        // Fallback texts based on country (only if translation not found)
+        const fallbackTitle = normalizedCountryCode === 'PL' ? 'Соціальне страхування (ZUS)' : 'Соціальне страхування';
+        const fallbackDesc = normalizedCountryCode === 'PL' 
+            ? 'Чи зареєстровані ви в системі соціального страхування Польщі (ZUS)?' 
+            : 'Чи зареєстровані ви в системі соціального страхування в Болгарії?';
+        const fallbackQuestion = normalizedCountryCode === 'PL' 
+            ? 'Ви самозастраховані в Польщі (ZUS)?' 
+            : 'Ви самозастраховані в Болгарії?';
+        
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.social_insurance.title')}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.social_insurance.subtitle')}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
+                <div>
+                    <h3 className="text-xl font-medium mb-2">
+                        {title || fallbackTitle}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {desc || fallbackDesc}
+                    </p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <Label className="text-base">
+                            {question || fallbackQuestion}
+                        </Label>
+                        <Switch
+                            checked={profile.isSelfInsured === 'YES'}
+                            onCheckedChange={(checked) => setProfile(p => ({ ...p, isSelfInsured: checked ? 'YES' : 'NO' }))}
+                        />
+                    </div>
+                    
+                    {normalizedCountryCode === 'PL' && profile.isSelfInsured === 'YES' && (
+                        <div className="pt-4 border-t space-y-3 animate-in fade-in">
+                            <div className="space-y-2">
+                                <Label className="text-sm">{t('wizard.social_insurance.pl.contributionsPaid') || 'Contributions Paid in Poland (PLN)'}</Label>
+                                <Input
+                                    type="number"
+                                    placeholder="0"
+                                    min="0"
+                                    value={profile.socialInsurance?.contributionsPaidInBG || ''}
+                                    onChange={(e) => setProfile(p => ({
+                                        ...p,
+                                        socialInsurance: {
+                                            ...(p.socialInsurance || {}),
+                                            contributionsPaidInBG: parseFloat(e.target.value) || 0
+                                        }
+                                    }))}
                                 />
                             </div>
-                        )}
-                    </div>
-                </div>
-
-                <Card>
-                    <CardContent className="p-6 space-y-6">
-                        {/* Employment Type */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.social_insurance.employmentType')}</Label>
-                            <RadioGroup
-                                value={profile.employmentType || ''}
-                                onValueChange={(val) => updateEmploymentType(val as any)}
-                                className="space-y-3"
-                            >
-                                {(['EMPLOYEE', 'SELF_EMPLOYED', 'BUSINESS_OWNER', 'UNEMPLOYED'] as const).map(type => (
-                                    <div key={type} className="flex items-center space-x-2">
-                                        <RadioGroupItem value={type} id={`emp-${type}`} />
-                                        <Label htmlFor={`emp-${type}`} className="cursor-pointer">
-                                            {t(`wizard.social_insurance.employmentTypes.${type}`)}
-                                        </Label>
-                                    </div>
-                                ))}
-                            </RadioGroup>
+                            <p className="text-xs text-muted-foreground">
+                                {t('wizard.social_insurance.pl.note') || 'Enter the total amount of ZUS contributions you paid in Poland during the tax year.'}
+                            </p>
                         </div>
-
-                        <div className="border-t pt-4" />
-
-                        {/* Registration */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.social_insurance.isRegisteredInBG')}</Label>
-                            <RadioGroup
-                                value={insurance.isRegisteredInBG ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateInsurance('isRegisteredInBG', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="reg-yes" />
-                                    <Label htmlFor="reg-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="reg-no" />
-                                    <Label htmlFor="reg-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                        </div>
-
-                        {insurance.isRegisteredInBG && (
-                            <div className="space-y-4 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                <div className="space-y-4">
-                                    <Label className="text-base font-semibold">{t('wizard.social_insurance.isVoluntary')}</Label>
-                                    <RadioGroup
-                                        value={insurance.isVoluntary ? 'YES' : 'NO'}
-                                        onValueChange={(val) => updateInsurance('isVoluntary', val === 'YES')}
-                                        className="flex gap-6"
-                                    >
-                                        <div className="flex items-center space-x-2">
-                                            <RadioGroupItem value="YES" id="vol-yes" />
-                                            <Label htmlFor="vol-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                        </div>
-                                        <div className="flex items-center space-x-2">
-                                            <RadioGroupItem value="NO" id="vol-no" />
-                                            <Label htmlFor="vol-no" className="cursor-pointer">{t('common.no')}</Label>
-                                        </div>
-                                    </RadioGroup>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.social_insurance.contributionsPaidInBG')}</Label>
-                                    <Input
-                                        type="number"
-                                        value={insurance.contributionsPaidInBG || ''}
-                                        onChange={(e) => updateInsurance('contributionsPaidInBG', parseFloat(e.target.value) || 0)}
-                                        placeholder="0"
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.social_insurance.contributionsPaidInUkraine')}</Label>
-                                    <Input
-                                        type="number"
-                                        value={insurance.contributionsPaidInUkraine || ''}
-                                        onChange={(e) => updateInsurance('contributionsPaidInUkraine', parseFloat(e.target.value) || 0)}
-                                        placeholder="0"
-                                    />
-                                </div>
-                            </div>
-                        )}
-
-                        <div className="border-t pt-4" />
-
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                            <p className="text-sm text-blue-800">{t('wizard.social_insurance.note')}</p>
-                        </div>
-                    </CardContent>
+                    )}
                 </Card>
             </div>
         );
@@ -716,297 +575,84 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId, d
 
     // --- FINANCIAL ASSISTANCE ---
     if (stepId === 'financial_assistance') {
-        const assistance = profile.financialAssistance || {
-            receivedGovernmentAid: false,
-            receivedTransfers: false,
-            receivedHumanitarianAid: false
-        };
-
-        const updateAssistance = (field: keyof typeof assistance, value: any) => {
-            setProfile(prev => ({
-                ...prev,
-                financialAssistance: {
-                    ...prev.financialAssistance,
-                    ...assistance,
-                    [field]: value
-                } as any
-            }));
-        };
-
-        const addAid = () => {
-            const newAid = { type: '', amount: 0, currency: displayCurrency || 'EUR' };
-            setProfile(prev => ({
-                ...prev,
-                financialAssistance: {
-                    ...prev.financialAssistance,
-                    ...assistance,
-                    governmentAidDetails: [...(prev.financialAssistance?.governmentAidDetails || []), newAid]
-                } as any
-            }));
-        };
-
-        const removeAid = (index: number) => {
-            setProfile(prev => ({
-                ...prev,
-                financialAssistance: {
-                    ...prev.financialAssistance,
-                    ...assistance,
-                    governmentAidDetails: prev.financialAssistance?.governmentAidDetails?.filter((_, i) => i !== index) || []
-                } as any
-            }));
-        };
-
-        const updateAid = (index: number, field: string, value: any) => {
-            setProfile(prev => {
-                const details = [...(prev.financialAssistance?.governmentAidDetails || [])];
-                details[index] = { ...details[index], [field]: value };
-                return {
-                    ...prev,
-                    financialAssistance: {
-                        ...prev.financialAssistance,
-                        ...assistance,
-                        governmentAidDetails: details
-                    } as any
-                };
-            });
-        };
-
-        const addTransfer = () => {
-            const newTransfer = { from: 'RELATIVES' as const, amount: 0, currency: displayCurrency || 'EUR' };
-            setProfile(prev => ({
-                ...prev,
-                financialAssistance: {
-                    ...prev.financialAssistance,
-                    ...assistance,
-                    transferDetails: [...(prev.financialAssistance?.transferDetails || []), newTransfer]
-                } as any
-            }));
-        };
-
-        const removeTransfer = (index: number) => {
-            setProfile(prev => ({
-                ...prev,
-                financialAssistance: {
-                    ...prev.financialAssistance,
-                    ...assistance,
-                    transferDetails: prev.financialAssistance?.transferDetails?.filter((_, i) => i !== index) || []
-                } as any
-            }));
-        };
-
-        const updateTransfer = (index: number, field: string, value: any) => {
-            setProfile(prev => {
-                const details = [...(prev.financialAssistance?.transferDetails || [])];
-                details[index] = { ...details[index], [field]: value };
-                return {
-                    ...prev,
-                    financialAssistance: {
-                        ...prev.financialAssistance,
-                        ...assistance,
-                        transferDetails: details
-                    } as any
-                };
-            });
-        };
-
+        const countryCode = profile.residencePeriods[0]?.country || 'BG';
+        const currency = countryCode === 'PL' ? 'PLN' : 'BGN';
+        
+        // Get country-specific translations
+        const titleKey = countryCode === 'PL' 
+            ? 'wizard.financial_assistance.pl.title' 
+            : 'wizard.financial_assistance.bg.title';
+        const descKey = countryCode === 'PL'
+            ? 'wizard.financial_assistance.pl.desc'
+            : 'wizard.financial_assistance.bg.desc';
+        
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <div className="flex items-center justify-between mb-2">
-                        <div>
-                            <h3 className="text-2xl font-bold text-slate-900">{t('wizard.financial_assistance.title')}</h3>
-                            <p className="text-slate-600 mt-1">{t('wizard.financial_assistance.subtitle')}</p>
-                        </div>
-                        {setDisplayCurrency && (
-                            <div className="flex items-center gap-2">
-                                <Globe className="w-4 h-4 text-slate-500" />
-                                <CurrencySelector 
-                                    value={displayCurrency}
-                                    onChange={setDisplayCurrency}
-                                    availableCurrencies={['EUR', 'BGN', 'UAH']}
+                <div>
+                    <h3 className="text-xl font-medium mb-2">
+                        {t(titleKey) || 'Financial Assistance'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {t(descKey) || (countryCode === 'PL' 
+                            ? 'Did you receive any financial assistance in Poland?' 
+                            : 'Did you receive any financial assistance?')}
+                    </p>
+                </div>
+                <Card className="p-6 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <Label className="text-base">
+                            {t('wizard.financial_assistance.question') || 'Did you receive financial assistance?'}
+                        </Label>
+                        <Switch
+                            checked={profile.financialAssistance?.receivedGovernmentAid || profile.financialAssistance?.receivedTransfers || false}
+                            onCheckedChange={(checked) => setProfile(p => ({
+                                ...p,
+                                financialAssistance: {
+                                    ...(p.financialAssistance || {}),
+                                    receivedGovernmentAid: checked,
+                                    receivedTransfers: checked
+                                }
+                            }))}
+                        />
+                    </div>
+                    
+                    {(profile.financialAssistance?.receivedGovernmentAid || profile.financialAssistance?.receivedTransfers) && (
+                        <div className="pt-4 border-t space-y-3 animate-in fade-in">
+                            <div className="space-y-2">
+                                <Label className="text-sm">
+                                    {t('wizard.financial_assistance.amount') || `Total Amount (${currency})`}
+                                </Label>
+                                <Input
+                                    type="number"
+                                    placeholder="0"
+                                    min="0"
+                                    value={profile.financialAssistance?.governmentAidDetails?.reduce((sum, d) => sum + (d.amount || 0), 0) || 
+                                           profile.financialAssistance?.transferDetails?.reduce((sum, d) => sum + (d.amount || 0), 0) || ''}
+                                    onChange={(e) => {
+                                        const amount = parseFloat(e.target.value) || 0;
+                                        setProfile(p => ({
+                                            ...p,
+                                            financialAssistance: {
+                                                ...(p.financialAssistance || {}),
+                                                governmentAidDetails: [{
+                                                    type: 'GENERAL',
+                                                    amount: amount,
+                                                    currency: currency
+                                                }]
+                                            }
+                                        }));
+                                    }}
                                 />
                             </div>
-                        )}
-                    </div>
-                </div>
-
-                <Card>
-                    <CardContent className="p-6 space-y-6">
-                        {/* Government Aid */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.financial_assistance.receivedGovernmentAid')}</Label>
-                            <RadioGroup
-                                value={assistance.receivedGovernmentAid ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssistance('receivedGovernmentAid', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="aid-yes" />
-                                    <Label htmlFor="aid-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="aid-no" />
-                                    <Label htmlFor="aid-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                            {assistance.receivedGovernmentAid && (
-                                <div className="space-y-4 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                    <Label className="text-sm font-semibold">{t('wizard.financial_assistance.governmentAidDetails')}</Label>
-                                    {(assistance.governmentAidDetails || []).map((aid, idx) => (
-                                        <Card key={idx} className="p-4">
-                                            <div className="space-y-4">
-                                                <div className="space-y-2">
-                                                    <Label>{t('wizard.financial_assistance.aidType')}</Label>
-                                                    <Input
-                                                        value={aid.type}
-                                                        onChange={(e) => updateAid(idx, 'type', e.target.value)}
-                                                        placeholder=""
-                                                    />
-                                                </div>
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-2">
-                                                        <Label>{t('wizard.financial_assistance.aidAmount')}</Label>
-                                                        <Input
-                                                            type="number"
-                                                            value={aid.amount || ''}
-                                                            onChange={(e) => updateAid(idx, 'amount', parseFloat(e.target.value) || 0)}
-                                                            placeholder="0"
-                                                        />
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <Label>Валюта</Label>
-                                                        <Select
-                                                            value={aid.currency}
-                                                            onValueChange={(val) => updateAid(idx, 'currency', val)}
-                                                        >
-                                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                                            <SelectContent>
-                                                                {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                                                            </SelectContent>
-                                                        </Select>
-                                                    </div>
-                                                </div>
-                                                <Button variant="ghost" size="sm" onClick={() => removeAid(idx)} className="text-red-600">
-                                                    <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.remove')}
-                                                </Button>
-                                            </div>
-                                        </Card>
-                                    ))}
-                                    <Button variant="outline" onClick={addAid}>
-                                        <Plus className="w-4 h-4 mr-2" /> {t('wizard.financial_assistance.addAid')}
-                                    </Button>
-                                </div>
-                            )}
+                            <p className="text-xs text-muted-foreground">
+                                {t('wizard.financial_assistance.note') || 'This step is optional. You can skip it if you didn\'t receive financial assistance.'}
+                            </p>
                         </div>
-
-                        <div className="border-t pt-4" />
-
-                        {/* Transfers */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.financial_assistance.receivedTransfers')}</Label>
-                            <RadioGroup
-                                value={assistance.receivedTransfers ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssistance('receivedTransfers', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="trans-yes" />
-                                    <Label htmlFor="trans-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="trans-no" />
-                                    <Label htmlFor="trans-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                            {assistance.receivedTransfers && (
-                                <div className="space-y-4 pl-4 border-l-2 border-slate-200 animate-in fade-in">
-                                    <Label className="text-sm font-semibold">{t('wizard.financial_assistance.transferDetails')}</Label>
-                                    {(assistance.transferDetails || []).map((transfer, idx) => (
-                                        <Card key={idx} className="p-4">
-                                            <div className="space-y-4">
-                                                <div className="space-y-2">
-                                                    <Label>{t('wizard.financial_assistance.transferFrom')}</Label>
-                                                    <Select
-                                                        value={transfer.from}
-                                                        onValueChange={(val: any) => updateTransfer(idx, 'from', val)}
-                                                    >
-                                                        <SelectTrigger><SelectValue /></SelectTrigger>
-                                                        <SelectContent>
-                                                            {(['RELATIVES', 'FRIENDS', 'OTHER'] as const).map(type => (
-                                                                <SelectItem key={type} value={type}>
-                                                                    {t(`wizard.financial_assistance.transferFromTypes.${type}`)}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </div>
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div className="space-y-2">
-                                                        <Label>{t('wizard.financial_assistance.transferAmount')}</Label>
-                                                        <Input
-                                                            type="number"
-                                                            value={transfer.amount || ''}
-                                                            onChange={(e) => updateTransfer(idx, 'amount', parseFloat(e.target.value) || 0)}
-                                                            placeholder="0"
-                                                        />
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <Label>{t('wizard.currency') || 'Currency'}</Label>
-                                                        <Select
-                                                            value={transfer.currency}
-                                                            onValueChange={(val) => updateTransfer(idx, 'currency', val)}
-                                                        >
-                                                            <SelectTrigger><SelectValue /></SelectTrigger>
-                                                            <SelectContent>
-                                                                {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                                                            </SelectContent>
-                                                        </Select>
-                                                    </div>
-                                                </div>
-                                                <Button variant="ghost" size="sm" onClick={() => removeTransfer(idx)} className="text-red-600">
-                                                    <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.remove')}
-                                                </Button>
-                                            </div>
-                                        </Card>
-                                    ))}
-                                    <Button variant="outline" onClick={addTransfer}>
-                                        <Plus className="w-4 h-4 mr-2" /> {t('wizard.financial_assistance.addTransfer')}
-                                    </Button>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="border-t pt-4" />
-
-                        {/* Humanitarian Aid */}
-                        <div className="space-y-4">
-                            <Label className="text-base font-semibold">{t('wizard.financial_assistance.receivedHumanitarianAid')}</Label>
-                            <RadioGroup
-                                value={assistance.receivedHumanitarianAid ? 'YES' : 'NO'}
-                                onValueChange={(val) => updateAssistance('receivedHumanitarianAid', val === 'YES')}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="hum-yes" />
-                                    <Label htmlFor="hum-yes" className="cursor-pointer">{t('common.yes')}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="hum-no" />
-                                    <Label htmlFor="hum-no" className="cursor-pointer">{t('common.no')}</Label>
-                                </div>
-                            </RadioGroup>
-                        </div>
-
-                        <div className="border-t pt-4" />
-
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                            <p className="text-sm text-blue-800">{t('wizard.financial_assistance.note')}</p>
-                        </div>
-                    </CardContent>
+                    )}
                 </Card>
             </div>
         );
     }
 
-    return <div>Income Step Logic Error: {stepId}</div>;
+    return <div>Income Step Logic Error: Unknown step {stepId}</div>;
 };

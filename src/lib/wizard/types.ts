@@ -7,14 +7,14 @@ export type StepId =
     | 'work_mismatch_check'
     | 'work_mismatch_details'
     | 'residence_vital_interests'
+    | 'tax_class'
+    | 'tax_regime'
     | 'income_intro'
     | 'income_list'
     | 'assets_ukraine'
     | 'social_insurance'
     | 'financial_assistance'
-    | 'deductions_health_insurance'
-    | 'deductions_loans'
-    | 'deductions_foreign_assets'
+    | 'deductions_intro'
     | 'deductions_children'
     | 'deductions_disability'
     | 'deductions_mortgage'
@@ -23,6 +23,11 @@ export type StepId =
     | 'deductions_donations'
     | 'deductions_renovation'
     | 'deductions_early_filing'
+    | 'deductions_spouse'
+    | 'deductions_dependents'
+    | 'deductions_medical'
+    | 'deductions_internet'
+    | 'deductions_pension'
     | 'summary';
 
 export interface WizardStepConfig {
@@ -48,7 +53,6 @@ export interface WizardNodeDisplay {
 }
 
 import { TaxProfile } from '../tax/types';
-import { Currency } from '../tax/money';
 
 export interface StepProps {
     profile: TaxProfile;
@@ -57,6 +61,4 @@ export interface StepProps {
     onBack: () => void;
     onJump?: (stepId: StepId) => void;
     stepId?: StepId;
-    displayCurrency?: Currency;
-    setDisplayCurrency?: (currency: Currency) => void;
 }

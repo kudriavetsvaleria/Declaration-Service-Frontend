@@ -64,6 +64,9 @@ export function Navigation() {
                                 <SelectContent>
                                     <SelectItem value="uk">UA</SelectItem>
                                     <SelectItem value="en">EN</SelectItem>
+                                    <SelectItem value="de">DE</SelectItem>
+                                    <SelectItem value="nl">NL</SelectItem>
+                                    <SelectItem value="pl">PL</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -108,8 +111,8 @@ export function Navigation() {
                                 <Languages className="w-4 h-4 mr-2" />
                                 Language
                             </p>
-                            <div className="grid grid-cols-2 gap-2">
-                                {['uk', 'en'].map((lang) => (
+                            <div className="grid grid-cols-5 gap-2">
+                                {['uk', 'en', 'de', 'nl', 'pl'].map((lang) => (
                                     <Button
                                         key={lang}
                                         variant={language === lang ? "default" : "outline"}

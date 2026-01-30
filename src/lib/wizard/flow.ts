@@ -1,7 +1,24 @@
 import { TaxProfile } from '../tax/types';
 import { StepId, WizardStepConfig, StepStatus, WizardNodeDisplay } from './types';
+import { getCountryTaxSystem } from '../tax/core/country-registry';
 
-// Define the static structure/order of steps for the TREE view.
+// Get wizard groups based on country
+export function getWizardGroups(profile: TaxProfile) {
+    // If no country selected, return only the country selection step
+    if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) {
+        return [{
+            id: 'residence',
+            title: 'Residence',
+            steps: ['residence_country'] as StepId[]
+        }];
+    }
+    
+    const countryCode = profile.residencePeriods[0].country;
+    const taxSystem = getCountryTaxSystem(countryCode);
+    return taxSystem.getWizardGroups();
+}
+
+// Fallback static structure for backward compatibility
 export const WIZARD_GROUPS = [
     {
         id: 'residence',
@@ -17,9 +34,7 @@ export const WIZARD_GROUPS = [
         id: 'deductions',
         title: 'Deductions & Credits',
         steps: [
-            'deductions_health_insurance',
-            'deductions_loans',
-            'deductions_foreign_assets',
+            'deductions_intro',
             'deductions_children',
             'deductions_disability',
             'deductions_mortgage',
@@ -45,14 +60,14 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'work_mismatch_check': { id: 'work_mismatch_check', title: 'Work Location' },
     'work_mismatch_details': { id: 'work_mismatch_details', title: 'Work Abroad Details' },
     'residence_vital_interests': { id: 'residence_vital_interests', title: 'Vital Interests' },
+    'tax_class': { id: 'tax_class', title: 'Tax Class' },
+    'tax_regime': { id: 'tax_regime', title: 'Tax Regime' },
     'income_intro': { id: 'income_intro', title: 'Income Sources' },
     'income_list': { id: 'income_list', title: 'Manage Income' },
     'assets_ukraine': { id: 'assets_ukraine', title: 'Assets in Ukraine' },
     'social_insurance': { id: 'social_insurance', title: 'Social Insurance' },
     'financial_assistance': { id: 'financial_assistance', title: 'Financial Assistance' },
-    'deductions_health_insurance': { id: 'deductions_health_insurance', title: 'Health Insurance' },
-    'deductions_loans': { id: 'deductions_loans', title: 'Loans' },
-    'deductions_foreign_assets': { id: 'deductions_foreign_assets', title: 'Foreign Assets' },
+    'deductions_intro': { id: 'deductions_intro', title: 'Deductions Overview' },
     'deductions_children': { id: 'deductions_children', title: 'Children Deductions' },
     'deductions_disability': { id: 'deductions_disability', title: 'Disability Deduction' },
     'deductions_mortgage': { id: 'deductions_mortgage', title: 'Mortgage Interest' },
@@ -61,49 +76,81 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'deductions_donations': { id: 'deductions_donations', title: 'Charitable Donations' },
     'deductions_renovation': { id: 'deductions_renovation', title: 'Home Renovation' },
     'deductions_early_filing': { id: 'deductions_early_filing', title: 'Early Filing Discount' },
+    'deductions_spouse': { id: 'deductions_spouse', title: 'Spouse Deduction' },
+    'deductions_dependents': { id: 'deductions_dependents', title: 'Dependents Deduction' },
+    'deductions_medical': { id: 'deductions_medical', title: 'Medical Expenses' },
+    'deductions_internet': { id: 'deductions_internet', title: 'Internet Deduction' },
+    'deductions_pension': { id: 'deductions_pension', title: 'Pension Contributions' },
     'summary': { id: 'summary', title: 'Final Review' }
 };
 
-// LOGIC: Determine if a step should be accessible/visible based on profile.
-export function isStepRelevant(stepId: StepId, profile: TaxProfile): boolean {
+// LOGIC: Validate if a step is complete/valid
+export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
     switch (stepId) {
-        case 'work_mismatch_details':
-            return !!profile.hasWorkLocationMismatch;
-        
-        // Conditional deduction steps - only show if relevant
-        case 'deductions_children':
-            // Always show - user can skip if no children
-            return true;
-        case 'deductions_disability':
-            // Always show - user can skip if no disability
-            return true;
-        case 'deductions_mortgage':
-            // Always show - user can skip if no mortgage
-            return true;
-        case 'deductions_education':
-            // Always show - user can skip if no education expenses
-            return true;
-        case 'deductions_voluntary':
-            // Always show - user can skip if no voluntary contributions
-            return true;
-        case 'deductions_donations':
-            // Always show - user can skip if no donations
-            return true;
-        case 'deductions_renovation':
-            // Always show - user can skip if no renovation
-            return true;
-        case 'deductions_early_filing':
-            // Always show - user can choose to file early or not
-            return true;
+        case 'residence_country':
+            // Country must be selected
+            return profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country;
         
         default:
+            // For other steps, check if country is selected first (required prerequisite)
+            if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) {
+                return false;
+            }
             return true;
+    }
+}
+
+// LOGIC: Determine if a step should be accessible/visible based on profile.
+export function isStepRelevant(stepId: StepId, profile: TaxProfile): boolean {
+    // CRITICAL: If country is not selected, only show the country selection step
+    if (stepId !== 'residence_country' && (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country)) {
+        return false;
+    }
+    
+    // Use country-specific logic if available
+    const countryCode = profile.residencePeriods[0]?.country || 'BG';
+    try {
+        const taxSystem = getCountryTaxSystem(countryCode);
+        return taxSystem.isStepRelevant(stepId, profile);
+    } catch {
+        // Fallback to default logic
+        switch (stepId) {
+            case 'work_mismatch_details':
+                return !!profile.hasWorkLocationMismatch;
+            
+            // Conditional deduction steps - only show if relevant
+            case 'deductions_children':
+                return true;
+            case 'deductions_disability':
+                return true;
+            case 'deductions_mortgage':
+                return true;
+            case 'deductions_education':
+                return true;
+            case 'deductions_voluntary':
+                return true;
+            case 'deductions_donations':
+                return true;
+            case 'deductions_renovation':
+                return true;
+            case 'deductions_early_filing':
+                return true;
+            
+            default:
+                return true;
+        }
     }
 }
 
 // LOGIC: Get the next step dynamically
 export function getNextStep(currentStep: StepId, profile: TaxProfile): StepId | null {
-    const allSteps = WIZARD_GROUPS.flatMap(g => g.steps);
+    // If current step is not valid, don't allow progression
+    if (!isStepValid(currentStep, profile)) {
+        return null;
+    }
+    
+    const groups = getWizardGroups(profile);
+    const allSteps = groups.flatMap(g => g.steps);
     const currentIndex = allSteps.indexOf(currentStep);
 
     for (let i = currentIndex + 1; i < allSteps.length; i++) {
@@ -117,7 +164,8 @@ export function getNextStep(currentStep: StepId, profile: TaxProfile): StepId | 
 
 // LOGIC: Get previous step dynamically
 export function getPreviousStep(currentStep: StepId, profile: TaxProfile): StepId | null {
-    const allSteps = WIZARD_GROUPS.flatMap(g => g.steps);
+    const groups = getWizardGroups(profile);
+    const allSteps = groups.flatMap(g => g.steps);
     const currentIndex = allSteps.indexOf(currentStep);
 
     for (let i = currentIndex - 1; i >= 0; i--) {
@@ -132,7 +180,8 @@ export function getPreviousStep(currentStep: StepId, profile: TaxProfile): StepI
 // LOGIC: Calculate Tree Status for UI
 export function getTreeNodes(currentStep: StepId, profile: TaxProfile): WizardNodeDisplay[] {
     const nodes: WizardNodeDisplay[] = [];
-    const allSteps = WIZARD_GROUPS.flatMap(g => g.steps);
+    const groups = getWizardGroups(profile);
+    const allSteps = groups.flatMap(g => g.steps);
     const currentIndex = allSteps.indexOf(currentStep);
 
     allSteps.forEach((stepId: StepId, index: number) => {
@@ -154,7 +203,7 @@ export function getTreeNodes(currentStep: StepId, profile: TaxProfile): WizardNo
 
         nodes.push({
             id: stepId,
-            title: STEP_CONFIG[stepId].title,
+            title: STEP_CONFIG[stepId]?.title || stepId,
             status,
             depth: 0
         });
