@@ -22,64 +22,60 @@ export function Navigation() {
     ] as const;
 
     return (
-        <nav className="bg-white shadow-sm sticky top-0 z-50">
-            <div className="max-w-6xl mx-auto px-4">
-                <div className="flex justify-between items-center h-16">
+        <nav className="bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/90 shadow-sm border-b border-gray-100 sticky top-0 z-50">
+            <div className="max-w-[1440px] mx-auto px-4 lg:px-6">
+                <div className="flex justify-between items-center h-[72px]">
                     {/* Logo */}
                     <Link
                         to="/"
-                        className="flex items-center space-x-2 hover:opacity-80 transition-opacity"
+                        className="flex items-center space-x-3 hover:opacity-80 transition-opacity whitespace-nowrap"
                     >
-                        <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-lg flex items-center justify-center">
+                        <div className="w-11 h-11 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center shadow-sm">
                             <FileText className="w-6 h-6 text-white" />
                         </div>
-                        <span className="font-semibold text-gray-900">{t('nav.appName')}</span>
+                        <span className="font-semibold text-[19px] text-gray-900 leading-none">{t('nav.appName')}</span>
                     </Link>
 
                     {/* Desktop Navigation */}
-                    <div className="hidden md:flex items-center space-x-1">
+                    <div className="hidden lg:flex items-center space-x-1">
                         {navItems
                             .filter((item) => {
                                 if (item.path === '/profile') return isAuthenticated;
                                 if (item.path === '/admin/validation') return isAuthenticated && isAdmin;
                                 return true;
                             })
-                            .map((item) => {
-                            const Icon = item.icon;
-                            return (
+                            .map((item) => (
                                 <NavLink
                                     key={item.id}
                                     to={item.path}
                                     onClick={() => setMobileMenuOpen(false)}
                                     className={({ isActive }) => cn(
-                                        "px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors font-medium",
+                                        "px-3.5 xl:px-4 py-2.5 rounded-xl transition-colors font-medium text-[15px] xl:text-base whitespace-nowrap",
                                         isActive
                                             ? 'bg-accent text-primary'
                                             : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
                                     )}
                                 >
-                                    <Icon className="w-4 h-4" />
-                                    <span>{item.label}</span>
+                                    <span className="whitespace-nowrap">{item.label}</span>
                                 </NavLink>
-                            );
-                        })}
+                            ))}
 
                         <div className="ml-2 flex items-center gap-2">
                             {isAuthenticated ? (
                                 <>
-                                    <span className="text-sm text-muted-foreground hidden lg:inline">
+                                    <span className="text-sm text-muted-foreground hidden 2xl:inline whitespace-nowrap">
                                         {user?.firstName} {user?.lastName}
                                     </span>
-                                    <Button variant="outline" size="sm" onClick={logout}>
+                                    <Button variant="outline" size="sm" className="h-10 px-4" onClick={logout}>
                                         Вийти
                                     </Button>
                                 </>
                             ) : (
                                 <>
-                                    <Button asChild variant="ghost" size="sm">
+                                    <Button asChild variant="ghost" size="sm" className="h-10 px-4">
                                         <Link to="/login">Вхід</Link>
                                     </Button>
-                                    <Button asChild size="sm">
+                                    <Button asChild size="sm" className="h-10 px-4">
                                         <Link to="/register">Реєстрація</Link>
                                     </Button>
                                 </>
@@ -89,7 +85,7 @@ export function Navigation() {
                         {/* Language Switcher */}
                         <div className="ml-2">
                             <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
-                                <SelectTrigger className="w-[80px] h-9">
+                                <SelectTrigger className="w-[84px] h-10">
                                     <SelectValue placeholder="Lang" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -105,7 +101,7 @@ export function Navigation() {
 
                     {/* Mobile Menu Button */}
                     <button
-                        className="md:hidden p-2 rounded-lg hover:bg-gray-100"
+                        className="lg:hidden p-2 rounded-lg hover:bg-gray-100"
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                         aria-label="Toggle menu"
                     >
@@ -115,7 +111,7 @@ export function Navigation() {
 
                 {/* Mobile Navigation */}
                 {mobileMenuOpen && (
-                    <div className="md:hidden py-4 border-t border-gray-100">
+                    <div className="lg:hidden py-4 border-t border-gray-100">
                         {navItems
                             .filter((item) => {
                                 if (item.path === '/profile') return isAuthenticated;

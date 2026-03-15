@@ -1,0 +1,228 @@
+import { getCountryTaxSystem } from '../tax/core/country-registry';
+function isPolandProfile(profile) {
+    return (profile.residencePeriods[0]?.country || '').toUpperCase() === 'PL';
+}
+function isPlFilingModeCompatible(profile) {
+    if (!isPolandProfile(profile))
+        return true;
+    const regime = profile.taxRegime || 'PROGRESSIVE';
+    const mode = profile.filingMode || 'INDIVIDUAL';
+    if (regime === 'LUMP_SUM' || regime === 'FLAT_RATE') {
+        return mode === 'INDIVIDUAL';
+    }
+    return true;
+}
+function isPlCategoryAllowedByRegime(profile, category) {
+    if (!isPolandProfile(profile))
+        return true;
+    const regime = profile.taxRegime || 'PROGRESSIVE';
+    if (regime === 'LUMP_SUM') {
+        return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+    }
+    if (regime === 'FLAT_RATE') {
+        return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+    }
+    return true;
+}
+// Get wizard groups based on country
+export function getWizardGroups(profile) {
+    // If no country selected, return only the country selection step
+    if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) {
+        return [{
+                id: 'residence',
+                title: 'Residence',
+                steps: ['residence_country']
+            }];
+    }
+    const countryCode = profile.residencePeriods[0].country;
+    const taxSystem = getCountryTaxSystem(countryCode);
+    return taxSystem.getWizardGroups();
+}
+// Fallback static structure for backward compatibility
+export const WIZARD_GROUPS = [
+    {
+        id: 'residence',
+        title: 'Residence',
+        steps: ['residence_country', 'residence_status', 'residence_year', 'residence_dates', 'work_mismatch_check', 'work_mismatch_details', 'residence_vital_interests']
+    },
+    {
+        id: 'income',
+        title: 'Income',
+        steps: ['income_intro', 'income_list', 'assets_ukraine', 'social_insurance', 'financial_assistance']
+    },
+    {
+        id: 'deductions',
+        title: 'Deductions & Credits',
+        steps: [
+            'deductions_intro',
+            'deductions_children',
+            'deductions_disability',
+            'deductions_mortgage',
+            'deductions_education',
+            'deductions_voluntary',
+            'deductions_donations',
+            'deductions_renovation',
+            'deductions_early_filing'
+        ]
+    },
+    {
+        id: 'summary',
+        title: 'Summary',
+        steps: ['summary']
+    }
+];
+export const STEP_CONFIG = {
+    'residence_country': { id: 'residence_country', title: 'Tax Residence Country' },
+    'residence_status': { id: 'residence_status', title: 'Residence Status' },
+    'residence_year': { id: 'residence_year', title: 'Tax Year' },
+    'residence_dates': { id: 'residence_dates', title: 'Periods of Stay' },
+    'work_mismatch_check': { id: 'work_mismatch_check', title: 'Work Location' },
+    'work_mismatch_details': { id: 'work_mismatch_details', title: 'Work Abroad Details' },
+    'residence_vital_interests': { id: 'residence_vital_interests', title: 'Vital Interests' },
+    'tax_class': { id: 'tax_class', title: 'Tax Class' },
+    'tax_regime': { id: 'tax_regime', title: 'Tax Regime' },
+    'income_intro': { id: 'income_intro', title: 'Income Sources' },
+    'income_list': { id: 'income_list', title: 'Manage Income' },
+    'assets_ukraine': { id: 'assets_ukraine', title: 'Assets in Ukraine' },
+    'social_insurance': { id: 'social_insurance', title: 'Social Insurance' },
+    'financial_assistance': { id: 'financial_assistance', title: 'Financial Assistance' },
+    'deductions_intro': { id: 'deductions_intro', title: 'Deductions Overview' },
+    'deductions_children': { id: 'deductions_children', title: 'Children Deductions' },
+    'deductions_disability': { id: 'deductions_disability', title: 'Disability Deduction' },
+    'deductions_mortgage': { id: 'deductions_mortgage', title: 'Mortgage Interest' },
+    'deductions_education': { id: 'deductions_education', title: 'Education Expenses' },
+    'deductions_voluntary': { id: 'deductions_voluntary', title: 'Voluntary Contributions' },
+    'deductions_donations': { id: 'deductions_donations', title: 'Charitable Donations' },
+    'deductions_renovation': { id: 'deductions_renovation', title: 'Home Renovation' },
+    'deductions_early_filing': { id: 'deductions_early_filing', title: 'Early Filing Discount' },
+    'deductions_spouse': { id: 'deductions_spouse', title: 'Spouse Deduction' },
+    'deductions_dependents': { id: 'deductions_dependents', title: 'Dependents Deduction' },
+    'deductions_medical': { id: 'deductions_medical', title: 'Medical Expenses' },
+    'deductions_internet': { id: 'deductions_internet', title: 'Internet Deduction' },
+    'deductions_pension': { id: 'deductions_pension', title: 'Pension Contributions' },
+    'summary': { id: 'summary', title: 'Final Review' }
+};
+// LOGIC: Validate if a step is complete/valid
+export function isStepValid(stepId, profile) {
+    switch (stepId) {
+        case 'residence_country':
+            // Country must be selected
+            return profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country;
+        case 'income_intro':
+        case 'income_list':
+            if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country)
+                return false;
+            if (!isPlFilingModeCompatible(profile))
+                return false;
+            return profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category));
+        default:
+            // For other steps, check if country is selected first (required prerequisite)
+            if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) {
+                return false;
+            }
+            return true;
+    }
+}
+// LOGIC: Determine if a step should be accessible/visible based on profile.
+export function isStepRelevant(stepId, profile) {
+    // CRITICAL: If country is not selected, only show the country selection step
+    if (stepId !== 'residence_country' && (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country)) {
+        return false;
+    }
+    // Use country-specific logic if available
+    const countryCode = profile.residencePeriods[0]?.country || 'BG';
+    try {
+        const taxSystem = getCountryTaxSystem(countryCode);
+        return taxSystem.isStepRelevant(stepId, profile);
+    }
+    catch {
+        // Fallback to default logic
+        switch (stepId) {
+            case 'work_mismatch_details':
+                return !!profile.hasWorkLocationMismatch;
+            // Conditional deduction steps - only show if relevant
+            case 'deductions_children':
+                return true;
+            case 'deductions_disability':
+                return true;
+            case 'deductions_mortgage':
+                return true;
+            case 'deductions_education':
+                return true;
+            case 'deductions_voluntary':
+                return true;
+            case 'deductions_donations':
+                return true;
+            case 'deductions_renovation':
+                return true;
+            case 'deductions_early_filing':
+                return true;
+            default:
+                return true;
+        }
+    }
+}
+// LOGIC: Get the next step dynamically
+export function getNextStep(currentStep, profile) {
+    // If current step is not valid, don't allow progression
+    if (!isStepValid(currentStep, profile)) {
+        return null;
+    }
+    const groups = getWizardGroups(profile);
+    const allSteps = groups.flatMap(g => g.steps);
+    const currentIndex = allSteps.indexOf(currentStep);
+    for (let i = currentIndex + 1; i < allSteps.length; i++) {
+        const step = allSteps[i];
+        if (isStepRelevant(step, profile)) {
+            return step;
+        }
+    }
+    return null;
+}
+// LOGIC: Get previous step dynamically
+export function getPreviousStep(currentStep, profile) {
+    const groups = getWizardGroups(profile);
+    const allSteps = groups.flatMap(g => g.steps);
+    const currentIndex = allSteps.indexOf(currentStep);
+    for (let i = currentIndex - 1; i >= 0; i--) {
+        const step = allSteps[i];
+        if (isStepRelevant(step, profile)) {
+            return step;
+        }
+    }
+    return null;
+}
+// LOGIC: Calculate Tree Status for UI
+export function getTreeNodes(currentStep, profile) {
+    const nodes = [];
+    const groups = getWizardGroups(profile);
+    const allSteps = groups.flatMap(g => g.steps);
+    const currentIndex = allSteps.indexOf(currentStep);
+    allSteps.forEach((stepId, index) => {
+        if (!isStepRelevant(stepId, profile))
+            return;
+        let status = 'locked';
+        if (stepId === currentStep) {
+            status = 'current';
+        }
+        else if (index < currentIndex) {
+            status = 'completed';
+        }
+        else if (index === currentIndex + 1 || getNextStep(currentStep, profile) === stepId) {
+            const immediateNext = getNextStep(currentStep, profile);
+            if (immediateNext === stepId) {
+                status = 'next';
+            }
+            else {
+                status = 'locked';
+            }
+        }
+        nodes.push({
+            id: stepId,
+            title: STEP_CONFIG[stepId]?.title || stepId,
+            status,
+            depth: 0
+        });
+    });
+    return nodes;
+}

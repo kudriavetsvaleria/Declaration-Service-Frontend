@@ -76,10 +76,10 @@ export function SupportPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/40">
       {/* Hero Section */}
       <div className="bg-white border-b border-gray-100">
-        <div className="max-w-6xl mx-auto px-4 py-16 sm:py-24 text-center">
+        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-12 sm:py-14 text-center">
           <div className="inline-flex p-3 rounded-2xl bg-blue-50 text-blue-600 mb-8 transform hover:scale-110 transition-transform duration-300">
             <BookOpen className="w-8 h-8" />
           </div>
@@ -92,7 +92,7 @@ export function SupportPage() {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto px-4 py-16 space-y-20">
+      <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-12 lg:py-14 space-y-14 lg:space-y-16">
         {/* Official Sources */}
         <section>
           <div className="flex items-center space-x-3 mb-10">
@@ -113,7 +113,7 @@ export function SupportPage() {
                   rel="noopener noreferrer"
                   className="group block h-full"
                 >
-                  <Card className="h-full p-6 hover:shadow-xl transition-all duration-300 border-gray-100 hover:border-blue-100 group-hover:-translate-y-1 relative overflow-hidden">
+                  <Card className="h-full p-6 hover:shadow-xl transition-all duration-300 border-gray-100 hover:border-blue-100 group-hover:-translate-y-1 relative overflow-hidden rounded-2xl">
                     <div className={`absolute top-0 right-0 w-24 h-24 bg-gradient-to-br ${link.gradient} opacity-5 rounded-bl-full -mr-4 -mt-4 transition-opacity group-hover:opacity-10`} />
 
                     <div className="flex items-start space-x-4">
@@ -158,7 +158,7 @@ export function SupportPage() {
                 rel="noopener noreferrer"
                 className="group block h-full"
               >
-                <Card className="cursor-pointer hover:shadow-2xl transition-all duration-300 border-gray-100 overflow-hidden hover:-translate-y-2 h-full flex flex-col">
+                <Card className="cursor-pointer hover:shadow-2xl transition-all duration-300 border-gray-100 overflow-hidden hover:-translate-y-2 h-full flex flex-col rounded-2xl">
                   <div className={`h-48 bg-gradient-to-br ${article.gradient} relative overflow-hidden`}>
                     <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors duration-500" />
                     <div className="absolute top-4 left-4">

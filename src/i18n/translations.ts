@@ -296,9 +296,25 @@ const en = {
 
     home: {
         heroTitle: 'Tax Guidance for Ukrainians in the EU',
-        heroDescription: 'Navigate European tax systems with confidence.',
+        heroDescription: 'Calculate your tax obligations quickly and clearly based on your country and income profile.',
         startButton: 'Start Tax Calculation',
-        howItWorks: 'How It Works', step1Title: 'Answer', step1Description: '...', step2Title: 'Calc', step2Description: '...', step3Title: 'Result', step3Description: '...', whyUse: 'Why', benefit1: '.', benefit2: '.', benefit3: '.', benefit4: '.', benefit5: '.', benefit6: '.', ctaTitle: 'Ready?', ctaDescription: '.', ctaButton: 'Go'
+        howItWorks: 'How It Works',
+        step1Title: 'Fill in your profile',
+        step1Description: 'Choose your country, tax year, residency status, and add income details.',
+        step2Title: 'Automatic analysis',
+        step2Description: 'The system checks obligations, filing logic, and country-specific tax rules.',
+        step3Title: 'Get your result',
+        step3Description: 'Review estimated tax, key notes, and the recommended filing form.',
+        whyUse: 'Why use EuroTax Helper',
+        benefit1: 'Country-specific tax logic for Poland and Bulgaria',
+        benefit2: 'Transparent calculation with detailed breakdown',
+        benefit3: 'Ukrainian interface for all key steps',
+        benefit4: 'Profile and declaration history in your account',
+        benefit5: 'Validation scenarios for testing accuracy',
+        benefit6: 'Fast updates when rules and flows change',
+        ctaTitle: 'Ready to calculate your taxes?',
+        ctaDescription: 'Start now and get an immediate estimation based on your data.',
+        ctaButton: 'Start now'
     },
     questionnaire: {
         stepOf: 'Step', results: 'Results', fileUploaded: 'Uploaded', fileInvalid: 'Invalid', step1Title: 'Res', step1Description: 'Desc', step1Label: 'Lab', step1Placeholder: 'Pl', step2Title: 'Inc', step2Description: 'Desc', step2Label: 'Lab', step2Placeholder: 'Pl', step3Title: 'Emp', step3Description: 'Desc', step3Label: 'Lab', step3Placeholder: 'Pl', step4Title: 'Ann', step4Description: 'Desc', step4Label: 'Lab', step4Placeholder: 'Pl', step4Help: 'Hlp', reviewTitle: 'Rev', reviewDescription: 'Desc', back: 'Back', next: 'Next', calculate: 'Calc', resultsTitle: 'Res', resultsDescription: 'Desc', annualIncome: 'Ann', estimatedTax: 'Est', netIncome: 'Net', yourInformation: 'Info', country: 'Ctry', incomeType: 'Inc', employmentStatus: 'Emp', nextSteps: 'Nxt', importantNotice: 'Not', noticeText: 'Txt', reviewAnswers: 'Rev', saveToProfile: 'Save', incomeEmployment: 'Emp', incomeSelfEmployment: 'Self', incomeFreelance: 'Free', incomeBusiness: 'Bus', incomeMixed: 'Mix', statusFullTime: 'Full', statusPartTime: 'Part', statusSelfEmployed: 'Self', statusFreelancer: 'Free', statusContract: 'Con', statusUnemployed: 'Un', germany: 'DE', poland: 'PL', czechRepublic: 'CZ', netherlands: 'NL', france: 'FR', italy: 'IT', spain: 'ES', austria: 'AT', belgium: 'BE', otherEU: 'Other', rec1: 'R1', rec2: 'R2', rec3: 'R3', rec4: 'R4', rec5: 'R5', rec6: 'R6', rec7: 'R7'
@@ -324,7 +340,7 @@ const uk = {
         profile: 'Профіль',
         calculate: 'Розрахунок',
         faq: 'Питання',
-        support: 'Корисні ресурси',
+        support: 'Ресурси',
         appName: 'EuroTax Helper',
     },
     common: {
@@ -707,9 +723,25 @@ const uk = {
     },
     home: {
         heroTitle: 'Податкова допомога для українців у ЄС',
-        heroDescription: 'Розрахуйте свої податки просто.',
+        heroDescription: 'Розрахуйте податкові зобов’язання швидко та зрозуміло з урахуванням країни і ваших доходів.',
         startButton: 'Розпочати розрахунок',
-        howItWorks: 'Як це працює', step1Title: 'Крок 1', step1Description: '...', step2Title: 'Крок 2', step2Description: '...', step3Title: 'Крок 3', step3Description: '...', whyUse: 'Чому ми', benefit1: '.', benefit2: '.', benefit3: '.', benefit4: '.', benefit5: '.', benefit6: '.', ctaTitle: 'Готові?', ctaDescription: '.', ctaButton: 'Почати'
+        howItWorks: 'Як це працює',
+        step1Title: 'Заповніть профіль',
+        step1Description: 'Оберіть країну, податковий рік, статус резидентності та додайте доходи.',
+        step2Title: 'Автоматичний аналіз',
+        step2Description: 'Система перевіряє зобов’язання, логіку подання та правила обраної країни.',
+        step3Title: 'Отримайте результат',
+        step3Description: 'Перегляньте орієнтовний податок, пояснення та рекомендовану форму подання.',
+        whyUse: 'Чому обирають EuroTax Helper',
+        benefit1: 'Окрема логіка оподаткування для Польщі та Болгарії',
+        benefit2: 'Прозорий розрахунок із детальною розбивкою',
+        benefit3: 'Повноцінний інтерфейс українською мовою',
+        benefit4: 'Профіль користувача та історія декларацій',
+        benefit5: 'Система валідаційних кейсів для перевірки точності',
+        benefit6: 'Швидке оновлення логіки при змінах правил',
+        ctaTitle: 'Готові розрахувати податки?',
+        ctaDescription: 'Почніть зараз і отримайте оцінку податку на основі ваших даних.',
+        ctaButton: 'Почати зараз'
     }
 };
 

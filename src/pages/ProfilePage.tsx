@@ -56,14 +56,14 @@ export function ProfilePage() {
   }, []);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-12">
+    <div className="max-w-[1360px] mx-auto px-4 lg:px-6 py-8 lg:py-10">
       <div className="mb-8">
         <h1 className="text-3xl font-bold text-foreground mb-2">Особистий кабінет</h1>
         <p className="text-muted-foreground">Ваш профіль, історія декларацій та налаштування.</p>
       </div>
 
-      <div className="grid md:grid-cols-4 gap-8">
-        <Card className="col-span-1 h-fit p-4 space-y-2">
+      <div className="grid lg:grid-cols-12 gap-6 lg:gap-8">
+        <Card className="lg:col-span-3 h-fit p-4 space-y-2 lg:sticky lg:top-24 rounded-2xl border border-border/70 shadow-sm">
           <Button
             variant={activeTab === "data" ? "secondary" : "ghost"}
             className="w-full justify-start"
@@ -90,9 +90,9 @@ export function ProfilePage() {
           </Button>
         </Card>
 
-        <div className="col-span-3">
+        <div className="lg:col-span-9">
           {activeTab === "data" && (
-            <Card className="p-8 bg-card border border-border space-y-4">
+            <Card className="p-8 bg-card border border-border/70 rounded-2xl shadow-sm space-y-4">
               <h2 className="text-xl font-semibold">Дані користувача</h2>
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="p-4 bg-muted/50 rounded-lg">
@@ -116,7 +116,7 @@ export function ProfilePage() {
           )}
 
           {activeTab === "declarations" && (
-            <Card className="p-8 bg-card border border-border">
+            <Card className="p-8 bg-card border border-border/70 rounded-2xl shadow-sm">
               <div className="flex flex-wrap gap-3 justify-between mb-6">
                 <h2 className="text-xl font-semibold flex items-center">
                   <FileText className="w-5 h-5 mr-2 text-primary" />
@@ -146,7 +146,7 @@ export function ProfilePage() {
                     const isOpened = openedCaseId === decl.id;
 
                     return (
-                      <div key={decl.id} className="p-4 border border-border rounded-lg">
+                      <div key={decl.id} className="p-4 border border-border rounded-xl bg-background/60">
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="font-medium">
                             Декларація {decl.taxYear} ({decl.countryCode})
@@ -179,7 +179,7 @@ export function ProfilePage() {
                         )}
 
                         {canCompare && isOpened && testCase && (
-                          <div className="mt-4 p-4 rounded-lg border border-primary/20 bg-primary/5 space-y-3">
+                          <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
                             <h4 className="font-semibold">{testCase.shortDescription}</h4>
 
                             <div className="grid md:grid-cols-3 gap-3 text-sm">
@@ -238,7 +238,7 @@ export function ProfilePage() {
           )}
 
           {activeTab === "settings" && (
-            <Card className="p-8 bg-card border border-border">
+            <Card className="p-8 bg-card border border-border/70 rounded-2xl shadow-sm">
               <h2 className="text-xl font-semibold mb-6 flex items-center">
                 <Settings className="w-5 h-5 mr-2 text-primary" />
                 Налаштування

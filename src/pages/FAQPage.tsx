@@ -25,25 +25,25 @@ export function FAQPage() {
   ];
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12">
-      <div className="text-center mb-12">
-        <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
+    <div className="max-w-[1200px] mx-auto px-4 lg:px-6 py-8 lg:py-10">
+      <div className="text-center mb-10 lg:mb-12 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50/80 via-white to-indigo-50/70 p-8 md:p-10">
+        <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
           <CircleHelp className="w-8 h-8 text-blue-600" />
         </div>
-        <h1 className="text-gray-900 mb-3">{t('faq.title')}</h1>
-        <p className="text-gray-600 max-w-2xl mx-auto">
+        <h1 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-3">{t('faq.title')}</h1>
+        <p className="text-gray-600 text-lg max-w-3xl mx-auto">
           {t('faq.description')}
         </p>
       </div>
 
-      <Card className="p-6 bg-white border border-gray-100">
+      <Card className="p-6 lg:p-8 bg-white border border-gray-100 shadow-sm rounded-2xl">
         <Accordion type="single" collapsible className="w-full">
           {faqs.map((faq, index) => (
             <AccordionItem key={index} value={`item-${index}`}>
-              <AccordionTrigger className="text-left">
+              <AccordionTrigger className="text-left text-base lg:text-lg">
                 {faq.question}
               </AccordionTrigger>
-              <AccordionContent className="text-gray-600">
+              <AccordionContent className="text-gray-600 text-[15px] lg:text-base">
                 {faq.answer}
               </AccordionContent>
             </AccordionItem>
@@ -51,8 +51,8 @@ export function FAQPage() {
         </Accordion>
       </Card>
 
-      <div className="mt-8 bg-blue-50 rounded-lg p-6 text-center">
-        <h3 className="text-gray-900 mb-2">{t('faq.stillHaveQuestions')}</h3>
+      <div className="mt-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-6 lg:p-7 text-center border border-blue-100">
+        <h3 className="text-xl font-semibold text-gray-900 mb-2">{t('faq.stillHaveQuestions')}</h3>
         <p className="text-gray-600 mb-4">
           {t('faq.visitSupport')}
         </p>
