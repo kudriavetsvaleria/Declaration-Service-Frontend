@@ -21,7 +21,7 @@ function calculateDaysInPoland(profile: TaxProfile): number {
 /**
  * Determine tax residence status for Poland
  */
-export function determineResidencePL(profile: TaxProfile, facts: TaxFacts): ResidenceResult {
+export function determineResidencePL(profile: TaxProfile, _facts: TaxFacts): ResidenceResult {
     const reasons: string[] = [];
 
     // Criterion 1: 183 Days

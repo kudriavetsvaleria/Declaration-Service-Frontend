@@ -14,6 +14,19 @@ export interface TaxProfile {
     // Poland-specific fields
     taxClass?: 'KLASA_I' | 'KLASA_II' | 'KLASA_III' | 'KLASA_IV' | 'KLASA_V'; // Tax class for Poland
     taxRegime?: 'PROGRESSIVE' | 'FLAT_RATE' | 'LUMP_SUM'; // Tax regime for Poland
+    filingMode?: 'INDIVIDUAL' | 'JOINT_SPOUSE' | 'SINGLE_PARENT'; // Filing mode for Poland
+    spouseAnnualIncome?: number; // Annual spouse income for JOINT_SPOUSE mode
+    spouseAnnualIncomeCurrency?: string; // Currency for spouse income
+    lumpSumRate?: number; // Ryczałt rate, e.g. 0.085
+    taxpayerBirthDate?: string; // YYYY-MM-DD for age-based reliefs
+    under26Relief?: boolean; // User confirmation for ulga dla mlodych
+    employmentCostMode?: 'STANDARD' | 'INCREASED' | 'ACTUAL'; // KUP mode
+    employmentCostAmount?: number; // Custom KUP amount when ACTUAL
+    foreignTaxRelief?: {
+        method: 'NONE' | 'EXEMPTION' | 'CREDIT';
+        foreignTaxPaid: number;
+        currency?: string;
+    };
 
     // Status in country (for Ukrainians)
     residenceStatus?: {
@@ -31,6 +44,7 @@ export interface TaxProfile {
         isRegisteredInBG: boolean;
         isVoluntary: boolean;
         contributionsPaidInBG?: number;
+        contributionsPaidInPL?: number;
         contributionsPaidInUkraine?: number; // For potential credit
     };
 
@@ -39,13 +53,14 @@ export interface TaxProfile {
         name: string;
         country: string;
         isBgEmployer: boolean;
+        isPlEmployer?: boolean;
         didEqualization?: boolean;
     }>;
 
     incomes: Array<{
         id: string;
         employerId?: string;
-        category: 'EMPLOYMENT' | 'FREELANCE' | 'RENT' | 'DIVIDEND' | 'INTEREST' | 'PENSION' | 'ROYALTY' | 'PROPERTY_SALE' | 'OTHER';
+        category: 'EMPLOYMENT' | 'FREELANCE' | 'BUSINESS' | 'RENT' | 'DIVIDEND' | 'INTEREST' | 'PENSION' | 'ROYALTY' | 'PROPERTY_SALE' | 'OTHER';
         sourceCountry: string;
         workCountry?: string;
         date?: string;
@@ -254,6 +269,19 @@ export const DEFAULT_PROFILE: TaxProfile = {
     workPeriods: [],
     centerOfVitalInterests: 'UNCERTAIN',
     residenceStatus: undefined,
+    filingMode: 'INDIVIDUAL',
+    spouseAnnualIncome: 0,
+    spouseAnnualIncomeCurrency: 'PLN',
+    lumpSumRate: 0.085,
+    taxpayerBirthDate: undefined,
+    under26Relief: false,
+    employmentCostMode: 'STANDARD',
+    employmentCostAmount: 0,
+    foreignTaxRelief: {
+        method: 'NONE',
+        foreignTaxPaid: 0,
+        currency: 'PLN'
+    },
     isSelfInsured: 'NO',
     employmentType: undefined,
     socialInsurance: undefined,

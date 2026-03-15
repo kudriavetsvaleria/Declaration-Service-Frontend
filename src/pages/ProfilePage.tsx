@@ -1,254 +1,256 @@
-import { useState } from 'react';
-import { UserProfile } from '@/types';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { User, MapPin, Briefcase, Euro, Pencil, Save, FileText, Settings, LogOut, Trash2 } from 'lucide-react';
-import { useLanguage } from '../i18n/LanguageContext';
-import { toast } from 'sonner';
+import { useEffect, useMemo, useState } from "react";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { User, FileText, Settings, LogOut, RefreshCw } from "lucide-react";
+import { useLanguage } from "../i18n/LanguageContext";
+import { useAuth } from "@/contexts/AuthContext";
+import { createDeclaration, listDeclarations, type DeclarationDto } from "@/api/declarations";
+import { useToastContext } from "@/components/ToastProvider";
+import { getCountryTaxSystem } from "@/lib/tax/core/country-registry";
+import { getValidationCase } from "@/lib/tax/test-registry";
 
-type ProfilePageProps = {
-  userProfile: UserProfile;
-  onUpdateProfile: (profile: UserProfile) => void;
-};
+function formatMoney(value: number, currency: string): string {
+  return new Intl.NumberFormat("uk-UA", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+}
 
-export function ProfilePage({ userProfile, onUpdateProfile }: ProfilePageProps) {
-  const [activeTab, setActiveTab] = useState<'data' | 'declarations' | 'settings'>('data');
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState(userProfile);
-  const { t, language, setLanguage } = useLanguage();
+export function ProfilePage() {
+  const [activeTab, setActiveTab] = useState<"data" | "declarations" | "settings">("data");
+  const [declarations, setDeclarations] = useState<DeclarationDto[]>([]);
+  const [loadingDeclarations, setLoadingDeclarations] = useState(false);
+  const [openedCaseId, setOpenedCaseId] = useState<string | null>(null);
+  const { language, setLanguage } = useLanguage();
+  const { user, isAdmin, logout } = useAuth();
+  const { showError, showSuccess } = useToastContext();
 
-  const handleSave = () => {
-    onUpdateProfile(formData);
-    setIsEditing(false);
-    toast.success(t('profile.saved') || 'Profile updated successfully');
-  };
+  const hasSeededCases = useMemo(
+    () => declarations.some((d) => !!getValidationCase(d.countryCode, d.taxYear)),
+    [declarations]
+  );
 
-  const handleCancel = () => {
-    setFormData(userProfile);
-    setIsEditing(false);
-  };
-
-  const countries = [
-    { value: 'Germany', label: t('questionnaire.germany') },
-    { value: 'Poland', label: t('questionnaire.poland') },
-    { value: 'Czech Republic', label: t('questionnaire.czechRepublic') },
-    { value: 'Netherlands', label: t('questionnaire.netherlands') },
-    { value: 'France', label: t('questionnaire.france') },
-    { value: 'Italy', label: t('questionnaire.italy') },
-    { value: 'Spain', label: t('questionnaire.spain') },
-    { value: 'Austria', label: t('questionnaire.austria') },
-    { value: 'Belgium', label: t('questionnaire.belgium') },
-    { value: 'Other EU Country', label: t('questionnaire.otherEU') },
-  ];
-
-  const incomeTypes = [
-    { value: 'Employment Income', label: t('questionnaire.incomeEmployment') },
-    { value: 'Self-Employment', label: t('questionnaire.incomeSelfEmployment') },
-    { value: 'Freelance Work', label: t('questionnaire.incomeFreelance') },
-    { value: 'Business Income', label: t('questionnaire.incomeBusiness') },
-    { value: 'Mixed Income', label: t('questionnaire.incomeMixed') },
-  ];
-
-  const employmentStatuses = [
-    { value: 'Full-time Employee', label: t('questionnaire.statusFullTime') },
-    { value: 'Part-time Employee', label: t('questionnaire.statusPartTime') },
-    { value: 'Self-employed', label: t('questionnaire.statusSelfEmployed') },
-    { value: 'Freelancer', label: t('questionnaire.statusFreelancer') },
-    { value: 'Contract Worker', label: t('questionnaire.statusContract') },
-    { value: 'Unemployed', label: t('questionnaire.statusUnemployed') },
-  ];
-
-  const getTranslatedValue = (value: string, type: 'country' | 'income' | 'employment') => {
-    if (!value) return t('profile.notSet');
-
-    if (type === 'country') {
-      const country = countries.find(c => c.value === value);
-      return country ? country.label : value;
-    } else if (type === 'income') {
-      const income = incomeTypes.find(i => i.value === value);
-      return income ? income.label : value;
-    } else if (type === 'employment') {
-      const status = employmentStatuses.find(s => s.value === value);
-      return status ? status.label : value;
+  async function loadDeclarations() {
+    setLoadingDeclarations(true);
+    try {
+      const items = await listDeclarations();
+      setDeclarations(items);
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Не вдалося завантажити декларації");
+    } finally {
+      setLoadingDeclarations(false);
     }
-    return value;
-  };
+  }
 
-  const declarations = [
-    { id: '1', year: '2023', status: 'Draft', date: '2023-10-27', amount: '€45,000' },
-    { id: '2', year: '2022', status: 'Submitted', date: '2023-04-15', amount: '€42,500' },
-  ];
+  async function onCreateDeclaration() {
+    try {
+      const created = await createDeclaration({ taxYear: new Date().getFullYear(), countryCode: "PL" });
+      setDeclarations((prev) => [created, ...prev]);
+      showSuccess("Нову декларацію створено");
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Не вдалося створити декларацію");
+    }
+  }
+
+  useEffect(() => {
+    loadDeclarations();
+  }, []);
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-12">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground mb-2">{t('profile.title')}</h1>
-        <p className="text-muted-foreground">{t('profile.description')}</p>
+        <h1 className="text-3xl font-bold text-foreground mb-2">Особистий кабінет</h1>
+        <p className="text-muted-foreground">Ваш профіль, історія декларацій та налаштування.</p>
       </div>
 
       <div className="grid md:grid-cols-4 gap-8">
-        {/* Sidebar Navigation */}
         <Card className="col-span-1 h-fit p-4 space-y-2">
           <Button
-            variant={activeTab === 'data' ? 'secondary' : 'ghost'}
+            variant={activeTab === "data" ? "secondary" : "ghost"}
             className="w-full justify-start"
-            onClick={() => setActiveTab('data')}
+            onClick={() => setActiveTab("data")}
           >
             <User className="w-4 h-4 mr-2" />
-            {t('profile.myData') || 'My Data'}
+            Профіль
           </Button>
           <Button
-            variant={activeTab === 'declarations' ? 'secondary' : 'ghost'}
+            variant={activeTab === "declarations" ? "secondary" : "ghost"}
             className="w-full justify-start"
-            onClick={() => setActiveTab('declarations')}
+            onClick={() => setActiveTab("declarations")}
           >
             <FileText className="w-4 h-4 mr-2" />
-            {t('profile.myDeclarations') || 'Declarations'}
+            Історія декларацій
           </Button>
           <Button
-            variant={activeTab === 'settings' ? 'secondary' : 'ghost'}
+            variant={activeTab === "settings" ? "secondary" : "ghost"}
             className="w-full justify-start"
-            onClick={() => setActiveTab('settings')}
+            onClick={() => setActiveTab("settings")}
           >
             <Settings className="w-4 h-4 mr-2" />
-            {t('profile.settings') || 'Settings'}
+            Налаштування
           </Button>
         </Card>
 
-        {/* Main Content Area */}
         <div className="col-span-3">
-          {activeTab === 'data' && (
-            <Card className="p-8 bg-card border border-border">
-              <div className="flex justify-between items-center mb-6">
-                <div className="flex items-center space-x-3">
-                  <div className="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center">
-                    <User className="w-6 h-6 text-primary" />
-                  </div>
-                  <div>
-                    <h2 className="text-xl font-semibold text-foreground">{t('profile.personalInfo')}</h2>
-                    <p className="text-sm text-muted-foreground">{t('profile.taxDetails')}</p>
-                  </div>
+          {activeTab === "data" && (
+            <Card className="p-8 bg-card border border-border space-y-4">
+              <h2 className="text-xl font-semibold">Дані користувача</h2>
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="p-4 bg-muted/50 rounded-lg">
+                  <p className="text-sm text-muted-foreground mb-1">Ім'я</p>
+                  <p className="font-medium">{user?.firstName || "-"}</p>
                 </div>
-                {!isEditing && (
-                  <Button onClick={() => setIsEditing(true)} variant="outline" size="sm">
-                    <Pencil className="w-4 h-4 mr-2" />
-                    {t('profile.edit')}
+                <div className="p-4 bg-muted/50 rounded-lg">
+                  <p className="text-sm text-muted-foreground mb-1">Прізвище</p>
+                  <p className="font-medium">{user?.lastName || "-"}</p>
+                </div>
+                <div className="p-4 bg-muted/50 rounded-lg">
+                  <p className="text-sm text-muted-foreground mb-1">Email</p>
+                  <p className="font-medium">{user?.email || "-"}</p>
+                </div>
+                <div className="p-4 bg-muted/50 rounded-lg">
+                  <p className="text-sm text-muted-foreground mb-1">Роль</p>
+                  <p className="font-medium">{user?.role || "-"}</p>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {activeTab === "declarations" && (
+            <Card className="p-8 bg-card border border-border">
+              <div className="flex flex-wrap gap-3 justify-between mb-6">
+                <h2 className="text-xl font-semibold flex items-center">
+                  <FileText className="w-5 h-5 mr-2 text-primary" />
+                  Історія декларацій
+                </h2>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={loadDeclarations} disabled={loadingDeclarations}>
+                    <RefreshCw className="w-4 h-4 mr-2" />
+                    Оновити
                   </Button>
-                )}
+                  <Button onClick={onCreateDeclaration}>+ Нова декларація (PL)</Button>
+                </div>
               </div>
 
-              {isEditing ? (
-                <div className="space-y-6 animate-in fade-in duration-300">
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
-                      <Label htmlFor="country">{t('profile.country')}</Label>
-                      <Select value={formData.country} onValueChange={(val) => setFormData({ ...formData, country: val })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {countries.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="income">{t('profile.incomeType')}</Label>
-                      <Select value={formData.incomeType} onValueChange={(val) => setFormData({ ...formData, incomeType: val })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {incomeTypes.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="employment">{t('profile.employmentStatus')}</Label>
-                      <Select value={formData.employmentStatus} onValueChange={(val) => setFormData({ ...formData, employmentStatus: val })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {employmentStatuses.map(c => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="annual-income">{t('profile.annualIncome')}</Label>
-                      <Input
-                        type="number"
-                        value={formData.annualIncome}
-                        onChange={(e) => setFormData({ ...formData, annualIncome: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  <div className="flex justify-end space-x-3 pt-4">
-                    <Button variant="ghost" onClick={handleCancel}>{t('profile.cancel')}</Button>
-                    <Button onClick={handleSave}><Save className="w-4 h-4 mr-2" />{t('profile.saveChanges')}</Button>
-                  </div>
-                </div>
+              {loadingDeclarations ? (
+                <p className="text-muted-foreground">Завантаження...</p>
+              ) : declarations.length === 0 ? (
+                <p className="text-muted-foreground">Ще немає декларацій.</p>
               ) : (
                 <div className="space-y-4">
-                  <div className="grid md:grid-cols-2 gap-4">
-                    <div className="p-4 bg-muted/50 rounded-lg">
-                      <p className="text-sm text-muted-foreground flex items-center mb-1"><MapPin className="w-3 h-3 mr-1" />{t('profile.country')}</p>
-                      <p className="font-medium">{getTranslatedValue(userProfile.country, 'country')}</p>
-                    </div>
-                    <div className="p-4 bg-muted/50 rounded-lg">
-                      <p className="text-sm text-muted-foreground flex items-center mb-1"><Euro className="w-3 h-3 mr-1" />{t('profile.incomeType')}</p>
-                      <p className="font-medium">{getTranslatedValue(userProfile.incomeType, 'income')}</p>
-                    </div>
-                    <div className="p-4 bg-muted/50 rounded-lg">
-                      <p className="text-sm text-muted-foreground flex items-center mb-1"><Briefcase className="w-3 h-3 mr-1" />{t('profile.employmentStatus')}</p>
-                      <p className="font-medium">{getTranslatedValue(userProfile.employmentStatus, 'employment')}</p>
-                    </div>
-                    <div className="p-4 bg-muted/50 rounded-lg">
-                      <p className="text-sm text-muted-foreground flex items-center mb-1"><Euro className="w-3 h-3 mr-1" />{t('profile.annualIncome')}</p>
-                      <p className="font-medium">€{parseInt(userProfile.annualIncome || '0').toLocaleString()}</p>
-                    </div>
-                  </div>
+                  {declarations.map((decl) => {
+                    const testCase = getValidationCase(decl.countryCode, decl.taxYear);
+                    const canCompare = isAdmin && !!testCase;
+                    const systemTax = testCase ? getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile).estimatedTaxBGN : 0;
+                    const manualTax = testCase?.manual.estimatedTax || 0;
+                    const diff = systemTax - manualTax;
+                    const isOpened = openedCaseId === decl.id;
+
+                    return (
+                      <div key={decl.id} className="p-4 border border-border rounded-lg">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-medium">
+                            Декларація {decl.taxYear} ({decl.countryCode})
+                          </h3>
+                          <span
+                            className={`inline-block px-2 py-1 rounded-full text-xs ${
+                              decl.status === "Submitted"
+                                ? "bg-green-100 text-green-700"
+                                : "bg-yellow-100 text-yellow-700"
+                            }`}
+                          >
+                            {decl.status}
+                          </span>
+                        </div>
+                        {testCase && <p className="text-sm mt-2 text-muted-foreground">{testCase.title}</p>}
+                        <p className="text-xs mt-1 text-muted-foreground">
+                          Створено: {new Date(decl.createdAtUtc).toLocaleString()}
+                        </p>
+
+                        {canCompare && (
+                          <div className="mt-3">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setOpenedCaseId((prev) => (prev === decl.id ? null : decl.id))}
+                            >
+                              {isOpened ? "Сховати порівняння" : "Порівняти ручний і системний розрахунок"}
+                            </Button>
+                          </div>
+                        )}
+
+                        {canCompare && isOpened && testCase && (
+                          <div className="mt-4 p-4 rounded-lg border border-primary/20 bg-primary/5 space-y-3">
+                            <h4 className="font-semibold">{testCase.shortDescription}</h4>
+
+                            <div className="grid md:grid-cols-3 gap-3 text-sm">
+                              <div className="p-3 rounded-md bg-background border border-border">
+                                <p className="text-muted-foreground">Ручний (еталон)</p>
+                                <p className="font-semibold">{formatMoney(manualTax, testCase.manual.currency)}</p>
+                              </div>
+                              <div className="p-3 rounded-md bg-background border border-border">
+                                <p className="text-muted-foreground">Розрахунок сайту</p>
+                                <p className="font-semibold">{formatMoney(systemTax, testCase.manual.currency)}</p>
+                              </div>
+                              <div className="p-3 rounded-md bg-background border border-border">
+                                <p className="text-muted-foreground">Різниця</p>
+                                <p className={`font-semibold ${Math.abs(diff) <= testCase.manual.tolerance ? "text-green-600" : "text-red-600"}`}>
+                                  {formatMoney(diff, testCase.manual.currency)}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="text-sm p-3 rounded-md bg-background border border-border">
+                              <p className="font-medium mb-1">Пояснення ручного розрахунку</p>
+                              <p className="text-muted-foreground">{testCase.manual.notes}</p>
+                            </div>
+
+                            <div className="text-sm p-3 rounded-md bg-background border border-border">
+                              <p className="font-medium mb-2">Офіційні джерела</p>
+                              <div className="space-y-1">
+                                {testCase.manual.references.map((ref) => (
+                                  <p key={ref.url}>
+                                    <a className="text-primary underline" href={ref.url} target="_blank" rel="noreferrer">
+                                      {ref.label}
+                                    </a>
+                                  </p>
+                                ))}
+                              </div>
+                            </div>
+
+                            <div className="text-xs text-muted-foreground">
+                              Вхідні дані кейсу зафіксовані в тестовому профілі (дохід, режим, пільги, відрахування) і
+                              автоматично подаються в той самий калькулятор, що й у wizard.
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {isAdmin && hasSeededCases && (
+                <div className="mt-6 p-4 rounded-lg border border-primary/20 bg-primary/5 text-sm">
+                  В акаунті доступні 10 підготовлених кейсів для тестування польської логіки.
                 </div>
               )}
             </Card>
           )}
 
-          {activeTab === 'declarations' && (
-            <Card className="p-8 bg-card border border-border">
-              <h2 className="text-xl font-semibold mb-6 flex items-center">
-                <FileText className="w-5 h-5 mr-2 text-primary" />
-                {t('profile.myDeclarations') || 'My Declarations'}
-              </h2>
-              <div className="space-y-4">
-                {declarations.map((decl) => (
-                  <div key={decl.id} className="flex items-center justify-between p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors">
-                    <div>
-                      <h3 className="font-medium">Tax Declaration {decl.year}</h3>
-                      <p className="text-sm text-muted-foreground">Updated: {decl.date}</p>
-                    </div>
-                    <div className="text-right">
-                      <span className={`inline-block px-2 py-1 rounded-full text-xs ${decl.status === 'Submitted' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                        {decl.status}
-                      </span>
-                      <p className="text-sm font-medium mt-1">{decl.amount}</p>
-                    </div>
-                  </div>
-                ))}
-                <Button variant="outline" className="w-full mt-4">
-                  + Start New Declaration
-                </Button>
-              </div>
-            </Card>
-          )}
-
-          {activeTab === 'settings' && (
+          {activeTab === "settings" && (
             <Card className="p-8 bg-card border border-border">
               <h2 className="text-xl font-semibold mb-6 flex items-center">
                 <Settings className="w-5 h-5 mr-2 text-primary" />
-                {t('profile.settings') || 'Settings'}
+                Налаштування
               </h2>
 
               <div className="space-y-6">
                 <div className="space-y-2">
-                  <Label>Language</Label>
+                  <Label>Мова інтерфейсу</Label>
                   <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="uk">Українська</SelectItem>
                       <SelectItem value="en">English</SelectItem>
@@ -260,17 +262,10 @@ export function ProfilePage({ userProfile, onUpdateProfile }: ProfilePageProps) 
                 </div>
 
                 <div className="pt-4 border-t border-border">
-                  <h3 className="font-medium mb-4 text-destructive">Danger Zone</h3>
-                  <div className="flex space-x-4">
-                    <Button variant="outline" className="text-destructive border-destructive/20 hover:bg-destructive/10">
-                      <LogOut className="w-4 h-4 mr-2" />
-                      Sign Out
-                    </Button>
-                    <Button variant="destructive">
-                      <Trash2 className="w-4 h-4 mr-2" />
-                      Delete Account
-                    </Button>
-                  </div>
+                  <Button variant="outline" className="text-destructive border-destructive/30" onClick={logout}>
+                    <LogOut className="w-4 h-4 mr-2" />
+                    Вийти з акаунта
+                  </Button>
                 </div>
               </div>
             </Card>

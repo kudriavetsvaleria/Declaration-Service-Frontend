@@ -1,18 +1,21 @@
-import { Menu, X, House, User, FileText, CircleHelp, MessageCircle, Languages } from 'lucide-react';
+import { Menu, X, House, User, FileText, CircleHelp, MessageCircle, Languages, FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { Button } from '@/components/ui/button';
 import { NavLink, Link } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAuth } from '@/contexts/AuthContext';
 
 export function Navigation() {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const { language, setLanguage, t } = useLanguage();
+    const { isAuthenticated, isAdmin, user, logout } = useAuth();
 
     const navItems = [
         { id: 'home', label: t('nav.home'), icon: House, path: '/' },
         { id: 'profile', label: t('nav.profile'), icon: User, path: '/profile' },
+        { id: 'admin-validation', label: 'Тестування', icon: FlaskConical, path: '/admin/validation' },
         { id: 'questionnaire', label: t('nav.calculate'), icon: FileText, path: '/calculate' },
         { id: 'faq', label: t('nav.faq'), icon: CircleHelp, path: '/faq' },
         { id: 'support', label: t('nav.support'), icon: MessageCircle, path: '/support' },
@@ -35,7 +38,13 @@ export function Navigation() {
 
                     {/* Desktop Navigation */}
                     <div className="hidden md:flex items-center space-x-1">
-                        {navItems.map((item) => {
+                        {navItems
+                            .filter((item) => {
+                                if (item.path === '/profile') return isAuthenticated;
+                                if (item.path === '/admin/validation') return isAuthenticated && isAdmin;
+                                return true;
+                            })
+                            .map((item) => {
                             const Icon = item.icon;
                             return (
                                 <NavLink
@@ -54,6 +63,28 @@ export function Navigation() {
                                 </NavLink>
                             );
                         })}
+
+                        <div className="ml-2 flex items-center gap-2">
+                            {isAuthenticated ? (
+                                <>
+                                    <span className="text-sm text-muted-foreground hidden lg:inline">
+                                        {user?.firstName} {user?.lastName}
+                                    </span>
+                                    <Button variant="outline" size="sm" onClick={logout}>
+                                        Вийти
+                                    </Button>
+                                </>
+                            ) : (
+                                <>
+                                    <Button asChild variant="ghost" size="sm">
+                                        <Link to="/login">Вхід</Link>
+                                    </Button>
+                                    <Button asChild size="sm">
+                                        <Link to="/register">Реєстрація</Link>
+                                    </Button>
+                                </>
+                            )}
+                        </div>
 
                         {/* Language Switcher */}
                         <div className="ml-2">
@@ -85,7 +116,13 @@ export function Navigation() {
                 {/* Mobile Navigation */}
                 {mobileMenuOpen && (
                     <div className="md:hidden py-4 border-t border-gray-100">
-                        {navItems.map((item) => {
+                        {navItems
+                            .filter((item) => {
+                                if (item.path === '/profile') return isAuthenticated;
+                                if (item.path === '/admin/validation') return isAuthenticated && isAdmin;
+                                return true;
+                            })
+                            .map((item) => {
                             const Icon = item.icon;
                             return (
                                 <NavLink
@@ -109,7 +146,7 @@ export function Navigation() {
                         <div className="px-4 py-3 border-t border-gray-100 mt-2">
                             <p className="text-sm text-muted-foreground mb-2 flex items-center">
                                 <Languages className="w-4 h-4 mr-2" />
-                                Language
+                                Мова
                             </p>
                             <div className="grid grid-cols-5 gap-2">
                                 {['uk', 'en', 'de', 'nl', 'pl'].map((lang) => (
@@ -127,6 +164,30 @@ export function Navigation() {
                                     </Button>
                                 ))}
                             </div>
+                        </div>
+
+                        <div className="px-4 py-3 border-t border-gray-100 mt-2">
+                            {isAuthenticated ? (
+                                <Button
+                                    variant="outline"
+                                    className="w-full"
+                                    onClick={() => {
+                                        logout();
+                                        setMobileMenuOpen(false);
+                                    }}
+                                >
+                                    Вийти
+                                </Button>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <Button asChild variant="outline" onClick={() => setMobileMenuOpen(false)}>
+                                        <Link to="/login">Вхід</Link>
+                                    </Button>
+                                    <Button asChild onClick={() => setMobileMenuOpen(false)}>
+                                        <Link to="/register">Реєстрація</Link>
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}

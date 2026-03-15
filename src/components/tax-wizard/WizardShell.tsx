@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ArrowLeft, ArrowRight, Save } from 'lucide-react';
-import { Progress } from '@/components/ui/progress';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { TaxProfile, DEFAULT_PROFILE } from '@/lib/tax/types';

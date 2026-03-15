@@ -128,6 +128,10 @@ const en = {
             checkAmount: 'Check amount',
             invalid: 'Invalid',
             negative: 'Negative',
+            compatibilityWarning: 'Selected filing mode may be incompatible with the current tax regime. Please verify PIT form rules.',
+            notAllowedForRegime: 'Not allowed for selected tax regime',
+            categoryConflict: 'This category conflicts with the selected tax regime. Change category or tax regime.',
+            mainPitForm: 'Likely primary PIT form',
             period: {
                 month: 'Month',
                 year: 'Year',
@@ -136,6 +140,7 @@ const en = {
             cat: {
                 EMPLOYMENT: 'Employment',
                 FREELANCE: 'Freelance / Self-employed',
+                BUSINESS: 'Business Activity',
                 RENT: 'Rental Income',
                 DIVIDEND: 'Dividends',
                 INTEREST: 'Interest',
@@ -491,6 +496,10 @@ const uk = {
             checkAmount: 'Перевірте суму',
             invalid: 'Невірно',
             negative: 'Від\'ємне',
+            compatibilityWarning: 'Обраний режим подання може бути несумісний з поточним податковим режимом. Перевірте вимоги до PIT-форми.',
+            notAllowedForRegime: 'Недоступно для обраного податкового режиму',
+            categoryConflict: 'Ця категорія не сумісна з обраним режимом. Змініть категорію або податковий режим.',
+            mainPitForm: 'Ймовірна основна PIT-форма',
             period: {
                 month: 'Місяць',
                 year: 'Рік',
@@ -499,6 +508,7 @@ const uk = {
             cat: {
                 EMPLOYMENT: 'Працевлаштування',
                 FREELANCE: 'Фріланс / Самозайнятість',
+                BUSINESS: 'Підприємницька діяльність',
                 RENT: 'Оренда / Роялті',
                 DIVIDEND: 'Дивіденди',
                 INTEREST: 'Відсотки',
@@ -545,6 +555,7 @@ const uk = {
             propertyDesc: 'Володієте майном?',
             // Children deductions
             childrenTitle: 'Податкові пільги на дітей',
+            childrenSubtitle: 'Ви можете отримати пільги на утримуваних дітей. Сума залежить від країни та відображається у відповідному кроці.',
             childrenSubtitleBG: 'Ви можете отримати пільги на утримуваних дітей: 300 EUR за 1 дитину, 600 EUR за 2, 900 EUR за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які не працюють (якщо не навчаються або не мають інвалідності).',
             childrenSubtitlePL: 'Ви можете отримати пільги на утримуваних дітей: 1,112.04 PLN за 1 дитину, 2,224.08 PLN за 2, 3,336.12 PLN за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які навчаються або мають інвалідність.',
             child: 'Дитина',

@@ -243,7 +243,7 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 }
 
 // Calculate all Bulgarian tax deductions
-export function calculateDeductions(profile: TaxProfile, taxableIncome: number): {
+export function calculateDeductions(profile: TaxProfile, _taxableIncome: number): {
     children: number;
     disability: number;
     mortgage: number;

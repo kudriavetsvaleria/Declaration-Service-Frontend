@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { StepProps } from '@/lib/wizard/types';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
-import { Separator } from '@/components/ui/separator';
 import { Plus, Trash2, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
@@ -77,7 +76,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             
             // 18+ - eligible only if not working OR studying OR disabled
             if (age >= 18) {
-                return !child.isWorking || child.isStudying || child.isDisabled;
+                return !child.isWorking || !!child.isStudying || !!child.isDisabled;
             }
             
             return false;

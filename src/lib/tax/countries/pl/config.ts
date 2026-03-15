@@ -8,8 +8,7 @@ export const PL_TAX_CONFIG = {
 
     // Tax rates (2024) - Progressive scale
     taxBrackets: [
-        { from: 0, to: 30000, rate: 0.12 },           // 12% for income up to 30,000 PLN
-        { from: 30001, to: 120000, rate: 0.32 },      // 32% for income 30,001-120,000 PLN
+        { from: 0, to: 120000, rate: 0.12 },          // 12% for income up to 120,000 PLN
         { from: 120001, to: Infinity, rate: 0.32 }    // 32% for income above 120,000 PLN
     ],
     
@@ -41,7 +40,7 @@ export const PL_TAX_CONFIG = {
     },
 
     // Supported annexes (Załączniki)
-    annexes: ['PIT-11', 'PIT-8C', 'PIT-40', 'PIT-38', 'PIT-36', 'PIT-37'],
+    annexes: ['PIT-11', 'PIT-8C', 'PIT-28', 'PIT-38', 'PIT-36', 'PIT-37'],
 
     // Currency exchange rates (approximate, should be updated)
     exchangeRates: {

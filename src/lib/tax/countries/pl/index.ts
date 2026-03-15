@@ -1,7 +1,6 @@
 // Poland Tax System Implementation
 import { CountryTaxSystem } from '../../core/country-interface';
-import { TaxProfile, TaxFacts, ResidenceResult, ObligationResult, TaxCalculationResult } from '../../types';
-import { PL_TAX_CONFIG, PL_RESIDENCE_RULES } from './config';
+import { TaxProfile, TaxFacts, ResidenceResult } from '../../types';
 import { calculateTaxPL, calculateDeductionsPL } from './calculations';
 import { determineResidencePL } from './residence';
 import { determineObligationsPL } from './obligations';

@@ -29,27 +29,29 @@ export function getEffectiveWorkCountry(profile: TaxProfile, dateStr: string): s
 }
 
 export function deriveFacts(profile: TaxProfile): TaxFacts {
-    // 1. Calculate days in Bulgaria
-    let daysInBulgaria = 0;
+    const selectedCountry = profile.residencePeriods[0]?.country || 'BG';
+
+    // 1. Calculate days in selected country (stored in legacy daysInBulgaria field for compatibility)
+    let daysInSelectedCountry = 0;
     profile.residencePeriods.forEach(p => {
-        if (p.country === 'BG') {
+        if (p.country === selectedCountry) {
             const start = parseISO(p.start);
             const end = parseISO(p.end);
-            daysInBulgaria += differenceInDays(end, start) + 1; // Inclusive
+            daysInSelectedCountry += differenceInDays(end, start) + 1; // Inclusive
         }
     });
 
     // 2. Income analysis
-    const hasForeignIncome = profile.incomes.some(i => i.sourceCountry !== 'BG');
+    const hasForeignIncome = profile.incomes.some(i => (i.sourceCountry || '').toUpperCase() !== selectedCountry);
 
-    const selfInsuredCategories = ['FREELANCE', 'RENT', 'OTHER']; // Simplified
+    const selfInsuredCategories = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER']; // Simplified
     const mayBeSelfInsured = profile.incomes.some(i => selfInsuredCategories.includes(i.category));
 
     // 3. Status
     const isSelfInsured = profile.isSelfInsured === 'YES';
 
     return {
-        daysInBulgaria,
+        daysInBulgaria: daysInSelectedCountry,
         hasForeignIncome,
         mayBeSelfInsured,
         isSelfInsured

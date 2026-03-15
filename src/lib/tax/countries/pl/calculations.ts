@@ -1,49 +1,52 @@
 // Poland Tax Calculations
-import { TaxProfile, TaxCalculationResult } from '../../types';
+import { TaxProfile } from '../../types';
+import { TaxCalculationResult } from '../../calculations';
 import { PL_TAX_CONFIG } from './config';
 
 const EXCHANGE_RATES = PL_TAX_CONFIG.exchangeRates;
 
-// Categories where user enters NET income (employer pays taxes)
-const EMPLOYER_PAID_CATEGORIES = ['EMPLOYMENT', 'PENSION'];
+const SELF_INSURED_CATEGORIES = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER'];
+const SPECIAL_TAX_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
+const YOUNG_RELIEF_LIMIT = 85528;
 
-// Net to Gross multiplier for Poland
-// Gross = Net / (1 - ZUS - Tax)
-// Approximate: Gross = Net / (1 - 0.2026 - 0.12) = Net / 0.6774 ≈ Net × 1.476
-const NET_TO_GROSS_MULTIPLIER = 1.476;
+function getRate(currency?: string): number {
+    return (EXCHANGE_RATES as Record<string, number>)[currency || 'PLN'] || 1;
+}
 
-/**
- * Calculate progressive tax for Poland
- * Progressive scale: 12% up to 30,000 PLN, then 32% on amount above 30,000
- * Example: 50,000 PLN income = 30,000 * 0.12 + 20,000 * 0.32 = 3,600 + 6,400 = 10,000 PLN
- */
-function calculateProgressiveTax(taxableIncome: number): number {
-    if (taxableIncome <= 0) return 0;
-    
-    const brackets = PL_TAX_CONFIG.taxBrackets;
-    let tax = 0;
-    let remainingIncome = taxableIncome;
+function getAnnualAmount(amount: number, period?: 'MONTH' | 'YEAR'): number {
+    return (amount || 0) * (period === 'MONTH' ? 12 : 1);
+}
 
-    for (let i = 0; i < brackets.length && remainingIncome > 0; i++) {
-        const bracket = brackets[i];
-        
-        // Calculate bracket range
-        const bracketStart = i === 0 ? 0 : brackets[i - 1].to + 1;
-        const bracketEnd = bracket.to === Infinity ? remainingIncome : bracket.to;
-        const bracketSize = bracketEnd - bracketStart + 1;
-        
-        // Calculate income in this bracket
-        const incomeInBracket = Math.min(remainingIncome, bracketSize);
-        
-        if (incomeInBracket > 0) {
-            tax += incomeInBracket * bracket.rate;
-            remainingIncome -= incomeInBracket;
-        }
-        
-        if (bracket.to === Infinity) break;
+function toPLN(amount: number, currency?: string, period?: 'MONTH' | 'YEAR'): number {
+    return getAnnualAmount(amount, period) * getRate(currency);
+}
+
+function isUnder26OnTaxYearEnd(birthDate: string | undefined, taxYear: number): boolean {
+    if (!birthDate) return false;
+    const birth = new Date(birthDate);
+    if (Number.isNaN(birth.getTime())) return false;
+
+    const yearEnd = new Date(`${taxYear}-12-31`);
+    let age = yearEnd.getFullYear() - birth.getFullYear();
+    const monthDiff = yearEnd.getMonth() - birth.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && yearEnd.getDate() < birth.getDate())) {
+        age -= 1;
     }
 
-    return tax;
+    return age < 26;
+}
+
+/**
+ * Progressive PIT (skala) with tax-reducing amount.
+ * - up to 120,000 PLN: 12% - 3,600 PLN
+ * - above 120,000 PLN: 10,800 PLN + 32% of excess
+ */
+function calculateProgressiveTax(baseAmount: number): number {
+    const base = Math.max(0, baseAmount);
+    if (base <= 120000) {
+        return Math.max(0, base * 0.12 - 3600);
+    }
+    return 10800 + (base - 120000) * 0.32;
 }
 
 /**
@@ -51,174 +54,176 @@ function calculateProgressiveTax(taxableIncome: number): number {
  */
 export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     let totalIncomePLN = 0;
+    let regularIncomePLN = 0;
+    let specialIncomeTaxBasePLN = 0;
     let taxPaidPLN = 0;
-    let employerPaidTaxPLN = 0;
-    const currencyBreakdown: Record<string, number> = {};
+    let foreignIncomePLN = 0;
+    let youthReliefEligibleIncomePLN = 0;
+    let lumpSumCoreIncomePLN = 0;
 
-    // Aggregate all incomes with NET→GROSS conversion for employer-paid categories
-    profile.incomes.forEach(income => {
-        const rate = EXCHANGE_RATES[income.currency || 'EUR'] || 4.30;
-        const isEmployerPaid = EMPLOYER_PAID_CATEGORIES.includes(income.category);
-        
-        // Convert monthly amounts to annual (multiply by 12 if period is MONTH)
-        const periodMultiplier = income.period === 'MONTH' ? 12 : 1;
-        const annualAmount = (income.grossAmount || 0) * periodMultiplier;
-
-        let grossPLN: number;
-        if (isEmployerPaid) {
-            // User entered NET income - convert to GROSS
-            const netPLN = annualAmount * rate;
-            grossPLN = netPLN * NET_TO_GROSS_MULTIPLIER;
-            // Employer already paid all taxes - calculate from gross
-            employerPaidTaxPLN += calculateProgressiveTax(grossPLN);
-        } else {
-            // User entered GROSS income
-            grossPLN = annualAmount * rate;
-            // For non-employer-paid categories, add any tax that was withheld
-            const taxPeriodMultiplier = income.period === 'MONTH' ? 12 : 1;
-            const paidPLN = (income.taxWithheld || 0) * taxPeriodMultiplier * rate;
-            taxPaidPLN += paidPLN;
-        }
-
-        totalIncomePLN += grossPLN;
-
-        const curr = income.currency || 'EUR';
-        // Store annual amount in currency breakdown
-        currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
-    });
-
-    // Add employer-paid tax to total tax paid
-    taxPaidPLN += employerPaidTaxPLN;
-
-    // Social Security & Health Insurance (ZUS)
-    const selfInsuredCategories = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER'];
-    const hasSelfInsuredIncome = profile.isSelfInsured === 'YES' ||
-        profile.incomes.some(i => selfInsuredCategories.includes(i.category));
-
-    let socialSecurityPLN = 0;
-    let healthInsurancePLN = 0;
-
-    if (hasSelfInsuredIncome) {
-        const selfInsuredIncome = profile.incomes
-            .filter(i => selfInsuredCategories.includes(i.category))
-            .reduce((sum, i) => {
-                const rate = EXCHANGE_RATES[i.currency || 'EUR'] || 4.30;
-                const periodMultiplier = i.period === 'MONTH' ? 12 : 1;
-                return sum + (i.grossAmount || 0) * periodMultiplier * rate;
-            }, 0);
-
-        // Polish ZUS: minimum insurable income = 4,242 PLN/month, maximum = 177,660 PLN/year (2024)
-        const MONTHS_IN_YEAR = 12;
-        const MIN_MONTHLY_INCOME = PL_TAX_CONFIG.thresholds.minInsurableIncome;
-        const MAX_ANNUAL_INCOME = PL_TAX_CONFIG.thresholds.maxInsurableIncome;
-        const monthlyAverage = selfInsuredIncome / MONTHS_IN_YEAR;
-        
-        const insurableMonthlyIncome = Math.max(
-            MIN_MONTHLY_INCOME,
-            Math.min(MAX_ANNUAL_INCOME / MONTHS_IN_YEAR, monthlyAverage)
-        );
-        const annualInsurableIncome = insurableMonthlyIncome * MONTHS_IN_YEAR;
-
-        const calculatedSocialSecurity = annualInsurableIncome * PL_TAX_CONFIG.socialSecurity.pension;
-        const calculatedDisability = annualInsurableIncome * PL_TAX_CONFIG.socialSecurity.disability;
-        const calculatedHealthInsurance = annualInsurableIncome * PL_TAX_CONFIG.socialSecurity.health;
-
-        // Subtract already paid contributions (if any)
-        const paidContributions = profile.socialInsurance?.contributionsPaidInBG || 0; // TODO: Add contributionsPaidInPL to types
-        const paidSocialSecurity = paidContributions * 0.50; // Approximate split
-        const paidHealthInsurance = paidContributions * 0.50;
-
-        socialSecurityPLN = Math.max(0, calculatedSocialSecurity + calculatedDisability - paidSocialSecurity);
-        healthInsurancePLN = Math.max(0, calculatedHealthInsurance - paidHealthInsurance);
-    }
-
-    // Calculate special income taxes
     let dividendIncomePLN = 0;
     let rentIncomePLN = 0;
     let interestIncomePLN = 0;
-    let otherIncomePLN = 0;
+    let propertySaleIncomePLN = 0;
 
-    profile.incomes.forEach(income => {
-        const rate = EXCHANGE_RATES[income.currency || 'EUR'] || 4.30;
-        const periodMultiplier = income.period === 'MONTH' ? 12 : 1;
-        const incomePLN = (income.grossAmount || 0) * periodMultiplier * rate;
+    const currencyBreakdown: Record<string, number> = {};
 
-        if (income.category === 'DIVIDEND') {
-            dividendIncomePLN += incomePLN;
-        } else if (income.category === 'RENT') {
-            rentIncomePLN += incomePLN;
-        } else if (income.category === 'INTEREST') {
-            interestIncomePLN += incomePLN;
+    profile.incomes.forEach((income) => {
+        const annualAmount = getAnnualAmount(income.grossAmount || 0, income.period);
+        const sourceCountry = (income.sourceCountry || '').toUpperCase();
+        const currency = income.currency || 'PLN';
+
+        const grossPLN = annualAmount * getRate(currency);
+        taxPaidPLN += toPLN(income.taxWithheld || 0, currency, income.period);
+
+        totalIncomePLN += grossPLN;
+        currencyBreakdown[currency] = (currencyBreakdown[currency] || 0) + annualAmount;
+
+        if (sourceCountry && sourceCountry !== 'PL') {
+            foreignIncomePLN += grossPLN;
+        }
+
+        const isLumpSumRent = income.category === 'RENT' && (profile.taxRegime || 'PROGRESSIVE') === 'LUMP_SUM';
+        if (SPECIAL_TAX_CATEGORIES.includes(income.category) || isLumpSumRent) {
+            specialIncomeTaxBasePLN += grossPLN;
+            if (income.category === 'DIVIDEND') dividendIncomePLN += grossPLN;
+            if (income.category === 'RENT') rentIncomePLN += grossPLN;
+            if (income.category === 'INTEREST') interestIncomePLN += grossPLN;
+            if (income.category === 'PROPERTY_SALE') propertySaleIncomePLN += grossPLN;
         } else {
-            otherIncomePLN += incomePLN;
+            regularIncomePLN += grossPLN;
+            if (['BUSINESS', 'FREELANCE', 'OTHER'].includes(income.category)) {
+                lumpSumCoreIncomePLN += grossPLN;
+            }
+        }
+
+        if (
+            profile.under26Relief &&
+            isUnder26OnTaxYearEnd(profile.taxpayerBirthDate, profile.taxYear) &&
+            (income.category === 'EMPLOYMENT' || income.category === 'FREELANCE')
+        ) {
+            youthReliefEligibleIncomePLN += grossPLN;
         }
     });
 
-    // Dividends: 19% flat tax rate
-    const dividendTax = dividendIncomePLN * PL_TAX_CONFIG.flatTaxRate;
+    // ZUS contribution block
+    let socialSecurityPLN = 0;
+    let healthInsurancePLN = 0;
 
-    // Rent: 8.5% simplified rate OR standard progressive rate
-    // For now, using simplified 8.5% rate
-    const rentTax = rentIncomePLN * 0.085;
+    const hasSelfInsuredIncome =
+        profile.isSelfInsured === 'YES' ||
+        profile.incomes.some((i) => SELF_INSURED_CATEGORIES.includes(i.category));
 
-    // Interest: 19% tax rate, but tax-free up to 2,560 PLN per year
-    const INTEREST_TAX_FREE_LIMIT = PL_TAX_CONFIG.thresholds.interestTaxFree;
-    const taxableInterest = Math.max(0, interestIncomePLN - INTEREST_TAX_FREE_LIMIT);
-    const interestTax = taxableInterest * PL_TAX_CONFIG.flatTaxRate;
-
-    // Regular income (excluding dividends, rent, and interest)
-    const regularTaxableIncome = Math.max(0, otherIncomePLN - socialSecurityPLN - healthInsurancePLN);
-
-    // Calculate all deductions
-    const deductions = calculateDeductionsPL(profile, regularTaxableIncome);
-
-    // Apply free amount (30,000 PLN) - automatic deduction
-    const FREE_AMOUNT = PL_TAX_CONFIG.thresholds.freeAmount;
-    const incomeAfterFreeAmount = Math.max(0, regularTaxableIncome - FREE_AMOUNT);
-
-    // Total taxable income after deductions and free amount
-    const maxAllowedDeduction = incomeAfterFreeAmount * 0.50; // Max 50% of taxable income
-    const appliedDeduction = Math.min(deductions.total, maxAllowedDeduction);
-    const totalTaxableIncomePLN = Math.max(0, incomeAfterFreeAmount - appliedDeduction);
-
-    // Calculate progressive tax on reduced taxable income
-    // Use tax regime from profile if specified, otherwise use progressive
-    const taxRegime = profile.taxRegime || 'PROGRESSIVE';
-    let estimatedTaxPLN = 0;
-    
-    if (taxRegime === 'FLAT_RATE') {
-        // Flat rate 19% for all income
-        estimatedTaxPLN = totalTaxableIncomePLN * PL_TAX_CONFIG.flatTaxRate;
-    } else if (taxRegime === 'LUMP_SUM') {
-        // Lump sum (ryczałt) - simplified rates for entrepreneurs
-        // This is simplified - actual rates vary by activity type
-        estimatedTaxPLN = totalTaxableIncomePLN * 0.19; // Simplified
-    } else {
-        // Progressive scale (default)
-        const progressiveTax = calculateProgressiveTax(totalTaxableIncomePLN);
-        estimatedTaxPLN = progressiveTax;
+    if (hasSelfInsuredIncome) {
+        // Use user-provided paid contributions directly to avoid synthetic liabilities.
+        const paidContributions = Math.max(0, profile.socialInsurance?.contributionsPaidInPL || 0);
+        socialSecurityPLN = paidContributions * 0.55;
+        healthInsurancePLN = paidContributions * 0.45;
     }
-    
-    // Add special income taxes
-    estimatedTaxPLN += dividendTax + rentTax + interestTax;
 
-    // Early filing discount (if applicable)
-    // Poland doesn't have early filing discount like Bulgaria
+    // KUP for employment income (approximation)
+    let kupAmount = 0;
+    if (profile.employmentCostMode === 'ACTUAL') {
+        kupAmount = Math.max(0, profile.employmentCostAmount || 0);
+    } else if (profile.employmentCostMode === 'INCREASED') {
+        kupAmount = 4500;
+    } else {
+        kupAmount = 3000;
+    }
+
+    // Relief for people under 26
+    const youngReliefAmount =
+        profile.under26Relief && isUnder26OnTaxYearEnd(profile.taxpayerBirthDate, profile.taxYear)
+            ? Math.min(youthReliefEligibleIncomePLN, YOUNG_RELIEF_LIMIT)
+            : 0;
+
+    // Prepare regular taxable base (health deduction is not universally applicable).
+    let regularTaxableIncome = Math.max(0, regularIncomePLN - socialSecurityPLN - kupAmount - youngReliefAmount);
+
+    // Method for foreign income taxation
+    const foreignReliefMethod = profile.foreignTaxRelief?.method || 'NONE';
+    if (foreignReliefMethod === 'EXEMPTION') {
+        regularTaxableIncome = Math.max(0, regularTaxableIncome - foreignIncomePLN);
+    }
+
+    // Deductions
+    const deductions = calculateDeductionsPL(profile, regularTaxableIncome);
+    // Child relief is modeled as a tax credit (ulga od podatku), not as income-base deduction.
+    const childTaxCredit = Math.max(0, deductions.children || 0);
+    const incomeBaseDeductions = Math.max(0, deductions.total - childTaxCredit);
+
+    // Main PIT by regime
+    const taxRegime = profile.taxRegime || 'PROGRESSIVE';
+    let regularTaxPLN = 0;
+    let estimatedTaxPLN = 0;
+
+    let appliedDeduction = Math.min(incomeBaseDeductions, regularTaxableIncome);
+    let totalTaxableIncomePLN = Math.max(0, regularTaxableIncome - appliedDeduction);
+
+    if (taxRegime === 'FLAT_RATE') {
+        regularTaxPLN = totalTaxableIncomePLN * PL_TAX_CONFIG.flatTaxRate;
+    } else if (taxRegime === 'LUMP_SUM') {
+        // Ryczałt is calculated on revenue base and does not use kwota wolna/deductions.
+        const lumpRate = profile.lumpSumRate || 0.085;
+        appliedDeduction = 0;
+        totalTaxableIncomePLN = Math.max(0, lumpSumCoreIncomePLN + rentIncomePLN);
+        regularTaxPLN = Math.max(0, lumpSumCoreIncomePLN) * lumpRate;
+    } else {
+        if (profile.filingMode === 'JOINT_SPOUSE') {
+            const spouseIncomePLN =
+                Math.max(0, profile.spouseAnnualIncome || 0) *
+                getRate(profile.spouseAnnualIncomeCurrency || 'PLN');
+            const splitBase = Math.max(0, totalTaxableIncomePLN + spouseIncomePLN) / 2;
+            regularTaxPLN = calculateProgressiveTax(splitBase) * 2;
+        } else if (profile.filingMode === 'SINGLE_PARENT') {
+            const splitBase = Math.max(0, totalTaxableIncomePLN) / 2;
+            regularTaxPLN = calculateProgressiveTax(splitBase) * 2;
+        } else {
+            regularTaxPLN = calculateProgressiveTax(totalTaxableIncomePLN);
+        }
+    }
+
+    // Special income taxes
+    const dividendTax = dividendIncomePLN * PL_TAX_CONFIG.flatTaxRate;
+    const rentTax = profile.taxRegime === 'LUMP_SUM'
+        ? (Math.min(rentIncomePLN, 100000) * 0.085) + (Math.max(0, rentIncomePLN - 100000) * 0.125)
+        : 0;
+    const interestTax = interestIncomePLN * PL_TAX_CONFIG.flatTaxRate;
+    const propertySaleTax = propertySaleIncomePLN * PL_TAX_CONFIG.flatTaxRate;
+
+    if (taxRegime === 'PROGRESSIVE') {
+        regularTaxPLN = Math.max(0, regularTaxPLN - childTaxCredit);
+    }
+
+    estimatedTaxPLN = regularTaxPLN + dividendTax + rentTax + interestTax + propertySaleTax;
+
+    // Foreign tax credit method applies to regular PIT component.
+    if (foreignReliefMethod === 'CREDIT' && (profile.foreignTaxRelief?.foreignTaxPaid || 0) > 0) {
+        const paidForeignTaxPLN =
+            (profile.foreignTaxRelief?.foreignTaxPaid || 0) *
+            getRate(profile.foreignTaxRelief?.currency || 'PLN');
+
+        const proportionalLimit =
+            totalIncomePLN > 0
+                ? regularTaxPLN * Math.min(1, foreignIncomePLN / totalIncomePLN)
+                : 0;
+
+        const foreignTaxCreditPLN = Math.min(paidForeignTaxPLN, proportionalLimit, regularTaxPLN);
+        estimatedTaxPLN = Math.max(0, estimatedTaxPLN - foreignTaxCreditPLN);
+    }
+
     const earlyFilingDiscount = 0;
-
-    // Final tax after discount
     const finalTaxAfterDiscount = Math.max(0, estimatedTaxPLN - earlyFilingDiscount);
 
-    // Remaining = Tax Due - Tax Already Paid
     let remainingTaxPLN = finalTaxAfterDiscount - taxPaidPLN;
     const overpayment = remainingTaxPLN < 0 ? Math.abs(remainingTaxPLN) : 0;
     if (remainingTaxPLN < 0) remainingTaxPLN = 0;
 
     return {
-        totalIncomeBGN: totalIncomePLN, // Using BGN field name for compatibility
+        totalIncomeBGN: totalIncomePLN,
         socialSecurityBGN: socialSecurityPLN,
         healthInsuranceBGN: healthInsurancePLN,
-        totalTaxableIncomeBGN: totalTaxableIncomePLN + dividendIncomePLN + rentIncomePLN + taxableInterest,
+        totalTaxableIncomeBGN: totalTaxableIncomePLN + specialIncomeTaxBasePLN,
         estimatedTaxBGN: estimatedTaxPLN,
         taxPaidBGN: taxPaidPLN,
         remainingTaxBGN: remainingTaxPLN,
@@ -226,12 +231,14 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
         currencyBreakdown,
         deductions: {
             ...deductions,
-            total: appliedDeduction
+            // Keep summary aligned with actual applied amount:
+            // base deductions + child tax credit.
+            total: appliedDeduction + (taxRegime === 'PROGRESSIVE' ? childTaxCredit : 0)
         },
         dividendTax,
         rentTax,
         interestTax,
-        propertySaleTax: 0, // Not implemented yet
+        propertySaleTax,
         earlyFilingDiscount,
         finalTaxDue: remainingTaxPLN
     };
@@ -250,119 +257,120 @@ export function calculateDeductionsPL(profile: TaxProfile, taxableIncome: number
     renovation: number;
     total: number;
 } {
-    // Children deduction: 1,112.04 PLN per child per year
+    // Children (ulga na dzieci): 1st=1112.04, 2nd=1112.04, 3rd=2000.04, 4th+=2700 each
     const CHILD_DEDUCTION_BASE = 1112.04;
+    const CHILD_THIRD = 2000.04;
+    const CHILD_FOURTH_PLUS = 2700.00;
     const CHILD_DISABLED_ADDITIONAL = 1112.04;
-    
-    const eligibleChildren = profile.deductions.children.filter(child => {
-        // For Poland, children deduction applies to all children under 18
-        // and adult children who are students or disabled
+
+    const eligibleChildren = profile.deductions.children.filter((child) => {
         const birthDate = child.birthDate;
         if (!birthDate) return false;
-        
+
         const birth = new Date(birthDate);
-        if (isNaN(birth.getTime()) || birth > new Date()) {
+        if (Number.isNaN(birth.getTime()) || birth > new Date()) {
             return false;
         }
-        
+
         const taxYearEnd = new Date(`${profile.taxYear}-12-31`);
         const age = taxYearEnd.getFullYear() - birth.getFullYear();
         const monthDiff = taxYearEnd.getMonth() - birth.getMonth();
-        const actualAge = (monthDiff < 0 || (monthDiff === 0 && taxYearEnd.getDate() < birth.getDate())) 
-            ? age - 1 
-            : age;
-        
+        const actualAge =
+            monthDiff < 0 || (monthDiff === 0 && taxYearEnd.getDate() < birth.getDate()) ? age - 1 : age;
+
         if (actualAge < 18) return true;
-        if (actualAge >= 18) {
-            // 18+ eligible if studying OR disabled
-            return child.isStudying || child.isDisabled;
-        }
-        return false;
+        return !!child.isStudying || !!child.isDisabled;
     });
 
     const childrenCount = eligibleChildren.length;
-    let childrenDeduction = childrenCount * CHILD_DEDUCTION_BASE;
+    let childrenDeduction = 0;
+    if (childrenCount >= 1) childrenDeduction += CHILD_DEDUCTION_BASE;
+    if (childrenCount >= 2) childrenDeduction += CHILD_DEDUCTION_BASE;
+    if (childrenCount >= 3) childrenDeduction += CHILD_THIRD;
+    if (childrenCount >= 4) childrenDeduction += (childrenCount - 3) * CHILD_FOURTH_PLUS;
 
-    // Additional deduction for disabled children
-    const disabledChildrenCount = eligibleChildren.filter(c => c.isDisabled).length;
-    if (disabledChildrenCount > 0) {
-        childrenDeduction += disabledChildrenCount * CHILD_DISABLED_ADDITIONAL;
-    }
+    const disabledChildrenCount = eligibleChildren.filter((c) => c.isDisabled).length;
+    childrenDeduction += disabledChildrenCount * CHILD_DISABLED_ADDITIONAL;
 
-    // Spouse deduction: up to 1,200 PLN per year
-    // Only for tax classes III and IV (married)
-    const SPOUSE_DEDUCTION_MAX = 1200;
-    const spouseDeduction = 0; // TODO: Implement based on tax class and spouse income
+    // Spouse
+    const spouseEligibleClass = profile.taxClass === 'KLASA_III' || profile.taxClass === 'KLASA_IV';
+    const spouseDeduction =
+        profile.deductions.spouse.hasSpouse && spouseEligibleClass
+            ? Math.min(profile.deductions.spouse.amount || 0, 1200)
+            : 0;
 
-    // Dependents deduction: up to 1,200 PLN per dependent
-    const DEPENDENT_DEDUCTION_MAX = 1200;
-    const dependentsDeduction = 0; // TODO: Implement
+    // Dependents
+    const dependentsDeduction = profile.deductions.dependents.hasDependents
+        ? profile.deductions.dependents.dependents.reduce(
+              (sum, dep) => sum + Math.min(Math.max(0, dep.amount || 0), 1200),
+              0
+          )
+        : 0;
 
-    // Disability deduction (for taxpayer)
+    // Disability
     let disabilityDeduction = 0;
     if (profile.deductions.hasDisability && profile.deductions.disabilityPercentage) {
         if (profile.deductions.disabilityPercentage >= 80) {
-            disabilityDeduction = 2000; // Higher deduction for 80%+ disability
+            disabilityDeduction = 2000;
         } else if (profile.deductions.disabilityPercentage >= 50) {
-            disabilityDeduction = 1000; // Standard deduction for 50-79% disability
+            disabilityDeduction = 1000;
         }
     }
 
-    // Medical expenses deduction: up to 7,500 PLN per year
-    const MEDICAL_DEDUCTION_MAX = 7500;
-    const medicalDeduction = 0; // TODO: Implement based on expenses
-
-    // Education expenses deduction: up to 4,000 PLN per year
-    const EDUCATION_DEDUCTION_MAX = 4000;
-    const educationDeduction = Math.min(
-        profile.deductions.education.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0),
-        EDUCATION_DEDUCTION_MAX
-    );
-
-    // Internet deduction: up to 760 PLN per year (for families with children)
-    const INTERNET_DEDUCTION_MAX = 760;
-    const internetDeduction = (childrenCount > 0) ? INTERNET_DEDUCTION_MAX : 0;
-
-    // Charitable donations deduction: up to 6% of income
-    const DONATION_RATE = 0.06;
-    const donationsDeduction = profile.deductions.donations.reduce((sum, don) => {
-        const deductionRate = don.isPublicBenefit ? DONATION_RATE : DONATION_RATE * 0.5;
-        return sum + Math.min(don.amount * deductionRate, taxableIncome * DONATION_RATE);
-    }, 0);
-
-    // Pension contributions deduction (IKZE/IKE)
-    const IKZE_MAX = 8000; // PLN per year
-    const IKE_MAX = 12000; // PLN per year
-    const pensionDeduction = Math.min(
-        (profile.deductions.voluntaryContributions.pension || 0),
-        IKZE_MAX
-    ) + Math.min(
-        (profile.deductions.voluntaryContributions.health || 0), // Using health field for IKE
-        IKE_MAX
-    );
-
-    // Mortgage interest deduction: up to 2,000 PLN per year
-    // Only for young families (under 35) and first home
-    const MORTGAGE_DEDUCTION_MAX = 2000;
-    const mortgageDeduction = (profile.deductions.mortgageInterest.hasMortgage &&
-        profile.deductions.mortgageInterest.isYoungFamily &&
-        profile.deductions.mortgageInterest.propertyType === 'PRIMARY')
-        ? Math.min(profile.deductions.mortgageInterest.interestPaid, MORTGAGE_DEDUCTION_MAX)
+    // Medical
+    const medicalDeduction = profile.deductions.medical.hasMedicalExpenses
+        ? Math.min(Math.max(0, profile.deductions.medical.amount || 0), 7500)
         : 0;
 
-    // Home renovation deduction (not standard in Poland, but keeping for compatibility)
+    // Education
+    const educationDeduction = Math.min(
+        profile.deductions.education.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0),
+        4000
+    );
+
+    // Internet
+    const internetDeduction = profile.deductions.internet.hasInternetExpenses
+        ? Math.min(Math.max(0, profile.deductions.internet.amount || 0), 760)
+        : 0;
+
+    // Donations (cap 6% of taxable income)
+    const totalDonations = profile.deductions.donations.reduce((sum, don) => sum + (don.amount || 0), 0);
+    const donationsDeduction = Math.min(totalDonations, taxableIncome * 0.06);
+
+    // Pension IKZE/IKE
+    const pensionDeduction = profile.deductions.pension.hasPensionContributions
+        ? Math.min(profile.deductions.pension.ikze || 0, 8000) + Math.min(profile.deductions.pension.ike || 0, 12000)
+        : 0;
+
+    // Mortgage
+    const mortgageDeduction =
+        profile.deductions.mortgageInterest.hasMortgage &&
+        profile.deductions.mortgageInterest.isYoungFamily &&
+        profile.deductions.mortgageInterest.propertyType === 'PRIMARY'
+            ? Math.min(profile.deductions.mortgageInterest.interestPaid || 0, 2000)
+            : 0;
+
     const renovationDeduction = 0;
 
-    const total = childrenDeduction + spouseDeduction + dependentsDeduction + disabilityDeduction +
-        medicalDeduction + educationDeduction + internetDeduction + donationsDeduction +
-        pensionDeduction + mortgageDeduction + renovationDeduction;
+    // Keep compatibility with current summary schema:
+    // put Poland-specific extra deductions into voluntary bucket.
+    const voluntaryBucket = pensionDeduction + spouseDeduction + dependentsDeduction + medicalDeduction + internetDeduction;
+
+    const total =
+        childrenDeduction +
+        disabilityDeduction +
+        mortgageDeduction +
+        educationDeduction +
+        voluntaryBucket +
+        donationsDeduction +
+        renovationDeduction;
 
     return {
         children: childrenDeduction,
         disability: disabilityDeduction,
         mortgage: mortgageDeduction,
         education: educationDeduction,
-        voluntary: pensionDeduction,
+        voluntary: voluntaryBucket,
         donations: donationsDeduction,
         renovation: renovationDeduction,
         total

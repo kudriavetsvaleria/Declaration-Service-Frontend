@@ -9,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card } from '@/components/ui/card';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -34,19 +33,6 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
             list[index] = { ...list[index], [field]: value };
             return type === 'residence' ? { ...prev, residencePeriods: list } : { ...prev, workPeriods: list };
         });
-    };
-
-    const addPeriod = (countryCode: string) => {
-        setProfile(prev => {
-            const exists = prev.residencePeriods.find(p => p.country === countryCode);
-            if (exists) return prev;
-
-            return {
-                ...prev,
-                residencePeriods: [...prev.residencePeriods, { country: countryCode, start: `${prev.taxYear}-01-01`, end: `${prev.taxYear}-12-31` }]
-            };
-        });
-        setOpen(false);
     };
 
     const addWorkPeriod = () => {
@@ -226,7 +212,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                             onChange={(e) => setProfile(p => ({
                                 ...p,
                                 residenceStatus: {
-                                    ...p.residenceStatus,
+                                    ...(p.residenceStatus || { type: 'OTHER' as const }),
                                     otherDescription: e.target.value
                                 }
                             }))}
@@ -494,7 +480,16 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
 
                 <RadioGroup
                     value={profile.taxRegime || ''}
-                    onValueChange={(val) => setProfile(p => ({ ...p, taxRegime: val as any }))}
+                    onValueChange={(val) => setProfile(p => {
+                        const nextRegime = val as 'PROGRESSIVE' | 'FLAT_RATE' | 'LUMP_SUM';
+                        const nextFilingMode =
+                            (nextRegime === 'FLAT_RATE' || nextRegime === 'LUMP_SUM') &&
+                            p.filingMode &&
+                            p.filingMode !== 'INDIVIDUAL'
+                                ? 'INDIVIDUAL'
+                                : p.filingMode;
+                        return { ...p, taxRegime: nextRegime, filingMode: nextFilingMode };
+                    })}
                     className="space-y-3"
                 >
                     {taxRegimes.map(tr => (

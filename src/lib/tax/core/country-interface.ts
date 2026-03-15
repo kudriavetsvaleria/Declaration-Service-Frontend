@@ -1,5 +1,6 @@
 // Core interfaces for country-specific tax systems
-import { TaxProfile, TaxFacts, ResidenceResult, ObligationResult, TaxCalculationResult } from '../types';
+import { TaxProfile, TaxFacts, ResidenceResult, ObligationResult } from '../types';
+import { TaxCalculationResult } from '../calculations';
 
 export interface DeductionsResult {
     children: number;

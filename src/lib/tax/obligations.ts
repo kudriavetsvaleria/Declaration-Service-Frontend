@@ -1,5 +1,6 @@
 import { ObligationResult, ResidenceResult, TaxFacts, TaxProfile, RiskFlags } from './types';
 import { getEffectiveWorkCountry } from './facts';
+import { BG_TAX_CONFIG } from './countries/bg/config';
 
 export function determineObligations(
     profile: TaxProfile,
@@ -27,7 +28,7 @@ export function determineObligations(
 
         // Check Source Rules for each foreign income
         profile.incomes.forEach(income => {
-            if (income.sourceCountry !== 'BG') {
+            if ((income.sourceCountry || '').toUpperCase() !== 'BG') {
                 const workCountry = income.workCountry || getEffectiveWorkCountry(profile, income.date || '2024-01-01');
                 if (!workCountry) {
                     risks.workCountryUndefined = true;
@@ -43,7 +44,7 @@ export function determineObligations(
 
     // TR_2: Local Untaxed (Freelance/Rent)
     const hasLocalUntaxed = profile.incomes.some(
-        i => (i.sourceCountry === 'BG' || i.sourceCountry === 'Bulgaria') &&
+        i => (i.sourceCountry || '').toUpperCase() === 'BG' &&
             ['FREELANCE', 'RENT', 'OTHER'].includes(i.category)
     );
 
@@ -62,8 +63,8 @@ export function determineObligations(
 
     // TR_3: Loans
     const { givenTotal, receivedTotal, outstandingTotal } = profile.triggers.loans;
-    // Hardcoded thresholds for v3.1.1a logic logic example (approximate)
-    if (givenTotal > 10000 || receivedTotal > 10000 || outstandingTotal > 40000) {
+    const loanThreshold = BG_TAX_CONFIG.thresholds.loansDeclarable;
+    if (givenTotal > loanThreshold || receivedTotal > loanThreshold || outstandingTotal > loanThreshold * 4) {
         risks.loanThresholdsExceeded = true; // Needs verification
         annexes.add('Annex 11');
         if (residence.status === 'RESIDENT') {

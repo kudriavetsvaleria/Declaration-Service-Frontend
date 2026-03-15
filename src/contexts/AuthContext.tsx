@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("authToken", response.token);
       setUser(response.user);
       showSuccess("Вхід виконано успішно");
-      navigate("/dashboard");
+      navigate("/profile");
     } catch (error) {
       showError(error instanceof Error ? error.message : "Помилка входу");
       throw error;
@@ -64,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localStorage.setItem("authToken", response.token);
       setUser(response.user);
       showSuccess("Реєстрацію виконано успішно");
-      navigate("/dashboard");
+      navigate("/profile");
     } catch (error: any) {
       let errorMessage = "Помилка реєстрації";
       

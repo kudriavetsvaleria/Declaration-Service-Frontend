@@ -14,17 +14,80 @@ import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 
 const INCOME_CATEGORIES: Array<TaxProfile['incomes'][0]['category']> = [
-    'EMPLOYMENT', 'FREELANCE', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
+    'EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
 ];
 
 const CURRENCIES = ['EUR', 'USD', 'PLN', 'GBP', 'UAH'];
-const PERIODS = [
-    { value: 'MONTH', label: 'Month' },
-    { value: 'YEAR', label: 'Year' }
-] as const;
+const EMPTY_UKRAINE_ASSETS = {
+    hasProperty: false,
+    hasBankAccounts: false,
+    hasBusiness: false,
+    soldAssets: false
+};
+const EMPTY_SOCIAL_INSURANCE = {
+    isRegisteredInBG: false,
+    isVoluntary: false,
+    contributionsPaidInBG: 0,
+    contributionsPaidInPL: 0,
+    contributionsPaidInUkraine: 0
+};
+const EMPTY_FINANCIAL_ASSISTANCE = {
+    receivedGovernmentAid: false,
+    governmentAidDetails: [],
+    receivedTransfers: false,
+    transferDetails: [],
+    receivedHumanitarianAid: false
+};
+const EMPTY_SOLD_ASSET = {
+    type: '',
+    saleAmount: 0,
+    taxPaidInUkraine: 0
+};
 
 export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
+    const countryCode = profile.residencePeriods[0]?.country || 'BG';
+    const isPoland = countryCode === 'PL';
+    const taxRegime = profile.taxRegime || 'PROGRESSIVE';
+    const normalizePolandProfile = (next: TaxProfile): TaxProfile => {
+        if (!isPoland) return next;
+        if ((next.taxRegime === 'LUMP_SUM' || next.taxRegime === 'FLAT_RATE') && next.filingMode && next.filingMode !== 'INDIVIDUAL') {
+            return { ...next, filingMode: 'INDIVIDUAL' };
+        }
+        return next;
+    };
+
+    const isFilingModeCompatible = () => {
+        if (!isPoland) return true;
+        if (taxRegime === 'LUMP_SUM' || taxRegime === 'FLAT_RATE') {
+            return (profile.filingMode || 'INDIVIDUAL') === 'INDIVIDUAL';
+        }
+        return true;
+    };
+
+    const isCategoryAllowed = (category: TaxProfile['incomes'][0]['category']) => {
+        if (!isPoland) return true;
+        if (taxRegime === 'LUMP_SUM') {
+            return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+        }
+        if (taxRegime === 'FLAT_RATE') {
+            return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+        }
+        return true;
+    };
+
+    const inferMainPitForm = (): 'PIT-28' | 'PIT-36' | 'PIT-37' => {
+        if (!isPoland) return 'PIT-37';
+        const categories = new Set(profile.incomes.map(i => i.category));
+        const hasBusinessLike = categories.has('BUSINESS') || categories.has('FREELANCE') || categories.has('OTHER');
+        const hasEmploymentLike = categories.has('EMPLOYMENT') || categories.has('PENSION');
+        const hasForeignIncome = profile.incomes.some(i => (i.sourceCountry || '').toUpperCase() !== 'PL');
+
+        if (taxRegime === 'LUMP_SUM' && (categories.has('RENT') || hasBusinessLike)) return 'PIT-28';
+        if (taxRegime === 'FLAT_RATE' || hasBusinessLike || hasForeignIncome) return 'PIT-36';
+        if (hasEmploymentLike) return 'PIT-37';
+        return 'PIT-36';
+    };
 
     const addIncome = (category: TaxProfile['incomes'][0]['category'] = 'EMPLOYMENT') => {
         const newId = typeof crypto !== 'undefined' && crypto.randomUUID
@@ -73,6 +136,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         const hasCategory = (cat: string) => profile.incomes.some(i => i.category === cat);
 
         const toggleCategory = (cat: TaxProfile['incomes'][0]['category']) => {
+            if (!isCategoryAllowed(cat) && isPoland) {
+                setProfile(prev => ({ ...prev, taxRegime: 'PROGRESSIVE' }));
+            }
             if (hasCategory(cat)) {
                 setProfile(prev => ({
                     ...prev,
@@ -92,14 +158,19 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {INCOME_CATEGORIES.map(cat => (
+                        (() => {
+                            const allowed = isCategoryAllowed(cat);
+                            return (
                         <Card
                             key={cat}
-                            className={`p-5 cursor-pointer transition-all border-2 hover:shadow-md ${
+                            className={`p-5 transition-all border-2 ${
+                                allowed ? 'cursor-pointer hover:shadow-md' : 'opacity-60 cursor-not-allowed'
+                            } ${
                                 hasCategory(cat) 
                                     ? 'border-primary bg-primary/5 shadow-sm' 
                                     : 'border-slate-200 hover:border-primary/50 bg-white'
                             }`}
-                            onClick={() => toggleCategory(cat)}
+                            onClick={() => allowed && toggleCategory(cat)}
                         >
                             <div className="flex items-start space-x-3">
                                 <Checkbox
@@ -111,7 +182,14 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     {t(`wizard.income.cat.${cat}`) || cat}
                                 </Label>
                             </div>
+                            {!allowed && isPoland && (
+                                <p className="text-xs text-amber-700 mt-2">
+                                    {t('wizard.income.notAllowedForRegime') || 'Недоступно для обраного режиму оподаткування'}
+                                </p>
+                            )}
                         </Card>
+                            );
+                        })()
                     ))}
                 </div>
 
@@ -119,7 +197,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                 {profile.incomes.length === 0 && (
                     <div className="mt-6 p-4 bg-amber-50 border border-amber-200 rounded-lg">
                         <p className="text-sm text-amber-800 font-medium">
-                            If you had no income in {profile.taxYear}, you can proceed to the next step. Otherwise, please select at least one income category above.
+                            {t('wizard.income.zeroIncomeHint') || `Якщо у вас не було доходу у ${profile.taxYear}, можете перейти далі. Інакше виберіть хоча б одну категорію доходу вище.`}
                         </p>
                     </div>
                 )}
@@ -127,9 +205,209 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                 {profile.incomes.length > 0 && (
                     <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded-lg">
                         <p className="text-sm text-green-800 font-medium">
-                            ✓ {profile.incomes.length} income categor{profile.incomes.length === 1 ? 'y' : 'ies'} selected. Proceed to the next step to enter details.
+                            {t('wizard.income.selectedCount') || `✓ Обрано категорій доходу: ${profile.incomes.length}. Перейдіть далі, щоб заповнити деталі.`}
                         </p>
                     </div>
+                )}
+
+                {isPoland && (
+                    <Card className="p-5 border-slate-200">
+                        <h4 className="font-semibold text-slate-900 mb-4">
+                            {t('wizard.income.plSettingsTitle') || 'Додаткові параметри для Польщі'}
+                        </h4>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label>{t('wizard.income.filingMode') || 'Режим подання декларації'}</Label>
+                                <Select
+                                    value={profile.filingMode || 'INDIVIDUAL'}
+                                    onValueChange={(val: 'INDIVIDUAL' | 'JOINT_SPOUSE' | 'SINGLE_PARENT') => {
+                                        setProfile(p => {
+                                            let next: TaxProfile = { ...p, filingMode: val };
+                                            if ((p.taxRegime === 'LUMP_SUM' || p.taxRegime === 'FLAT_RATE') && val !== 'INDIVIDUAL') {
+                                                next = { ...next, taxRegime: 'PROGRESSIVE' };
+                                            }
+                                            return normalizePolandProfile(next);
+                                        });
+                                    }}
+                                >
+                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="INDIVIDUAL">{t('wizard.income.filingMode.individual') || 'Індивідуально'}</SelectItem>
+                                        <SelectItem value="JOINT_SPOUSE">{t('wizard.income.filingMode.joint') || 'Спільно з подружжям'}</SelectItem>
+                                        <SelectItem value="SINGLE_PARENT">{t('wizard.income.filingMode.singleParent') || 'Одинока мати/батько'}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            {profile.filingMode === 'JOINT_SPOUSE' && (
+                                <div className="space-y-2">
+                                    <Label>{t('wizard.income.spouseIncome') || 'Річний дохід подружжя'}</Label>
+                                    <div className="flex gap-2">
+                                        <Select
+                                            value={profile.spouseAnnualIncomeCurrency || 'PLN'}
+                                            onValueChange={(val) => setProfile(p => ({ ...p, spouseAnnualIncomeCurrency: val }))}
+                                        >
+                                            <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={profile.spouseAnnualIncome || ''}
+                                            onChange={(e) => setProfile(p => ({ ...p, spouseAnnualIncome: parseFloat(e.target.value) || 0 }))}
+                                            placeholder="0.00"
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="space-y-2">
+                                <Label>{t('wizard.income.taxpayerBirthDate') || 'Дата народження платника податків'}</Label>
+                                <Input
+                                    type="date"
+                                    value={profile.taxpayerBirthDate || ''}
+                                    onChange={(e) => setProfile(p => ({ ...p, taxpayerBirthDate: e.target.value }))}
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>{t('wizard.income.under26Relief') || 'Пільга для осіб до 26 років (ulga dla mlodych)'}</Label>
+                                <div className="flex items-center gap-3">
+                                    <Switch
+                                        checked={!!profile.under26Relief}
+                                        onCheckedChange={(checked) => setProfile(p => ({ ...p, under26Relief: checked }))}
+                                    />
+                                    <span className="text-sm text-slate-600">{profile.under26Relief ? (t('common.yes') || 'Так') : (t('common.no') || 'Ні')}</span>
+                                </div>
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label>{t('wizard.income.kupMode') || 'Витрати на отримання доходу (KUP)'}</Label>
+                                <Select
+                                    value={profile.employmentCostMode || 'STANDARD'}
+                                    onValueChange={(val: 'STANDARD' | 'INCREASED' | 'ACTUAL') => setProfile(p => ({ ...p, employmentCostMode: val }))}
+                                >
+                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="STANDARD">{t('wizard.income.kup.standard') || 'Стандартні'}</SelectItem>
+                                        <SelectItem value="INCREASED">{t('wizard.income.kup.increased') || 'Підвищені'}</SelectItem>
+                                        <SelectItem value="ACTUAL">{t('wizard.income.kup.actual') || 'Фактичні'}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            {profile.employmentCostMode === 'ACTUAL' && (
+                                <div className="space-y-2">
+                                    <Label>{t('wizard.income.kupAmount') || 'Сума фактичних KUP (PLN/рік)'}</Label>
+                                    <Input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={profile.employmentCostAmount || ''}
+                                        onChange={(e) => setProfile(p => ({ ...p, employmentCostAmount: parseFloat(e.target.value) || 0 }))}
+                                    />
+                                </div>
+                            )}
+
+                            {profile.taxRegime === 'LUMP_SUM' && (
+                                <div className="space-y-2">
+                                    <Label>{t('wizard.income.lumpSumRate') || 'Ставка ryczalt'}</Label>
+                                    <Select
+                                        value={String(profile.lumpSumRate || 0.085)}
+                                        onValueChange={(val) => setProfile(p => ({ ...p, lumpSumRate: parseFloat(val) }))}
+                                    >
+                                        <SelectTrigger><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="0.02">2%</SelectItem>
+                                            <SelectItem value="0.03">3%</SelectItem>
+                                            <SelectItem value="0.055">5.5%</SelectItem>
+                                            <SelectItem value="0.085">8.5%</SelectItem>
+                                            <SelectItem value="0.12">12%</SelectItem>
+                                            <SelectItem value="0.14">14%</SelectItem>
+                                            <SelectItem value="0.15">15%</SelectItem>
+                                            <SelectItem value="0.17">17%</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
+
+                            <div className="space-y-2">
+                                <Label>{t('wizard.income.foreignTaxMethod') || 'Метод уникнення подвійного оподаткування'}</Label>
+                                <Select
+                                    value={profile.foreignTaxRelief?.method || 'NONE'}
+                                    onValueChange={(val: 'NONE' | 'EXEMPTION' | 'CREDIT') =>
+                                        setProfile(p => ({
+                                            ...p,
+                                            foreignTaxRelief: {
+                                                ...(p.foreignTaxRelief || { foreignTaxPaid: 0, currency: 'PLN' }),
+                                                method: val
+                                            }
+                                        }))
+                                    }
+                                >
+                                    <SelectTrigger><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="NONE">{t('wizard.income.foreignTax.none') || 'Не застосовувати'}</SelectItem>
+                                        <SelectItem value="EXEMPTION">{t('wizard.income.foreignTax.exemption') || 'Звільнення (exemption)'}</SelectItem>
+                                        <SelectItem value="CREDIT">{t('wizard.income.foreignTax.credit') || 'Залік податку (credit)'}</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            {profile.foreignTaxRelief?.method === 'CREDIT' && (
+                                <div className="space-y-2">
+                                    <Label>{t('wizard.income.foreignTaxPaid') || 'Податок, сплачений за кордоном'}</Label>
+                                    <div className="flex gap-2">
+                                        <Select
+                                            value={profile.foreignTaxRelief?.currency || 'PLN'}
+                                            onValueChange={(val) =>
+                                                setProfile(p => ({
+                                                    ...p,
+                                                    foreignTaxRelief: {
+                                                        ...(p.foreignTaxRelief || { method: 'CREDIT', foreignTaxPaid: 0 }),
+                                                        currency: val
+                                                    }
+                                                }))
+                                            }
+                                        >
+                                            <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                            </SelectContent>
+                                        </Select>
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            value={profile.foreignTaxRelief?.foreignTaxPaid || ''}
+                                            onChange={(e) =>
+                                                setProfile(p => ({
+                                                    ...p,
+                                                    foreignTaxRelief: {
+                                                        ...(p.foreignTaxRelief || { method: 'CREDIT', currency: 'PLN' }),
+                                                        foreignTaxPaid: parseFloat(e.target.value) || 0
+                                                    }
+                                                }))
+                                            }
+                                        />
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {!isFilingModeCompatible() && (
+                            <div className="mt-4 p-3 rounded-md border border-amber-300 bg-amber-50 text-amber-800 text-sm">
+                                {t('wizard.income.compatibilityWarning') || 'Обраний режим подання може бути несумісний з поточним податковим режимом. Перевірте вимоги до PIT-форми.'}
+                            </div>
+                        )}
+                        <div className="mt-4 p-3 rounded-md border border-slate-200 bg-slate-50 text-slate-700 text-sm">
+                            {(t('wizard.income.mainPitForm') || 'Ймовірна основна PIT-форма') + ': '}
+                            <span className="font-semibold">{inferMainPitForm()}</span>
+                        </div>
+                    </Card>
                 )}
             </div>
         );
@@ -140,7 +418,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         // Categories where employer handles tax - user enters NET income
         const isEmployerPaidCategory = (cat: string) => ['EMPLOYMENT', 'PENSION'].includes(cat);
         // Categories where user might self-pay or have withholding
-        const showTaxInput = (cat: string) => ['FREELANCE', 'RENT', 'DIVIDEND', 'INTEREST', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'].includes(cat);
+        const showTaxInput = (cat: string) => ['FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'].includes(cat);
 
         return (
             <div className="space-y-8 animate-in fade-in max-w-5xl">
@@ -163,13 +441,32 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         <Label className="text-sm font-semibold text-slate-700">{t('wizard.income.category') || 'Income Category'}</Label>
                                         <Select
                                             value={income.category}
-                                            onValueChange={(val: any) => updateIncome(index, 'category', val)}
+                                            onValueChange={(val: any) => {
+                                                if (!isCategoryAllowed(val) && isPoland) {
+                                                    setProfile(prev => {
+                                                        const newIncomes = [...prev.incomes];
+                                                        newIncomes[index] = { ...newIncomes[index], category: val };
+                                                        return { ...prev, taxRegime: 'PROGRESSIVE', incomes: newIncomes };
+                                                    });
+                                                    return;
+                                                }
+                                                updateIncome(index, 'category', val);
+                                            }}
                                         >
                                             <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {INCOME_CATEGORIES.map(cat => <SelectItem key={cat} value={cat}>{t(`wizard.income.cat.${cat}`) || cat}</SelectItem>)}
+                                                {INCOME_CATEGORIES.map(cat => (
+                                                    <SelectItem key={cat} value={cat} disabled={!isCategoryAllowed(cat)}>
+                                                        {t(`wizard.income.cat.${cat}`) || cat}
+                                                    </SelectItem>
+                                                ))}
                                             </SelectContent>
                                         </Select>
+                                        {isPoland && !isCategoryAllowed(income.category) && (
+                                            <p className="text-xs text-amber-700">
+                                                {t('wizard.income.categoryConflict') || 'Ця категорія не сумісна з обраним режимом. Змініть категорію або податковий режим.'}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="space-y-2">
                                         <Label className="text-sm font-semibold text-slate-700">{t('wizard.country') || 'Source Country'}</Label>
@@ -312,7 +609,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 onCheckedChange={(checked) => setProfile(p => ({
                                     ...p,
                                     ukraineAssets: {
-                                        ...(p.ukraineAssets || {}),
+                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
                                         hasProperty: checked
                                     },
                                     triggers: {
@@ -341,7 +638,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     setProfile(p => ({
                                                         ...p,
                                                         ukraineAssets: {
-                                                            ...(p.ukraineAssets || {}),
+                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
                                                             propertyTypes: newTypes
                                                         }
                                                     }));
@@ -365,7 +662,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             onChange={(e) => setProfile(p => ({
                                                 ...p,
                                                 ukraineAssets: {
-                                                    ...(p.ukraineAssets || {}),
+                                                    ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
                                                     propertyRentalIncome: parseFloat(e.target.value) || 0
                                                 }
                                             }))}
@@ -392,7 +689,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 onCheckedChange={(checked) => setProfile(p => ({
                                     ...p,
                                     ukraineAssets: {
-                                        ...(p.ukraineAssets || {}),
+                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
                                         hasBankAccounts: checked
                                     }
                                 }))}
@@ -416,7 +713,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 onCheckedChange={(checked) => setProfile(p => ({
                                     ...p,
                                     ukraineAssets: {
-                                        ...(p.ukraineAssets || {}),
+                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
                                         hasBusiness: checked
                                     }
                                 }))}
@@ -436,45 +733,119 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 </p>
                             </div>
                             <Switch
-                                checked={false}
+                                checked={profile.ukraineAssets?.soldAssets || false}
                                 onCheckedChange={(checked) => {
-                                    // Track asset sales if needed
+                                    setProfile(p => ({
+                                        ...p,
+                                        ukraineAssets: {
+                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                            soldAssets: checked,
+                                            soldAssetsDetails: checked
+                                                ? (p.ukraineAssets?.soldAssetsDetails && p.ukraineAssets.soldAssetsDetails.length > 0
+                                                    ? p.ukraineAssets.soldAssetsDetails
+                                                    : [{ ...EMPTY_SOLD_ASSET }])
+                                                : []
+                                        }
+                                    }));
                                 }}
                             />
                         </div>
 
-                        {false && (
+                        {profile.ukraineAssets?.soldAssets && (
                             <div className="pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
-                                <div className="space-y-2">
-                                    <Label className="text-sm">{t('wizard.assets_ukraine.salesAmount') || 'Sale Amount (UAH)'}</Label>
-                                    <Input
-                                        type="number"
-                                        placeholder="0"
-                                        min="0"
-                                        value={profile.ukraineAssets?.salesAmount || ''}
-                                        onChange={(e) => setProfile(p => ({
-                                            ...p,
-                                            ukraineAssets: {
-                                                ...p.ukraineAssets,
-                                                salesAmount: parseFloat(e.target.value) || 0
-                                            }
-                                        }))}
-                                    />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-sm">{t('wizard.assets_ukraine.salesDate') || 'Sale Date'}</Label>
-                                    <Input
-                                        type="date"
-                                        value={profile.ukraineAssets?.salesDate || ''}
-                                        onChange={(e) => setProfile(p => ({
-                                            ...p,
-                                            ukraineAssets: {
-                                                ...p.ukraineAssets,
-                                                salesDate: e.target.value
-                                            }
-                                        }))}
-                                    />
-                                </div>
+                                {(profile.ukraineAssets.soldAssetsDetails || []).map((detail, detailIndex) => (
+                                    <Card key={detailIndex} className="p-3 space-y-2">
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                            <Input
+                                                placeholder={t('wizard.assets_ukraine.salesType') || 'Тип активу'}
+                                                value={detail.type || ''}
+                                                onChange={(e) => setProfile(p => {
+                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                    current[detailIndex] = { ...current[detailIndex], type: e.target.value };
+                                                    return {
+                                                        ...p,
+                                                        ukraineAssets: {
+                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                                            soldAssets: true,
+                                                            soldAssetsDetails: current
+                                                        }
+                                                    };
+                                                })}
+                                            />
+                                            <Input
+                                                type="number"
+                                                min="0"
+                                                placeholder={t('wizard.assets_ukraine.salesAmount') || 'Сума продажу (UAH)'}
+                                                value={detail.saleAmount || ''}
+                                                onChange={(e) => setProfile(p => {
+                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                    current[detailIndex] = { ...current[detailIndex], saleAmount: parseFloat(e.target.value) || 0 };
+                                                    return {
+                                                        ...p,
+                                                        ukraineAssets: {
+                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                                            soldAssets: true,
+                                                            soldAssetsDetails: current
+                                                        }
+                                                    };
+                                                })}
+                                            />
+                                            <Input
+                                                type="number"
+                                                min="0"
+                                                placeholder={t('wizard.assets_ukraine.taxPaidUA') || 'Податок сплачено в Україні (UAH)'}
+                                                value={detail.taxPaidInUkraine || ''}
+                                                onChange={(e) => setProfile(p => {
+                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                    current[detailIndex] = { ...current[detailIndex], taxPaidInUkraine: parseFloat(e.target.value) || 0 };
+                                                    return {
+                                                        ...p,
+                                                        ukraineAssets: {
+                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                                            soldAssets: true,
+                                                            soldAssetsDetails: current
+                                                        }
+                                                    };
+                                                })}
+                                            />
+                                        </div>
+                                        <div className="flex justify-end">
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                onClick={() => setProfile(p => {
+                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                    current.splice(detailIndex, 1);
+                                                    return {
+                                                        ...p,
+                                                        ukraineAssets: {
+                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                                            soldAssets: current.length > 0,
+                                                            soldAssetsDetails: current
+                                                        }
+                                                    };
+                                                })}
+                                            >
+                                                <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
+                                            </Button>
+                                        </div>
+                                    </Card>
+                                ))}
+
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setProfile(p => ({
+                                        ...p,
+                                        ukraineAssets: {
+                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                            soldAssets: true,
+                                            soldAssetsDetails: [...(p.ukraineAssets?.soldAssetsDetails || []), { ...EMPTY_SOLD_ASSET }]
+                                        }
+                                    }))}
+                                >
+                                    <Plus className="w-4 h-4 mr-2" /> {t('wizard.assets_ukraine.addSale') || 'Додати продаж'}
+                                </Button>
                             </div>
                         )}
                     </div>
@@ -544,21 +915,73 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                             onCheckedChange={(checked) => setProfile(p => ({ ...p, isSelfInsured: checked ? 'YES' : 'NO' }))}
                         />
                     </div>
+
+                    <div className="flex items-center justify-between">
+                        <Label className="text-sm">
+                            {normalizedCountryCode === 'PL'
+                                ? (t('wizard.social_insurance.pl.registered') || 'Чи зареєстровані ви в польській системі страхування?')
+                                : (t('wizard.social_insurance.bg.registered') || 'Чи зареєстровані ви в системі страхування?')}
+                        </Label>
+                        <Switch
+                            checked={profile.socialInsurance?.isRegisteredInBG || false}
+                            onCheckedChange={(checked) => setProfile(p => ({
+                                ...p,
+                                socialInsurance: {
+                                    ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
+                                    isRegisteredInBG: checked
+                                }
+                            }))}
+                        />
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                        <Label className="text-sm">
+                            {normalizedCountryCode === 'PL'
+                                ? (t('wizard.social_insurance.pl.voluntary') || 'Добровільне страхування?')
+                                : (t('wizard.social_insurance.bg.voluntary') || 'Добровільне страхування?')}
+                        </Label>
+                        <Switch
+                            checked={profile.socialInsurance?.isVoluntary || false}
+                            onCheckedChange={(checked) => setProfile(p => ({
+                                ...p,
+                                socialInsurance: {
+                                    ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
+                                    isVoluntary: checked
+                                }
+                            }))}
+                        />
+                    </div>
                     
                     {normalizedCountryCode === 'PL' && profile.isSelfInsured === 'YES' && (
                         <div className="pt-4 border-t space-y-3 animate-in fade-in">
                             <div className="space-y-2">
-                                <Label className="text-sm">{t('wizard.social_insurance.pl.contributionsPaid') || 'Contributions Paid in Poland (PLN)'}</Label>
+                                <Label className="text-sm">{t('wizard.social_insurance.pl.contributionsPaid') || 'Сплачені внески в Польщі (PLN)'}</Label>
                                 <Input
                                     type="number"
                                     placeholder="0"
                                     min="0"
-                                    value={profile.socialInsurance?.contributionsPaidInBG || ''}
+                                    value={profile.socialInsurance?.contributionsPaidInPL || ''}
                                     onChange={(e) => setProfile(p => ({
                                         ...p,
                                         socialInsurance: {
-                                            ...(p.socialInsurance || {}),
-                                            contributionsPaidInBG: parseFloat(e.target.value) || 0
+                                            ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
+                                            contributionsPaidInPL: parseFloat(e.target.value) || 0
+                                        }
+                                    }))}
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label className="text-sm">{t('wizard.social_insurance.pl.contributionsPaidUA') || 'Сплачені внески в Україні (UAH, для потенційного заліку)'}</Label>
+                                <Input
+                                    type="number"
+                                    placeholder="0"
+                                    min="0"
+                                    value={profile.socialInsurance?.contributionsPaidInUkraine || ''}
+                                    onChange={(e) => setProfile(p => ({
+                                        ...p,
+                                        socialInsurance: {
+                                            ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
+                                            contributionsPaidInUkraine: parseFloat(e.target.value) || 0
                                         }
                                     }))}
                                 />
@@ -576,7 +999,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
     // --- FINANCIAL ASSISTANCE ---
     if (stepId === 'financial_assistance') {
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
-        const currency = countryCode === 'PL' ? 'PLN' : 'BGN';
+        const currency = countryCode === 'PL' ? 'PLN' : 'EUR';
         
         // Get country-specific translations
         const titleKey = countryCode === 'PL' 
@@ -601,26 +1024,25 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                 <Card className="p-6 space-y-4">
                     <div className="flex items-center justify-between">
                         <Label className="text-base">
-                            {t('wizard.financial_assistance.question') || 'Did you receive financial assistance?'}
+                            {t('wizard.financial_assistance.governmentAid') || 'Чи отримували державну допомогу?'}
                         </Label>
                         <Switch
-                            checked={profile.financialAssistance?.receivedGovernmentAid || profile.financialAssistance?.receivedTransfers || false}
+                            checked={profile.financialAssistance?.receivedGovernmentAid || false}
                             onCheckedChange={(checked) => setProfile(p => ({
                                 ...p,
                                 financialAssistance: {
-                                    ...(p.financialAssistance || {}),
-                                    receivedGovernmentAid: checked,
-                                    receivedTransfers: checked
+                                    ...(p.financialAssistance || EMPTY_FINANCIAL_ASSISTANCE),
+                                    receivedGovernmentAid: checked
                                 }
                             }))}
                         />
                     </div>
-                    
-                    {(profile.financialAssistance?.receivedGovernmentAid || profile.financialAssistance?.receivedTransfers) && (
-                        <div className="pt-4 border-t space-y-3 animate-in fade-in">
+
+                    {profile.financialAssistance?.receivedGovernmentAid && (
+                        <div className="pt-2 space-y-3 animate-in fade-in">
                             <div className="space-y-2">
                                 <Label className="text-sm">
-                                    {t('wizard.financial_assistance.amount') || `Total Amount (${currency})`}
+                                    {t('wizard.financial_assistance.governmentAidAmount') || `Сума держдопомоги (${currency})`}
                                 </Label>
                                 <Input
                                     type="number"
@@ -633,7 +1055,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         setProfile(p => ({
                                             ...p,
                                             financialAssistance: {
-                                                ...(p.financialAssistance || {}),
+                                                ...(p.financialAssistance || EMPTY_FINANCIAL_ASSISTANCE),
                                                 governmentAidDetails: [{
                                                     type: 'GENERAL',
                                                     amount: amount,
@@ -644,11 +1066,74 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     }}
                                 />
                             </div>
-                            <p className="text-xs text-muted-foreground">
-                                {t('wizard.financial_assistance.note') || 'This step is optional. You can skip it if you didn\'t receive financial assistance.'}
-                            </p>
                         </div>
                     )}
+
+                    <div className="flex items-center justify-between pt-2 border-t">
+                        <Label className="text-base">
+                            {t('wizard.financial_assistance.transfers') || 'Чи отримували перекази від родичів/друзів?'}
+                        </Label>
+                        <Switch
+                            checked={profile.financialAssistance?.receivedTransfers || false}
+                            onCheckedChange={(checked) => setProfile(p => ({
+                                ...p,
+                                financialAssistance: {
+                                    ...(p.financialAssistance || EMPTY_FINANCIAL_ASSISTANCE),
+                                    receivedTransfers: checked
+                                }
+                            }))}
+                        />
+                    </div>
+
+                    {profile.financialAssistance?.receivedTransfers && (
+                        <div className="pt-2 space-y-3 animate-in fade-in">
+                            <div className="space-y-2">
+                                <Label className="text-sm">
+                                    {t('wizard.financial_assistance.transferAmount') || `Сума переказів (${currency})`}
+                                </Label>
+                                <Input
+                                    type="number"
+                                    placeholder="0"
+                                    min="0"
+                                    value={profile.financialAssistance?.transferDetails?.reduce((sum, d) => sum + (d.amount || 0), 0) || ''}
+                                    onChange={(e) => {
+                                        const amount = parseFloat(e.target.value) || 0;
+                                        setProfile(p => ({
+                                            ...p,
+                                            financialAssistance: {
+                                                ...(p.financialAssistance || EMPTY_FINANCIAL_ASSISTANCE),
+                                                transferDetails: [{
+                                                    from: 'RELATIVES',
+                                                    amount,
+                                                    currency
+                                                }]
+                                            }
+                                        }));
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-2 border-t">
+                        <Label className="text-base">
+                            {t('wizard.financial_assistance.humanitarian') || 'Чи отримували гуманітарну допомогу?'}
+                        </Label>
+                        <Switch
+                            checked={profile.financialAssistance?.receivedHumanitarianAid || false}
+                            onCheckedChange={(checked) => setProfile(p => ({
+                                ...p,
+                                financialAssistance: {
+                                    ...(p.financialAssistance || EMPTY_FINANCIAL_ASSISTANCE),
+                                    receivedHumanitarianAid: checked
+                                }
+                            }))}
+                        />
+                    </div>
+
+                    <p className="text-xs text-muted-foreground pt-2">
+                        {t('wizard.financial_assistance.note') || 'Цей крок необовʼязковий. Якщо не отримували допомогу — можете пропустити.'}
+                    </p>
                 </Card>
             </div>
         );

@@ -1,25 +1,15 @@
 import { deriveFacts } from './facts';
 import { determineResidence } from './residence';
 import { determineObligations } from './obligations';
-import { TaxProfile, TaxFacts, ResidenceResult, ObligationResult, RiskFlags } from './types';
+import { TaxProfile, TaxFacts, ResidenceResult, ObligationResult, RiskFlags, DEFAULT_PROFILE } from './types';
 
 function runTest(name: string, profilePartial: Partial<TaxProfile>, expected: any) {
     console.log(`\n--- TEST: ${name} ---`);
 
     const profile: TaxProfile = {
-        meta: { version: '3.1.1a' },
-        taxYear: 2024,
-        residencePeriods: [],
-        hasWorkLocationMismatch: false,
-        workPeriods: [],
-        centerOfVitalInterests: 'UNCERTAIN',
-        isSelfInsured: 'NO',
-        employers: [],
-        incomes: [],
-        documents: [],
-        triggers: { loans: { givenTotal: 0, receivedTotal: 0, outstandingTotal: 0 }, foreignShares: false, foreignProperty: false },
-        submissionIntent: 'INSTRUCTIONS',
-        ...profilePartial
+        ...DEFAULT_PROFILE,
+        ...profilePartial,
+        deductions: profilePartial.deductions || DEFAULT_PROFILE.deductions
     };
 
     const facts: TaxFacts = deriveFacts(profile);

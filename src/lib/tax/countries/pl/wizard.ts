@@ -81,8 +81,7 @@ export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
         
         case 'deductions_spouse':
             // Show if married (tax class III or IV)
-            // TODO: Check tax class from profile
-            return true;
+            return profile.taxClass === 'KLASA_III' || profile.taxClass === 'KLASA_IV' || profile.filingMode === 'JOINT_SPOUSE';
         
         case 'deductions_dependents':
             // Always show - user can skip if no dependents

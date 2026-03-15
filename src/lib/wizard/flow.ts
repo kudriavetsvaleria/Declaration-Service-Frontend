@@ -2,6 +2,32 @@ import { TaxProfile } from '../tax/types';
 import { StepId, WizardStepConfig, StepStatus, WizardNodeDisplay } from './types';
 import { getCountryTaxSystem } from '../tax/core/country-registry';
 
+function isPolandProfile(profile: TaxProfile): boolean {
+    return (profile.residencePeriods[0]?.country || '').toUpperCase() === 'PL';
+}
+
+function isPlFilingModeCompatible(profile: TaxProfile): boolean {
+    if (!isPolandProfile(profile)) return true;
+    const regime = profile.taxRegime || 'PROGRESSIVE';
+    const mode = profile.filingMode || 'INDIVIDUAL';
+    if (regime === 'LUMP_SUM' || regime === 'FLAT_RATE') {
+        return mode === 'INDIVIDUAL';
+    }
+    return true;
+}
+
+function isPlCategoryAllowedByRegime(profile: TaxProfile, category: string): boolean {
+    if (!isPolandProfile(profile)) return true;
+    const regime = profile.taxRegime || 'PROGRESSIVE';
+    if (regime === 'LUMP_SUM') {
+        return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+    }
+    if (regime === 'FLAT_RATE') {
+        return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+    }
+    return true;
+}
+
 // Get wizard groups based on country
 export function getWizardGroups(profile: TaxProfile) {
     // If no country selected, return only the country selection step
@@ -90,6 +116,11 @@ export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
         case 'residence_country':
             // Country must be selected
             return profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country;
+        case 'income_intro':
+        case 'income_list':
+            if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
+            if (!isPlFilingModeCompatible(profile)) return false;
+            return profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category));
         
         default:
             // For other steps, check if country is selected first (required prerequisite)
@@ -150,7 +181,7 @@ export function getNextStep(currentStep: StepId, profile: TaxProfile): StepId | 
     }
     
     const groups = getWizardGroups(profile);
-    const allSteps = groups.flatMap(g => g.steps);
+    const allSteps = groups.flatMap(g => g.steps) as StepId[];
     const currentIndex = allSteps.indexOf(currentStep);
 
     for (let i = currentIndex + 1; i < allSteps.length; i++) {
@@ -165,7 +196,7 @@ export function getNextStep(currentStep: StepId, profile: TaxProfile): StepId | 
 // LOGIC: Get previous step dynamically
 export function getPreviousStep(currentStep: StepId, profile: TaxProfile): StepId | null {
     const groups = getWizardGroups(profile);
-    const allSteps = groups.flatMap(g => g.steps);
+    const allSteps = groups.flatMap(g => g.steps) as StepId[];
     const currentIndex = allSteps.indexOf(currentStep);
 
     for (let i = currentIndex - 1; i >= 0; i--) {
@@ -181,10 +212,10 @@ export function getPreviousStep(currentStep: StepId, profile: TaxProfile): StepI
 export function getTreeNodes(currentStep: StepId, profile: TaxProfile): WizardNodeDisplay[] {
     const nodes: WizardNodeDisplay[] = [];
     const groups = getWizardGroups(profile);
-    const allSteps = groups.flatMap(g => g.steps);
+    const allSteps = groups.flatMap(g => g.steps) as StepId[];
     const currentIndex = allSteps.indexOf(currentStep);
 
-    allSteps.forEach((stepId: StepId, index: number) => {
+    allSteps.forEach((stepId, index) => {
         if (!isStepRelevant(stepId, profile)) return;
 
         let status: StepStatus = 'locked';
