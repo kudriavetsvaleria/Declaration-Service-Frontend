@@ -140,7 +140,8 @@ export function ProfilePage() {
                   {declarations.map((decl) => {
                     const testCase = getValidationCase(decl.countryCode, decl.taxYear);
                     const canCompare = isAdmin && !!testCase;
-                    const systemTax = testCase ? getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile).estimatedTaxBGN : 0;
+                    const systemResult = testCase ? getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile) : null;
+                    const systemTax = systemResult ? systemResult.estimatedTaxBGN : 0;
                     const manualTax = testCase?.manual.estimatedTax || 0;
                     const diff = systemTax - manualTax;
                     const isOpened = openedCaseId === decl.id;
@@ -203,6 +204,28 @@ export function ProfilePage() {
                               <p className="font-medium mb-1">Пояснення ручного розрахунку</p>
                               <p className="text-muted-foreground">{testCase.manual.notes}</p>
                             </div>
+
+                            {systemResult && (
+                              <div className="text-sm p-3 rounded-md bg-background border border-border">
+                                <p className="font-medium mb-1">Calculation confidence</p>
+                                <p
+                                  className={`font-semibold ${
+                                    systemResult.calculationConfidence.level === "HIGH"
+                                      ? "text-green-700"
+                                      : systemResult.calculationConfidence.level === "MEDIUM"
+                                        ? "text-yellow-700"
+                                        : "text-red-700"
+                                  }`}
+                                >
+                                  {systemResult.calculationConfidence.level}
+                                </p>
+                                <ul className="mt-2 list-disc list-inside text-muted-foreground space-y-1">
+                                  {systemResult.calculationConfidence.reasons.map((reason) => (
+                                    <li key={reason}>{reason}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
 
                             <div className="text-sm p-3 rounded-md bg-background border border-border">
                               <p className="font-medium mb-2">Офіційні джерела</p>

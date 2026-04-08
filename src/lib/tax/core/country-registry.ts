@@ -2,14 +2,96 @@
 import { CountryTaxSystem } from './country-interface';
 import { BG_TAX_SYSTEM } from '../countries/bg';
 import { PL_TAX_SYSTEM } from '../countries/pl';
+import { ES_TAX_SYSTEM } from '../countries/es';
+import { TaxFacts, TaxProfile, ResidenceResult } from '../types';
+import { calculateTax, calculateDeductions } from '../calculations';
+import { determineResidence } from '../residence';
+import { determineObligations } from '../obligations';
 
-// Registry of all supported countries
+function getPlaceholderWizardGroups() {
+    return [
+        {
+            id: 'residence',
+            title: 'Residence',
+            steps: [
+                'residence_country',
+                'residence_status',
+                'residence_year',
+                'residence_dates',
+                'work_mismatch_check',
+                'work_mismatch_details',
+                'residence_vital_interests'
+            ]
+        },
+        {
+            id: 'income',
+            title: 'Income',
+            steps: [
+                'income_intro',
+                'income_list',
+                'social_insurance',
+                'financial_assistance'
+            ]
+        },
+        {
+            id: 'deductions',
+            title: 'Deductions & Credits',
+            steps: [
+                'deductions_intro',
+                'deductions_children',
+                'deductions_disability',
+                'deductions_mortgage',
+                'deductions_education',
+                'deductions_voluntary',
+                'deductions_donations',
+                'deductions_renovation',
+                'deductions_early_filing'
+            ]
+        },
+        {
+            id: 'summary',
+            title: 'Summary',
+            steps: ['summary']
+        }
+    ];
+}
+
+function isPlaceholderStepRelevant(stepId: string, profile: TaxProfile): boolean {
+    if (stepId === 'work_mismatch_details') {
+        return !!profile.hasWorkLocationMismatch;
+    }
+    return true;
+}
+
+function createPlaceholderTaxSystem(countryCode: string, countryName: string, currency: string): CountryTaxSystem {
+    return {
+        countryCode,
+        countryName,
+        currency,
+        calculateTax: (profile: TaxProfile) => calculateTax(profile),
+        determineResidence: (profile: TaxProfile, facts: TaxFacts) => determineResidence(profile, facts),
+        determineObligations: (profile: TaxProfile, facts: TaxFacts, residence: ResidenceResult) =>
+            determineObligations(profile, facts, residence),
+        calculateDeductions: (profile: TaxProfile, taxableIncome: number) =>
+            calculateDeductions(profile, taxableIncome),
+        getWizardGroups: () => getPlaceholderWizardGroups(),
+        isStepRelevant: (stepId: string, profile: TaxProfile) => isPlaceholderStepRelevant(stepId, profile),
+    };
+}
+
+const DE_PLACEHOLDER_SYSTEM = createPlaceholderTaxSystem('DE', 'Germany', 'EUR');
+const FR_PLACEHOLDER_SYSTEM = createPlaceholderTaxSystem('FR', 'France', 'EUR');
+const CZ_PLACEHOLDER_SYSTEM = createPlaceholderTaxSystem('CZ', 'Czech Republic', 'CZK');
+
+// Registry of all supported countries.
+// DE/FR/CZ are temporary placeholders to keep UI flow unblocked.
 const COUNTRY_REGISTRY: Map<string, CountryTaxSystem> = new Map([
     ['BG', BG_TAX_SYSTEM],
     ['PL', PL_TAX_SYSTEM],
-    // Future countries:
-    // ['DE', DE_TAX_SYSTEM],
-    // ['UA', UA_TAX_SYSTEM],
+    ['DE', DE_PLACEHOLDER_SYSTEM],
+    ['ES', ES_TAX_SYSTEM],
+    ['FR', FR_PLACEHOLDER_SYSTEM],
+    ['CZ', CZ_PLACEHOLDER_SYSTEM],
 ]);
 
 /**

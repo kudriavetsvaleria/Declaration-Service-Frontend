@@ -63,6 +63,11 @@ const en = {
                 desc: 'Did you receive any financial assistance in Poland?'
             },
             question: 'Did you receive financial assistance?',
+            governmentAid: 'Did you receive government aid?',
+            governmentAidAmount: 'Government aid amount',
+            transfers: 'Did you receive transfers from relatives/friends?',
+            transferAmount: 'Transfer amount',
+            humanitarian: 'Did you receive humanitarian aid?',
             amount: 'Total Amount',
             note: 'This step is optional. You can skip it if you didn\'t receive financial assistance.'
         },
@@ -114,6 +119,8 @@ const en = {
             subtitle: 'Declare all income received in 2024.',
             detailsTitle: 'Income Details',
             detailsSubtitle: 'Enter amounts and tax details for each source.',
+            defaultSourceCountry: 'Default from selected residence country',
+            foreignSourceToggle: 'Income from another country',
             category: 'Category',
             gross: 'Gross',
             gross_label: 'Gross Income (before tax)',
@@ -155,13 +162,18 @@ const en = {
             bg: {
                 title: 'Social Insurance',
                 desc: 'Are you registered in the social insurance system in Bulgaria?',
-                question: 'Are you self-insured in Bulgaria?'
+                question: 'Are you self-insured in Bulgaria?',
+                registered: 'Are you registered in social insurance?',
+                voluntary: 'Voluntary insurance?'
             },
             pl: {
                 title: 'Social Insurance (ZUS)',
                 desc: 'Are you registered in the Polish social insurance system (ZUS)?',
                 question: 'Are you self-insured in Poland (ZUS)?',
                 contributionsPaid: 'Contributions Paid in Poland (PLN)',
+                contributionsPaidUA: 'Contributions paid in Ukraine (UAH, for potential credit)',
+                registered: 'Are you registered in the Polish insurance system?',
+                voluntary: 'Voluntary insurance?',
                 note: 'Enter the total amount of ZUS contributions you paid in Poland during the tax year.'
             }
         },
@@ -447,6 +459,11 @@ const uk = {
                 desc: 'Чи отримували ви фінансову допомогу в Польщі?'
             },
             question: 'Чи отримували ви фінансову допомогу?',
+            governmentAid: 'Чи отримували державну допомогу?',
+            governmentAidAmount: 'Сума держдопомоги',
+            transfers: 'Чи отримували перекази від родичів/друзів?',
+            transferAmount: 'Сума переказів',
+            humanitarian: 'Чи отримували гуманітарну допомогу?',
             amount: 'Загальна сума',
             note: 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не отримували фінансову допомогу.'
         },
@@ -498,6 +515,8 @@ const uk = {
             subtitle: 'Задекларуйте весь дохід, отриманий у 2024 році.',
             detailsTitle: 'Деталі доходу',
             detailsSubtitle: 'Введіть суми та дані про податки.',
+            defaultSourceCountry: 'За замовчуванням з країни резидентства',
+            foreignSourceToggle: 'Дохід з іншої країни',
             category: 'Категорія',
             gross: 'Брутто',
             gross_label: 'Дохід до податків (брутто)',
@@ -539,13 +558,18 @@ const uk = {
             bg: {
                 title: 'Соціальне страхування',
                 desc: 'Чи зареєстровані ви в системі соціального страхування в Болгарії?',
-                question: 'Ви самозастраховані в Болгарії?'
+                question: 'Ви самозастраховані в Болгарії?',
+                registered: 'Чи зареєстровані ви в системі страхування?',
+                voluntary: 'Добровільне страхування?'
             },
             pl: {
                 title: 'Соціальне страхування (ZUS)',
                 desc: 'Чи зареєстровані ви в системі соціального страхування Польщі (ZUS)?',
                 question: 'Ви самозастраховані в Польщі (ZUS)?',
                 contributionsPaid: 'Внески сплачені в Польщі (PLN)',
+                contributionsPaidUA: 'Сплачені внески в Україні (UAH, для потенційного заліку)',
+                registered: 'Чи зареєстровані ви в польській системі страхування?',
+                voluntary: 'Добровільне страхування?',
                 note: 'Введіть загальну суму внесків ZUS, які ви сплатили в Польщі протягом податкового року.'
             }
         },
@@ -995,13 +1019,13 @@ export function getTranslation(lang: Language, key: string, params?: Record<stri
             value = value[k];
         } else {
             if (lang !== 'en') return getTranslation('en', key, params);
-            return key;
+            return '';
         }
     }
 
     if (typeof value !== 'string') {
         if (lang !== 'en') return getTranslation('en', key, params);
-        return key;
+        return '';
     }
 
     if (params) {

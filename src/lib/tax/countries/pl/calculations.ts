@@ -1,6 +1,7 @@
 // Poland Tax Calculations
 import { TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
+import { assessCalculationConfidence } from '../../confidence';
 import { PL_TAX_CONFIG } from './config';
 
 const EXCHANGE_RATES = PL_TAX_CONFIG.exchangeRates;
@@ -53,6 +54,7 @@ function calculateProgressiveTax(baseAmount: number): number {
  * Calculate tax for Poland
  */
 export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
+    const calculationConfidence = assessCalculationConfidence(profile);
     let totalIncomePLN = 0;
     let regularIncomePLN = 0;
     let specialIncomeTaxBasePLN = 0;
@@ -240,7 +242,8 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
         interestTax,
         propertySaleTax,
         earlyFilingDiscount,
-        finalTaxDue: remainingTaxPLN
+        finalTaxDue: remainingTaxPLN,
+        calculationConfidence
     };
 }
 

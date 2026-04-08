@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { StepProps } from '@/lib/wizard/types';
 import { Plus, Trash2, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -46,9 +46,29 @@ const EMPTY_SOLD_ASSET = {
 
 export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
+    const tr = (key: string, fallback: string): string => {
+        const value = t(key);
+        return !value || value === key ? fallback : value;
+    };
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const isPoland = countryCode === 'PL';
     const taxRegime = profile.taxRegime || 'PROGRESSIVE';
+
+    useEffect(() => {
+        // Backfill old records: if source country is empty, default to selected tax country.
+        setProfile(prev => {
+            const fallbackCountry = (prev.residencePeriods[0]?.country || 'BG').toUpperCase();
+            let changed = false;
+            const incomes = prev.incomes.map(i => {
+                if (!i.sourceCountry) {
+                    changed = true;
+                    return { ...i, sourceCountry: fallbackCountry };
+                }
+                return i;
+            });
+            return changed ? { ...prev, incomes } : prev;
+        });
+    }, [setProfile, countryCode]);
     const normalizePolandProfile = (next: TaxProfile): TaxProfile => {
         if (!isPoland) return next;
         if ((next.taxRegime === 'LUMP_SUM' || next.taxRegime === 'FLAT_RATE') && next.filingMode && next.filingMode !== 'INDIVIDUAL') {
@@ -81,7 +101,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         const categories = new Set(profile.incomes.map(i => i.category));
         const hasBusinessLike = categories.has('BUSINESS') || categories.has('FREELANCE') || categories.has('OTHER');
         const hasEmploymentLike = categories.has('EMPLOYMENT') || categories.has('PENSION');
-        const hasForeignIncome = profile.incomes.some(i => (i.sourceCountry || '').toUpperCase() !== 'PL');
+        const hasForeignIncome = profile.incomes.some(i => (i.sourceCountry || countryCode).toUpperCase() !== 'PL');
 
         if (taxRegime === 'LUMP_SUM' && (categories.has('RENT') || hasBusinessLike)) return 'PIT-28';
         if (taxRegime === 'FLAT_RATE' || hasBusinessLike || hasForeignIncome) return 'PIT-36';
@@ -101,7 +121,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                 {
                     id: newId,
                     category,
-                    sourceCountry: '',
+                    sourceCountry: countryCode,
                     grossAmount: 0,
                     taxWithheld: 0,
                     hasProofOfTax: false,
@@ -470,14 +490,39 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     </div>
                                     <div className="space-y-2">
                                         <Label className="text-sm font-semibold text-slate-700">{t('wizard.country') || 'Source Country'}</Label>
-                                        <Input
-                                            value={income.sourceCountry}
-                                            onChange={(e) => updateIncome(index, 'sourceCountry', e.target.value.toUpperCase())}
-                                            placeholder="BG"
-                                            className="uppercase h-10"
-                                            maxLength={2}
-                                        />
-                                        <p className="text-xs text-slate-500">ISO country code (e.g., BG, DE, US)</p>
+                                        <div className="flex items-center justify-between rounded-md border px-3 py-2 h-10 bg-slate-50">
+                                            <span className="font-medium uppercase">{(income.sourceCountry || countryCode).toUpperCase()}</span>
+                                            <span className="text-xs text-slate-500">
+                                                {tr('wizard.income.defaultSourceCountry', 'За замовчуванням з країни резидентства')}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex items-center space-x-2 pt-1">
+                                            <Switch
+                                                checked={(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase()}
+                                                onCheckedChange={(checked) => {
+                                                    if (checked) {
+                                                        updateIncome(index, 'sourceCountry', 'US');
+                                                    } else {
+                                                        updateIncome(index, 'sourceCountry', countryCode.toUpperCase());
+                                                    }
+                                                }}
+                                                id={`foreign-source-${index}`}
+                                            />
+                                            <Label htmlFor={`foreign-source-${index}`} className="text-sm font-normal">
+                                                {tr('wizard.income.foreignSourceToggle', 'Дохід з іншої країни')}
+                                            </Label>
+                                        </div>
+
+                                        {(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase() && (
+                                            <Input
+                                                value={(income.sourceCountry || '').toUpperCase()}
+                                                onChange={(e) => updateIncome(index, 'sourceCountry', e.target.value.toUpperCase())}
+                                                placeholder="US"
+                                                className="uppercase h-10"
+                                                maxLength={2}
+                                            />
+                                        )}
                                     </div>
 
                                     {/* Row 2: Income Amount - Conditional Label */}
@@ -866,49 +911,54 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         const countryCode = profile.residencePeriods && profile.residencePeriods.length > 0 
             ? profile.residencePeriods[0].country 
             : 'BG';
+        const normalizedCountryCode = (countryCode || 'BG').toUpperCase();
+        const isPL = normalizedCountryCode === 'PL';
+        const isBG = normalizedCountryCode === 'BG';
         
-        // Force country code to be uppercase
-        const normalizedCountryCode = countryCode?.toUpperCase() === 'PL' ? 'PL' : 'BG';
-        
-        // Get country-specific translations
-        const titleKey = normalizedCountryCode === 'PL' 
-            ? 'wizard.social_insurance.pl.title' 
-            : 'wizard.social_insurance.bg.title';
-        const descKey = normalizedCountryCode === 'PL'
+        // Get country-specific translation keys
+        const titleKey = isPL
+            ? 'wizard.social_insurance.pl.title'
+            : isBG
+                ? 'wizard.social_insurance.bg.title'
+                : '';
+        const descKey = isPL
             ? 'wizard.social_insurance.pl.desc'
-            : 'wizard.social_insurance.bg.desc';
-        const questionKey = normalizedCountryCode === 'PL'
+            : isBG
+                ? 'wizard.social_insurance.bg.desc'
+                : '';
+        const questionKey = isPL
             ? 'wizard.social_insurance.pl.question'
-            : 'wizard.social_insurance.bg.question';
-        
-        // Get translations
-        const title = t(titleKey);
-        const desc = t(descKey);
-        const question = t(questionKey);
+            : isBG
+                ? 'wizard.social_insurance.bg.question'
+                : '';
         
         // Fallback texts based on country (only if translation not found)
-        const fallbackTitle = normalizedCountryCode === 'PL' ? 'Соціальне страхування (ZUS)' : 'Соціальне страхування';
-        const fallbackDesc = normalizedCountryCode === 'PL' 
+        const fallbackTitle = isPL ? 'Соціальне страхування (ZUS)' : 'Соціальне страхування';
+        const fallbackDesc = isPL 
             ? 'Чи зареєстровані ви в системі соціального страхування Польщі (ZUS)?' 
-            : 'Чи зареєстровані ви в системі соціального страхування в Болгарії?';
-        const fallbackQuestion = normalizedCountryCode === 'PL' 
+            : isBG
+                ? 'Чи зареєстровані ви в системі соціального страхування в Болгарії?'
+                : `Чи зареєстровані ви в системі соціального страхування у ${normalizedCountryCode}?`;
+        const fallbackQuestion = isPL 
             ? 'Ви самозастраховані в Польщі (ZUS)?' 
-            : 'Ви самозастраховані в Болгарії?';
+            : isBG
+                ? 'Ви самозастраховані в Болгарії?'
+                : 'Ви самозастраховані?';
         
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div>
                     <h3 className="text-xl font-medium mb-2">
-                        {title || fallbackTitle}
+                        {titleKey ? tr(titleKey, fallbackTitle) : fallbackTitle}
                     </h3>
                     <p className="text-muted-foreground">
-                        {desc || fallbackDesc}
+                        {descKey ? tr(descKey, fallbackDesc) : fallbackDesc}
                     </p>
                 </div>
                 <Card className="p-6 space-y-4">
                     <div className="flex items-center justify-between">
                         <Label className="text-base">
-                            {question || fallbackQuestion}
+                            {questionKey ? tr(questionKey, fallbackQuestion) : fallbackQuestion}
                         </Label>
                         <Switch
                             checked={profile.isSelfInsured === 'YES'}
@@ -918,9 +968,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                     <div className="flex items-center justify-between">
                         <Label className="text-sm">
-                            {normalizedCountryCode === 'PL'
-                                ? (t('wizard.social_insurance.pl.registered') || 'Чи зареєстровані ви в польській системі страхування?')
-                                : (t('wizard.social_insurance.bg.registered') || 'Чи зареєстровані ви в системі страхування?')}
+                            {isPL
+                                ? tr('wizard.social_insurance.pl.registered', 'Чи зареєстровані ви в польській системі страхування?')
+                                : tr('wizard.social_insurance.bg.registered', 'Чи зареєстровані ви в системі страхування?')}
                         </Label>
                         <Switch
                             checked={profile.socialInsurance?.isRegisteredInBG || false}
@@ -936,9 +986,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                     <div className="flex items-center justify-between">
                         <Label className="text-sm">
-                            {normalizedCountryCode === 'PL'
-                                ? (t('wizard.social_insurance.pl.voluntary') || 'Добровільне страхування?')
-                                : (t('wizard.social_insurance.bg.voluntary') || 'Добровільне страхування?')}
+                            {isPL
+                                ? tr('wizard.social_insurance.pl.voluntary', 'Добровільне страхування?')
+                                : tr('wizard.social_insurance.bg.voluntary', 'Добровільне страхування?')}
                         </Label>
                         <Switch
                             checked={profile.socialInsurance?.isVoluntary || false}
@@ -952,10 +1002,10 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         />
                     </div>
                     
-                    {normalizedCountryCode === 'PL' && profile.isSelfInsured === 'YES' && (
+                    {isPL && profile.isSelfInsured === 'YES' && (
                         <div className="pt-4 border-t space-y-3 animate-in fade-in">
                             <div className="space-y-2">
-                                <Label className="text-sm">{t('wizard.social_insurance.pl.contributionsPaid') || 'Сплачені внески в Польщі (PLN)'}</Label>
+                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaid', 'Сплачені внески в Польщі (PLN)')}</Label>
                                 <Input
                                     type="number"
                                     placeholder="0"
@@ -971,7 +1021,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label className="text-sm">{t('wizard.social_insurance.pl.contributionsPaidUA') || 'Сплачені внески в Україні (UAH, для потенційного заліку)'}</Label>
+                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaidUA', 'Сплачені внески в Україні (UAH, для потенційного заліку)')}</Label>
                                 <Input
                                     type="number"
                                     placeholder="0"
@@ -987,7 +1037,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 />
                             </div>
                             <p className="text-xs text-muted-foreground">
-                                {t('wizard.social_insurance.pl.note') || 'Enter the total amount of ZUS contributions you paid in Poland during the tax year.'}
+                                {tr('wizard.social_insurance.pl.note', 'Enter the total amount of ZUS contributions you paid in Poland during the tax year.')}
                             </p>
                         </div>
                     )}
@@ -999,32 +1049,42 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
     // --- FINANCIAL ASSISTANCE ---
     if (stepId === 'financial_assistance') {
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
-        const currency = countryCode === 'PL' ? 'PLN' : 'EUR';
+        const normalizedCountryCode = countryCode.toUpperCase();
+        const currency = normalizedCountryCode === 'PL' ? 'PLN' : 'EUR';
         
         // Get country-specific translations
-        const titleKey = countryCode === 'PL' 
-            ? 'wizard.financial_assistance.pl.title' 
-            : 'wizard.financial_assistance.bg.title';
-        const descKey = countryCode === 'PL'
+        const titleKey = normalizedCountryCode === 'PL'
+            ? 'wizard.financial_assistance.pl.title'
+            : normalizedCountryCode === 'BG'
+                ? 'wizard.financial_assistance.bg.title'
+                : '';
+        const descKey = normalizedCountryCode === 'PL'
             ? 'wizard.financial_assistance.pl.desc'
-            : 'wizard.financial_assistance.bg.desc';
+            : normalizedCountryCode === 'BG'
+                ? 'wizard.financial_assistance.bg.desc'
+                : '';
+
+        const fallbackTitle = 'Фінансова допомога';
+        const fallbackDesc = normalizedCountryCode === 'PL'
+            ? 'Чи отримували ви фінансову допомогу в Польщі?'
+            : normalizedCountryCode === 'BG'
+                ? 'Чи отримували ви фінансову допомогу?'
+                : `Чи отримували ви фінансову допомогу у ${normalizedCountryCode}?`;
         
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div>
                     <h3 className="text-xl font-medium mb-2">
-                        {t(titleKey) || 'Financial Assistance'}
+                        {titleKey ? tr(titleKey, fallbackTitle) : fallbackTitle}
                     </h3>
                     <p className="text-muted-foreground">
-                        {t(descKey) || (countryCode === 'PL' 
-                            ? 'Did you receive any financial assistance in Poland?' 
-                            : 'Did you receive any financial assistance?')}
+                        {descKey ? tr(descKey, fallbackDesc) : fallbackDesc}
                     </p>
                 </div>
                 <Card className="p-6 space-y-4">
                     <div className="flex items-center justify-between">
                         <Label className="text-base">
-                            {t('wizard.financial_assistance.governmentAid') || 'Чи отримували державну допомогу?'}
+                            {tr('wizard.financial_assistance.governmentAid', 'Чи отримували державну допомогу?')}
                         </Label>
                         <Switch
                             checked={profile.financialAssistance?.receivedGovernmentAid || false}
@@ -1042,14 +1102,13 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         <div className="pt-2 space-y-3 animate-in fade-in">
                             <div className="space-y-2">
                                 <Label className="text-sm">
-                                    {t('wizard.financial_assistance.governmentAidAmount') || `Сума держдопомоги (${currency})`}
+                                    {tr('wizard.financial_assistance.governmentAidAmount', `Сума держдопомоги (${currency})`)}
                                 </Label>
                                 <Input
                                     type="number"
                                     placeholder="0"
                                     min="0"
-                                    value={profile.financialAssistance?.governmentAidDetails?.reduce((sum, d) => sum + (d.amount || 0), 0) || 
-                                           profile.financialAssistance?.transferDetails?.reduce((sum, d) => sum + (d.amount || 0), 0) || ''}
+                                    value={profile.financialAssistance?.governmentAidDetails?.reduce((sum, d) => sum + (d.amount || 0), 0) || ''}
                                     onChange={(e) => {
                                         const amount = parseFloat(e.target.value) || 0;
                                         setProfile(p => ({
@@ -1071,7 +1130,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                     <div className="flex items-center justify-between pt-2 border-t">
                         <Label className="text-base">
-                            {t('wizard.financial_assistance.transfers') || 'Чи отримували перекази від родичів/друзів?'}
+                            {tr('wizard.financial_assistance.transfers', 'Чи отримували перекази від родичів/друзів?')}
                         </Label>
                         <Switch
                             checked={profile.financialAssistance?.receivedTransfers || false}
@@ -1089,7 +1148,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         <div className="pt-2 space-y-3 animate-in fade-in">
                             <div className="space-y-2">
                                 <Label className="text-sm">
-                                    {t('wizard.financial_assistance.transferAmount') || `Сума переказів (${currency})`}
+                                    {tr('wizard.financial_assistance.transferAmount', `Сума переказів (${currency})`)}
                                 </Label>
                                 <Input
                                     type="number"
@@ -1117,7 +1176,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                     <div className="flex items-center justify-between pt-2 border-t">
                         <Label className="text-base">
-                            {t('wizard.financial_assistance.humanitarian') || 'Чи отримували гуманітарну допомогу?'}
+                            {tr('wizard.financial_assistance.humanitarian', 'Чи отримували гуманітарну допомогу?')}
                         </Label>
                         <Switch
                             checked={profile.financialAssistance?.receivedHumanitarianAid || false}
@@ -1132,7 +1191,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     </div>
 
                     <p className="text-xs text-muted-foreground pt-2">
-                        {t('wizard.financial_assistance.note') || 'Цей крок необовʼязковий. Якщо не отримували допомогу — можете пропустити.'}
+                        {tr('wizard.financial_assistance.note', 'Цей крок необовʼязковий. Якщо не отримували допомогу — можете пропустити.')}
                     </p>
                 </Card>
             </div>

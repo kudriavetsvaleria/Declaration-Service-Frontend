@@ -116,7 +116,7 @@ export function WizardShell() {
             {/* Sidebar / Question Tree - Desktop */}
             <div className="hidden md:block w-80 p-6 border-r border-border h-screen sticky top-0 overflow-y-auto bg-muted/10">
                 <div className="mb-8">
-                    <h2 className="text-lg font-bold mb-2">My Tax Journey</h2>
+                    <h2 className="text-lg font-bold mb-2">{t('wizard.myTaxJourney') || 'Мій податковий шлях'}</h2>
                 </div>
                 <QuestionTree
                     nodes={treeNodes}
@@ -126,9 +126,9 @@ export function WizardShell() {
 
             {/* Mobile Header / Sidebar Toggle */}
             <div className="md:hidden flex items-center justify-between p-4 border-b bg-card">
-                <h1 className="font-semibold">Tax Wizard</h1>
+                <h1 className="font-semibold">{t('wizard.taxWizard') || 'Податковий майстер'}</h1>
                 <Button variant="outline" size="sm" onClick={() => setIsSidebarOpen(!isSidebarOpen)}>
-                    {isSidebarOpen ? 'Close Menu' : 'Menu'}
+                    {isSidebarOpen ? (t('common.closeMenu') || 'Закрити меню') : (t('common.menu') || 'Меню')}
                 </Button>
             </div>
 
@@ -136,8 +136,8 @@ export function WizardShell() {
             {isSidebarOpen && (
                 <div className="md:hidden fixed inset-0 z-50 bg-background/95 p-6 overflow-y-auto">
                     <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-lg font-bold">Progress</h2>
-                        <Button variant="ghost" onClick={() => setIsSidebarOpen(false)}>Close</Button>
+                        <h2 className="text-lg font-bold">{t('wizard.progress') || 'Прогрес'}</h2>
+                        <Button variant="ghost" onClick={() => setIsSidebarOpen(false)}>{t('common.close') || 'Закрити'}</Button>
                     </div>
                     <QuestionTree
                         nodes={treeNodes}
@@ -156,7 +156,7 @@ export function WizardShell() {
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm" onClick={handleSave}>
                             <Save className="w-4 h-4 mr-2" />
-                            Save Draft
+                            {t('common.saveDraft') || 'Зберегти чернетку'}
                         </Button>
                     </div>
                 </header>
@@ -188,7 +188,7 @@ export function WizardShell() {
                                 stepId={currentStepId}
                             />
                         ) : (
-                            <div>Step Component Not Found for {currentStepId}</div>
+                            <div>{(t('wizard.stepNotFound') || 'Компонент кроку не знайдено: ') + currentStepId}</div>
                         )}
                     </Card>
                 </main>
@@ -202,7 +202,7 @@ export function WizardShell() {
                             disabled={!getPreviousStep(currentStepId, profile)}
                         >
                             <ArrowLeft className="w-4 h-4 mr-2" />
-                            Back
+                            {t('common.back') || 'Назад'}
                         </Button>
 
                         {!currentStepId.includes('summary') && (
@@ -210,7 +210,7 @@ export function WizardShell() {
                                 onClick={handleNext}
                                 disabled={!isStepValid(currentStepId, profile)}
                             >
-                                Next
+                                {t('common.next') || 'Далі'}
                                 <ArrowRight className="w-4 h-4 ml-2" />
                             </Button>
                         )}

@@ -25,6 +25,7 @@ const COUNTRIES = getSupportedCountries().map(code => ({
 export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
     const [open, setOpen] = useState(false);
+    const supportedCountriesText = COUNTRIES.map(c => c.label).join(', ');
 
     const updatePeriod = (index: number, field: string, value: string, type: 'residence' | 'work') => {
         setProfile(prev => {
@@ -74,7 +75,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                 <div>
                     <h3 className="text-xl font-medium mb-2">{t('wizard.residence_country.title') || "Країна податкової резидентності"}</h3>
                     <p className="text-muted-foreground">
-                        {t('wizard.residence_country.subtitle') || "Оберіть країну для подання декларації. Підтримуються: Болгарія, Польща."}
+                        {`Оберіть країну для подання декларації. Підтримуються: ${supportedCountriesText}.`}
                     </p>
                 </div>
 
@@ -156,21 +157,64 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
     if (stepId === 'residence_status') {
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
         const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
-        
-        const statusOptions = countryCode === 'PL' ? [
-            { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.pl.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.pl.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-            { value: 'EU_CITIZEN', label: t('wizard.residence_status.pl.EU_CITIZEN') || 'Громадянин ЄС' },
-            { value: 'WORK_PERMIT', label: t('wizard.residence_status.pl.WORK_PERMIT') || 'Робочий дозвіл' },
-            { value: 'BUSINESS_VISA', label: t('wizard.residence_status.pl.BUSINESS_VISA') || 'Бізнес-віза' },
-            { value: 'OTHER', label: t('wizard.residence_status.pl.OTHER') || 'Інше' }
-        ] : [
-            { value: 'TEMPORARY_PROTECTION', label: t('wizard.residence_status.bg.TEMPORARY_PROTECTION') || 'Тимчасова захист' },
-            { value: 'WORK_VISA', label: t('wizard.residence_status.bg.WORK_VISA') || 'Робоча віза' },
-            { value: 'FAMILY_VISA', label: t('wizard.residence_status.bg.FAMILY_VISA') || 'Віза для возз\'єднання сім\'ї' },
-            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.bg.PERMANENT_RESIDENCE') || 'Постійне резидентство' },
-            { value: 'OTHER', label: t('wizard.residence_status.bg.OTHER') || 'Інше' }
+
+        const statusOptionsByCountry: Record<string, Array<{ value: string; label: string }>> = {
+            PL: [
+                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.pl.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.pl.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+                { value: 'EU_CITIZEN', label: t('wizard.residence_status.pl.EU_CITIZEN') || 'Громадянин ЄС' },
+                { value: 'WORK_PERMIT', label: t('wizard.residence_status.pl.WORK_PERMIT') || 'Робочий дозвіл' },
+                { value: 'BUSINESS_VISA', label: t('wizard.residence_status.pl.BUSINESS_VISA') || 'Бізнес-віза' },
+                { value: 'OTHER', label: t('wizard.residence_status.pl.OTHER') || 'Інше' }
+            ],
+            BG: [
+                { value: 'TEMPORARY_PROTECTION', label: t('wizard.residence_status.bg.TEMPORARY_PROTECTION') || 'Тимчасовий захист' },
+                { value: 'WORK_VISA', label: t('wizard.residence_status.bg.WORK_VISA') || 'Робоча віза' },
+                { value: 'FAMILY_VISA', label: t('wizard.residence_status.bg.FAMILY_VISA') || 'Віза для возз\'єднання сім\'ї' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.bg.PERMANENT_RESIDENCE') || 'Постійне резидентство' },
+                { value: 'OTHER', label: t('wizard.residence_status.bg.OTHER') || 'Інше' }
+            ],
+            DE: [
+                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.de.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.de.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+                { value: 'WORK_PERMIT', label: t('wizard.residence_status.de.WORK_PERMIT') || 'Робочий дозвіл' },
+                { value: 'EU_CITIZEN', label: t('wizard.residence_status.de.EU_CITIZEN') || 'Громадянин ЄС' },
+                { value: 'OTHER', label: t('wizard.residence_status.de.OTHER') || 'Інше' }
+            ],
+            ES: [
+                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.es.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.es.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+                { value: 'WORK_PERMIT', label: t('wizard.residence_status.es.WORK_PERMIT') || 'Робочий дозвіл' },
+                { value: 'EU_CITIZEN', label: t('wizard.residence_status.es.EU_CITIZEN') || 'Громадянин ЄС' },
+                { value: 'FAMILY_VISA', label: t('wizard.residence_status.es.FAMILY_VISA') || 'Сімейна віза' },
+                { value: 'BUSINESS_VISA', label: t('wizard.residence_status.es.BUSINESS_VISA') || 'Бізнес-віза' },
+                { value: 'OTHER', label: t('wizard.residence_status.es.OTHER') || 'Інше' }
+            ],
+            FR: [
+                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.fr.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.fr.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+                { value: 'WORK_PERMIT', label: t('wizard.residence_status.fr.WORK_PERMIT') || 'Робочий дозвіл' },
+                { value: 'EU_CITIZEN', label: t('wizard.residence_status.fr.EU_CITIZEN') || 'Громадянин ЄС' },
+                { value: 'OTHER', label: t('wizard.residence_status.fr.OTHER') || 'Інше' }
+            ],
+            CZ: [
+                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.cz.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.cz.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+                { value: 'WORK_PERMIT', label: t('wizard.residence_status.cz.WORK_PERMIT') || 'Робочий дозвіл' },
+                { value: 'EU_CITIZEN', label: t('wizard.residence_status.cz.EU_CITIZEN') || 'Громадянин ЄС' },
+                { value: 'OTHER', label: t('wizard.residence_status.cz.OTHER') || 'Інше' }
+            ],
+        };
+
+        const genericStatusOptions = [
+            { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.generic.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.generic.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+            { value: 'WORK_PERMIT', label: t('wizard.residence_status.generic.WORK_PERMIT') || 'Робочий дозвіл / віза' },
+            { value: 'EU_CITIZEN', label: t('wizard.residence_status.generic.EU_CITIZEN') || 'Громадянин ЄС' },
+            { value: 'OTHER', label: t('wizard.residence_status.generic.OTHER') || 'Інше' }
         ];
+
+        const statusOptions = statusOptionsByCountry[countryCode] || genericStatusOptions;
 
         return (
             <div className="space-y-6 animate-in fade-in">
@@ -226,10 +270,17 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
 
     // --- STEP 3: TAX YEAR ---
     if (stepId === 'residence_year') {
-        const years = [
-            { value: 2024, label: '2024', desc: t('wizard.residence_year.current') || 'Поточний податковий рік (дедлайн: квітень 2025)' },
-            { value: 2023, label: '2023', desc: t('wizard.residence_year.previous') || 'Попередній рік (прострочена подача)' }
-        ];
+        const currentYear = new Date().getFullYear();
+        const years = Array.from({ length: 4 }, (_, i) => {
+            const year = currentYear - i;
+            return {
+                value: year,
+                label: String(year),
+                desc: i === 0
+                    ? (t('wizard.residence_year.current') || 'Поточний податковий рік')
+                    : (t('wizard.residence_year.previous') || 'Попередній рік')
+            };
+        });
 
         return (
             <div className="space-y-6 animate-in fade-in">

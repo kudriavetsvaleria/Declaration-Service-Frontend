@@ -1,4 +1,5 @@
 import { TaxProfile } from './types';
+import { CalculationConfidence, assessCalculationConfidence } from './confidence';
 
 export interface TaxCalculationResult {
     totalIncomeBGN: number;
@@ -29,6 +30,7 @@ export interface TaxCalculationResult {
     // Early filing discount
     earlyFilingDiscount: number;
     finalTaxDue: number; // After all deductions and discounts
+    calculationConfidence: CalculationConfidence;
 }
 
 const EXCHANGE_RATES: Record<string, number> = {
@@ -50,6 +52,7 @@ const EMPLOYER_PAID_CATEGORIES = ['EMPLOYMENT', 'PENSION'];
 const NET_TO_GROSS_MULTIPLIER = 1.358;
 
 export function calculateTax(profile: TaxProfile): TaxCalculationResult {
+    const calculationConfidence = assessCalculationConfidence(profile);
     let totalIncomeBGN = 0;
     let taxPaidBGN = 0;
     let employerPaidTaxBGN = 0; // Tax already paid by employer
@@ -238,7 +241,8 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         interestTax,
         propertySaleTax,
         earlyFilingDiscount,
-        finalTaxDue: remainingTaxBGN
+        finalTaxDue: remainingTaxBGN,
+        calculationConfidence
     };
 }
 

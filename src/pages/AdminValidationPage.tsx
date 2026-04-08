@@ -14,10 +14,12 @@ type ValidationRow = {
   siteTax: number;
   delta: number;
   status: "PASS" | "WARN" | "FAIL";
+  confidence: "HIGH" | "MEDIUM" | "LOW";
+  confidenceReasons: string[];
 };
 
 function toCsv(rows: ValidationRow[]): string {
-  const header = ["country", "taxYear", "caseId", "title", "manual", "system", "delta", "tolerance", "status"];
+  const header = ["country", "taxYear", "caseId", "title", "manual", "system", "delta", "tolerance", "status", "confidence", "confidenceReasons"];
   const data = rows.map((r) => [
     r.item.countryCode,
     r.item.taxYear.toString(),
@@ -28,6 +30,8 @@ function toCsv(rows: ValidationRow[]): string {
     r.delta.toFixed(2),
     r.item.manual.tolerance.toFixed(2),
     r.status,
+    r.confidence,
+    r.confidenceReasons.join(" | "),
   ]);
 
   const escaped = [header, ...data].map((line) =>
@@ -66,7 +70,14 @@ export function AdminValidationPage() {
       const absDelta = Math.abs(delta);
       const status: ValidationRow["status"] =
         absDelta <= item.manual.tolerance ? "PASS" : absDelta <= item.manual.tolerance * 2 ? "WARN" : "FAIL";
-      return { item, siteTax, delta, status };
+      return {
+        item,
+        siteTax,
+        delta,
+        status,
+        confidence: system.calculationConfidence.level,
+        confidenceReasons: system.calculationConfidence.reasons,
+      };
     });
   }, [country, runNonce]);
 
@@ -105,6 +116,8 @@ export function AdminValidationPage() {
         delta: Number(r.delta.toFixed(2)),
         tolerance: r.item.manual.tolerance,
         status: r.status,
+        confidence: r.confidence,
+        confidenceReasons: r.confidenceReasons,
       })),
     };
     downloadFile(JSON.stringify(payload, null, 2), `validation-report-${country}-${Date.now()}.json`, "application/json");
@@ -176,7 +189,7 @@ export function AdminValidationPage() {
       </Card>
 
       <div className="space-y-4">
-        {rows.map(({ item, siteTax, delta, status }) => (
+        {rows.map(({ item, siteTax, delta, status, confidence, confidenceReasons }) => (
           <Card key={item.id} className="p-4 border border-border">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -210,6 +223,22 @@ export function AdminValidationPage() {
                 </p>
                 <p className="text-xs text-muted-foreground mt-1">Допуск: {formatCurrency(item.manual.tolerance, item.manual.currency)}</p>
               </div>
+            </div>
+
+            <div className="mt-3 p-3 border rounded bg-muted/40 text-sm">
+              <p className="text-muted-foreground">Calculation confidence</p>
+              <p
+                className={`font-semibold ${
+                  confidence === "HIGH" ? "text-green-700" : confidence === "MEDIUM" ? "text-yellow-700" : "text-red-700"
+                }`}
+              >
+                {confidence}
+              </p>
+              <ul className="mt-1 list-disc list-inside text-muted-foreground space-y-1">
+                {confidenceReasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
             </div>
 
             <div className="mt-3">
