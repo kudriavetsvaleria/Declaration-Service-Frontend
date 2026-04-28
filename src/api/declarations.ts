@@ -1,4 +1,6 @@
 import { api } from "./http";
+import type { TaxProfile } from "@/lib/tax/types";
+import type { TaxCalculationResult } from "@/lib/tax/calculations";
 
 export type DeclarationDto = {
   id: string;
@@ -46,6 +48,20 @@ export function updateDeclaration(id: string, req: UpdateDeclarationRequest) {
 export function submitDeclaration(id: string) {
   return api<DeclarationDto>(`/api/v1/declarations/${id}/submit`, {
     method: "POST",
+  });
+}
+
+/**
+ * Calls the backend tax calculation engine.
+ * countryCode is inferred from profile.residencePeriods[0] when omitted.
+ */
+export function calculateTax(
+  profile: TaxProfile,
+  countryCode?: string
+): Promise<TaxCalculationResult> {
+  return api<TaxCalculationResult>("/api/v1/tax/calculate", {
+    method: "POST",
+    body: JSON.stringify({ profile, countryCode }),
   });
 }
 

@@ -46,15 +46,15 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-16">
-      <Card className="p-6 border border-border">
+    <div className="max-w-md mx-auto px-4 py-10 sm:py-16">
+      <Card className="p-5 sm:p-6 border border-border">
         <h1 className="text-2xl font-semibold mb-2">Реєстрація</h1>
         <p className="text-sm text-muted-foreground mb-6">
           Створіть профіль для збереження історії декларацій.
         </p>
 
         <form className="space-y-4" onSubmit={onSubmit}>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-2">
               <Label htmlFor="firstName">Ім'я</Label>
               <Input

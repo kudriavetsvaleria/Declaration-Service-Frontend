@@ -1,46 +1,85 @@
 import React from 'react';
-import { cn } from '@/lib/utils';
-import { CheckCircle2, Circle, Lock, ArrowRightCircle } from 'lucide-react';
 import { WizardNodeDisplay, StepId } from '@/lib/wizard/types';
+
+interface WizardGroup {
+    id: string;
+    title: string;
+    steps: string[];
+}
 
 interface QuestionTreeProps {
     nodes: WizardNodeDisplay[];
     onNodeClick: (id: StepId) => void;
+    groups?: WizardGroup[];
 }
 
-export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick }) => {
+const GROUP_LABELS: Record<string, string> = {
+    residence: 'Проживання',
+    income: 'Доходи',
+    deductions: 'Вирахування',
+    summary: 'Підсумок',
+};
+
+export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick, groups }) => {
+    // Build a map: stepId → group title
+    const stepGroupMap = React.useMemo<Record<string, string>>(() => {
+        if (!groups) return {};
+        const map: Record<string, string> = {};
+        for (const g of groups) {
+            for (const s of g.steps) {
+                map[s] = GROUP_LABELS[g.id] || g.title;
+            }
+        }
+        return map;
+    }, [groups]);
+
+    let lastGroup = '';
+
     return (
-        <div className="space-y-1">
-            {nodes.map((node) => {
-                const isClickable = node.status === 'completed' || node.status === 'current';
+        <div>
+            {nodes.map((node, idx) => {
+                const isClickable =
+                    node.status === 'completed' ||
+                    node.status === 'current' ||
+                    node.status === 'conflict';
+
+                // Determine group header
+                const nodeGroup = groups ? (stepGroupMap[node.id] || '') : '';
+                const showGroupHeader = groups && nodeGroup && nodeGroup !== lastGroup;
+                if (showGroupHeader) lastGroup = nodeGroup;
+
+                // Bullet content
+                const bulletContent =
+                    node.status === 'completed' ? '✓' :
+                    node.status === 'conflict'  ? '!' :
+                    node.status === 'locked'    ? '·' :
+                    String(idx + 1);
+
+                const bulletClass = `ds-wiz-bullet ds-wiz-bullet--${node.status}`;
+
+                const nodeClass = [
+                    'ds-wiz-node',
+                    `ds-wiz-node--${node.status}`,
+                    isClickable ? 'ds-wiz-node--clickable' : '',
+                ].filter(Boolean).join(' ');
 
                 return (
-                    <div
-                        key={node.id}
-                        onClick={() => isClickable && onNodeClick(node.id)}
-                        className={cn(
-                            "group flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-all duration-200",
-                            node.status === 'current' && "bg-primary/10 text-primary font-medium",
-                            node.status === 'completed' && "text-muted-foreground hover:bg-muted/50 hover:text-foreground cursor-pointer",
-                            node.status === 'locked' && "text-muted-foreground/50 cursor-not-allowed",
-                            node.status === 'next' && "text-muted-foreground/80"
+                    <React.Fragment key={node.id}>
+                        {showGroupHeader && (
+                            <div className="ds-wiz-group">{nodeGroup}</div>
                         )}
-                    >
-                        <div className="flex-shrink-0">
-                            {node.status === 'completed' && <CheckCircle2 className="w-4 h-4 text-green-500" />}
-                            {node.status === 'current' && <Circle className="w-4 h-4 text-primary fill-primary/20 animate-pulse" />}
-                            {node.status === 'next' && <Circle className="w-4 h-4" />}
-                            {node.status === 'locked' && <Lock className="w-3 h-3" />}
+                        <div
+                            className={nodeClass}
+                            onClick={() => isClickable && onNodeClick(node.id)}
+                            title={node.title}
+                        >
+                            <div className={bulletClass}>{bulletContent}</div>
+                            <span className="ds-wiz-node-title">{node.title}</span>
+                            {node.status === 'current' && (
+                                <div className="ds-wiz-node-dot" />
+                            )}
                         </div>
-
-                        <div className="flex-1 truncate">
-                            {node.title}
-                        </div>
-
-                        {node.status === 'current' && (
-                            <ArrowRightCircle className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        )}
-                    </div>
+                    </React.Fragment>
                 );
             })}
         </div>

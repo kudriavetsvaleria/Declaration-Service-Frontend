@@ -1,5 +1,6 @@
-import { TaxProfile } from './types';
+import { CalculationBreakdownItem, TaxProfile } from './types';
 import { CalculationConfidence, assessCalculationConfidence } from './confidence';
+import { analyzeDTT, DttResult } from './treaties';
 
 export interface TaxCalculationResult {
     totalIncomeBGN: number;
@@ -31,18 +32,44 @@ export interface TaxCalculationResult {
     earlyFilingDiscount: number;
     finalTaxDue: number; // After all deductions and discounts
     calculationConfidence: CalculationConfidence;
+    breakdown?: CalculationBreakdownItem[];
+    /** DTT analysis result (Ukraine ↔ EU host country) */
+    dtt?: DttResult;
 }
 
 const EXCHANGE_RATES: Record<string, number> = {
-    'EUR': 1, // EUR is now the base currency for Bulgaria
-    'USD': 0.92, // Approximate EUR/USD rate
-    'GBP': 1.18, // Approximate EUR/GBP rate
+    'BGN': 1,
+    'EUR': 1.95583, // Approximate BGN/EUR peg
+    'USD': 1.80, // Approximate BGN/USD rate
+    'GBP': 2.31, // Approximate BGN/GBP rate
+    'PLN': 0.45,
+    'UAH': 0.045,
+    'CZK': 0.078,
 };
 
-// Bulgarian Tax Constants (2024 approximations)
+// Bulgarian Tax Constants (2025)
 const TAX_RATE = 0.10; // 10% flat income tax
 const SOCIAL_SECURITY_RATE = 0.1318; // 13.18% employee portion (DOO)
 const HEALTH_INSURANCE_RATE = 0.032; // 3.2% employee portion (ZO)
+
+// Art. 38а ЗДДФЛ: bank deposit interest taxed at 8% final rate (no exempt threshold).
+const INTEREST_TAX_RATE = 0.08;
+
+/**
+ * Returns social security insurable income thresholds (monthly, BGN) for the given tax year.
+ * From 01.04.2025 both thresholds increased; use the annual weighted average.
+ */
+function getSocialSecurityThresholds(taxYear: number): { min: number; max: number } {
+    if (taxYear === 2025) {
+        // Q1 (Jan–Mar): min 933, max 3,750 — Q2–Q4 (Apr–Dec): min 1,077, max 4,130
+        return {
+            min: Math.round((3 * 933  + 9 * 1077) / 12), // ≈ 1,041 BGN/month weighted avg
+            max: Math.round((3 * 3750 + 9 * 4130) / 12)  // ≈ 4,035 BGN/month weighted avg
+        };
+    }
+    // 2024 and earlier
+    return { min: 933, max: 3750 };
+}
 
 // Categories where user enters NET income (employer pays taxes)
 const EMPLOYER_PAID_CATEGORIES = ['EMPLOYMENT', 'PENSION'];
@@ -51,20 +78,26 @@ const EMPLOYER_PAID_CATEGORIES = ['EMPLOYMENT', 'PENSION'];
 // Approx: Gross = Net / (1 - 0.1318 - 0.032 - 0.10) = Net / 0.7362 ≈ Net × 1.358
 const NET_TO_GROSS_MULTIPLIER = 1.358;
 
+function getPeriodMultiplier(period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+    if (period !== 'MONTH') return 1;
+    return Math.min(12, Math.max(1, monthsActive || 12));
+}
+
 export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
     let totalIncomeBGN = 0;
     let taxPaidBGN = 0;
     let employerPaidTaxBGN = 0; // Tax already paid by employer
     const currencyBreakdown: Record<string, number> = {};
+    const breakdown: CalculationBreakdownItem[] = [];
 
     // Aggregate all incomes with NET→GROSS conversion for employer-paid categories
     profile.incomes.forEach(income => {
-        const rate = EXCHANGE_RATES[income.currency || 'EUR'] || 1.0;
+        const rate = EXCHANGE_RATES[income.currency || 'BGN'] || 1.0;
         const isEmployerPaid = EMPLOYER_PAID_CATEGORIES.includes(income.category);
         
-        // Convert monthly amounts to annual (multiply by 12 if period is MONTH)
-        const periodMultiplier = income.period === 'MONTH' ? 12 : 1;
+        // Convert monthly amounts to annual using selected active months (default 12)
+        const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive);
         const annualAmount = (income.grossAmount || 0) * periodMultiplier;
 
         let grossBGN: number;
@@ -81,20 +114,39 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
             grossBGN = annualAmount * rate;
             // For non-employer-paid categories, add any tax that was withheld
             // Also convert taxWithheld period if needed
-            const taxPeriodMultiplier = income.period === 'MONTH' ? 12 : 1;
+            const taxPeriodMultiplier = getPeriodMultiplier(income.period, income.monthsActive);
             const paidBGN = (income.taxWithheld || 0) * taxPeriodMultiplier * rate;
             taxPaidBGN += paidBGN;
         }
 
         totalIncomeBGN += grossBGN;
 
-        const curr = income.currency || 'EUR';
+        const curr = income.currency || 'BGN';
         // Store annual amount in currency breakdown
         currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
     });
 
+    breakdown.push({
+        section: 'income',
+        label: 'Total gross income',
+        amount: totalIncomeBGN,
+        currency: 'BGN',
+        note: 'Converted from all entered currencies using country exchange rates.'
+    });
+
     // Add employer-paid tax to total tax paid
     taxPaidBGN += employerPaidTaxBGN;
+
+    if (employerPaidTaxBGN > 0) {
+        breakdown.push({
+            section: 'payment',
+            label: 'Employer-paid tax withheld',
+            amount: employerPaidTaxBGN,
+            rate: TAX_RATE,
+            currency: 'BGN',
+            note: 'Calculated from net income categories and included as already paid.'
+        });
+    }
 
     // Social Security & Health Insurance (employee's portion on gross income)
     // Applies to self-insured individuals or income from categories that require self-insurance
@@ -111,16 +163,15 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         const selfInsuredIncome = profile.incomes
             .filter(i => selfInsuredCategories.includes(i.category))
             .reduce((sum, i) => {
-                const rate = EXCHANGE_RATES[i.currency || 'EUR'] || 1.0;
-                const periodMultiplier = i.period === 'MONTH' ? 12 : 1;
+                const rate = EXCHANGE_RATES[i.currency || 'BGN'] || 1.0;
+                const periodMultiplier = getPeriodMultiplier(i.period, i.monthsActive);
                 return sum + (i.grossAmount || 0) * periodMultiplier * rate;
             }, 0);
 
-        // Bulgarian social security: minimum insurable income = 933 BGN/month (≈477 EUR), maximum = 3750 BGN/month (≈1918 EUR) (2024)
-        // For annual calculation, we use monthly average
+        // Bulgarian social security: minimum insurable income = 933 BGN/month, maximum = 3,750 BGN/month (2025)
+        // selfInsuredIncome is in BGN, so thresholds must also be in BGN.
         const MONTHS_IN_YEAR = 12;
-        const MIN_MONTHLY_INCOME = 477; // EUR (933 BGN ≈ 477 EUR)
-        const MAX_MONTHLY_INCOME = 1918; // EUR (3750 BGN ≈ 1918 EUR)
+        const { min: MIN_MONTHLY_INCOME, max: MAX_MONTHLY_INCOME } = getSocialSecurityThresholds(profile.taxYear);
         const monthlyAverage = selfInsuredIncome / MONTHS_IN_YEAR;
         
         // Apply min/max thresholds for social security calculation
@@ -142,6 +193,25 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
         socialSecurityBGN = Math.max(0, calculatedSocialSecurity - paidSocialSecurity);
         healthInsuranceBGN = Math.max(0, calculatedHealthInsurance - paidHealthInsurance);
+
+        breakdown.push({
+            section: 'social',
+            label: 'Social security contribution',
+            base: annualInsurableIncome,
+            rate: SOCIAL_SECURITY_RATE,
+            amount: socialSecurityBGN,
+            currency: 'BGN',
+            note: 'Calculated from monthly-average insurable income after deducting already paid contributions.'
+        });
+        breakdown.push({
+            section: 'social',
+            label: 'Health insurance contribution',
+            base: annualInsurableIncome,
+            rate: HEALTH_INSURANCE_RATE,
+            amount: healthInsuranceBGN,
+            currency: 'BGN',
+            note: 'Calculated on the same insurable base as social security.'
+        });
     }
 
     // Calculate special income taxes (dividends 5%, rent with 10% deduction, interest exemptions, property sale)
@@ -152,8 +222,8 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     let otherIncomeBGN = 0;
 
     profile.incomes.forEach(income => {
-        const rate = EXCHANGE_RATES[income.currency || 'EUR'] || 1.0;
-        const periodMultiplier = income.period === 'MONTH' ? 12 : 1;
+        const rate = EXCHANGE_RATES[income.currency || 'BGN'] || 1.0;
+        const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive);
         const incomeBGN = (income.grossAmount || 0) * periodMultiplier * rate;
 
         if (income.category === 'DIVIDEND') {
@@ -163,7 +233,24 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         } else if (income.category === 'INTEREST') {
             interestIncomeBGN += incomeBGN;
         } else if (income.category === 'PROPERTY_SALE') {
-            propertySaleIncomeBGN += incomeBGN;
+            // Derive exemption from new fields when available; fall back to manual isFinalTax flag.
+            // Art. 13 §1 pt.26 ЗДДФЛ: primary residence held ≥3 yrs → exempt.
+            // Art. 13 §1 pt.26а: up to 2 non-primary properties, each held ≥5 yrs → exempt.
+            const years = income.propertyHoldingYears;
+            let isExempt = !!income.isFinalTax;
+            if (income.propertySaleType !== undefined && years !== undefined) {
+                if (income.propertySaleType === 'RESIDENTIAL_PRIMARY' && years >= 3) isExempt = true;
+                else if (income.propertySaleType === 'RESIDENTIAL_OTHER' && years >= 5) isExempt = true;
+                else isExempt = false;
+            }
+            if (!isExempt) {
+                // Tax on gain: sale price minus purchase price (if provided).
+                const rate = EXCHANGE_RATES[income.currency || 'BGN'] || 1.0;
+                const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive);
+                const purchaseBGN = (income.propertyPurchasePrice || 0) * rate;
+                const gainBGN = Math.max(0, incomeBGN - purchaseBGN * periodMultiplier);
+                propertySaleIncomeBGN += gainBGN || incomeBGN;
+            }
         } else {
             otherIncomeBGN += incomeBGN;
         }
@@ -176,11 +263,8 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     const rentAfterDeduction = rentIncomeBGN * 0.90; // 10% standard deduction
     const rentTax = rentAfterDeduction * TAX_RATE;
 
-    // Interest: Tax-free up to certain amount (typically 1000 BGN per year), then 10% tax
-    // For Bulgaria, interest from bank deposits is usually tax-free up to a limit
-    const INTEREST_TAX_FREE_LIMIT = 500; // EUR per year (1000 BGN ≈ 500 EUR)
-    const taxableInterest = Math.max(0, interestIncomeBGN - INTEREST_TAX_FREE_LIMIT);
-    const interestTax = taxableInterest * TAX_RATE;
+    // Interest: Art. 38а ЗДДФЛ — 8% final tax, no exempt threshold.
+    const interestTax = interestIncomeBGN * INTEREST_TAX_RATE;
 
     // Property Sale: 10% tax, but may have exemptions for primary residence held >3 years
     // For now, apply standard 10% tax (exemptions should be handled via income flags)
@@ -198,21 +282,34 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     const appliedDeduction = Math.min(deductions.total, maxAllowedDeduction);
     const totalTaxableIncomeBGN = Math.max(0, regularTaxableIncome - appliedDeduction);
 
+    breakdown.push({
+        section: 'deduction',
+        label: 'Children / disability / mortgage / education / voluntary / donations / renovation',
+        base: regularTaxableIncome,
+        amount: appliedDeduction,
+        currency: 'BGN',
+        note: `Applied deduction limited to 50% of regular taxable income (${maxAllowedDeduction.toFixed(2)} BGN max).`
+    });
+
     // Recalculate regular tax on reduced taxable income
     const estimatedTaxBGN = (totalTaxableIncomeBGN * TAX_RATE) + dividendTax + rentTax + interestTax + propertySaleTax;
 
-    // Early filing discount (5% if filing before March 31, max 250 EUR)
-    // Check if filing date is before deadline (if provided in profile)
-    let earlyFilingDiscount = 0;
-    if (profile.deductions.earlyFilingDiscount) {
-        // If filing date is provided, check it; otherwise assume early filing if flag is set
-        const filingDate = new Date(); // Current date (should be from profile if available)
-        const deadlineDate = new Date(`${profile.taxYear + 1}-03-31`);
-        
-        if (filingDate <= deadlineDate) {
-            earlyFilingDiscount = Math.min(estimatedTaxBGN * 0.05, 500);
-        }
-    }
+    breakdown.push({
+        section: 'tax',
+        label: 'Standard PIT',
+        base: totalTaxableIncomeBGN,
+        rate: TAX_RATE,
+        amount: totalTaxableIncomeBGN * TAX_RATE,
+        currency: 'BGN'
+    });
+    if (dividendTax > 0) breakdown.push({ section: 'tax', label: 'Dividend tax', base: dividendIncomeBGN, rate: 0.05, amount: dividendTax, currency: 'BGN' });
+    if (rentTax > 0) breakdown.push({ section: 'tax', label: 'Rent tax', base: rentAfterDeduction, rate: TAX_RATE, amount: rentTax, currency: 'BGN', note: '10% standard rent deduction applied before tax.' });
+    if (interestTax > 0) breakdown.push({ section: 'tax', label: 'Interest tax', base: interestIncomeBGN, rate: INTEREST_TAX_RATE, amount: interestTax, currency: 'BGN', note: `Art. 38а ЗДДФЛ: 8% final rate on bank deposit interest (rate effective since 2013; applies to tax year ${profile.taxYear}). No exempt threshold. Verify the current rate at vap.bg or nra.bg before filing.` });
+    if (propertySaleTax > 0) breakdown.push({ section: 'tax', label: 'Property sale tax', base: propertySaleIncomeBGN, rate: TAX_RATE, amount: propertySaleTax, currency: 'BGN', note: 'Sales marked as exempt (primary residence >3 yrs or ≤2 properties >5 yrs) are excluded.' });
+
+    // Early filing question has been removed from wizard flow.
+    // Keep discount disabled to avoid stale-draft flags affecting results.
+    const earlyFilingDiscount = 0;
 
     // Final tax after discount
     const finalTaxAfterDiscount = Math.max(0, estimatedTaxBGN - earlyFilingDiscount);
@@ -222,11 +319,28 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     const overpayment = remainingTaxBGN < 0 ? Math.abs(remainingTaxBGN) : 0;
     if (remainingTaxBGN < 0) remainingTaxBGN = 0;
 
+    breakdown.push({
+        section: 'payment',
+        label: 'Tax already paid / withheld',
+        amount: taxPaidBGN,
+        currency: 'BGN',
+        note: 'Includes employer-paid tax and any withheld/paid tax entered by the user.'
+    });
+    breakdown.push({
+        section: 'summary',
+        label: 'Final tax due',
+        amount: remainingTaxBGN,
+        currency: 'BGN',
+        note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} BGN` : 'No overpayment.'
+    });
+
+    const dtt = analyzeDTT(profile, 'BG');
+
     return {
         totalIncomeBGN,
         socialSecurityBGN,
         healthInsuranceBGN,
-        totalTaxableIncomeBGN: totalTaxableIncomeBGN + dividendIncomeBGN + rentAfterDeduction + taxableInterest + propertySaleIncomeBGN,
+        totalTaxableIncomeBGN: totalTaxableIncomeBGN + dividendIncomeBGN + rentAfterDeduction + interestIncomeBGN + propertySaleIncomeBGN,
         estimatedTaxBGN,
         taxPaidBGN,
         remainingTaxBGN,
@@ -234,7 +348,7 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         currencyBreakdown,
         deductions: {
             ...deductions,
-            total: appliedDeduction // Return applied deduction (with limit)
+            total: appliedDeduction
         },
         dividendTax,
         rentTax,
@@ -242,7 +356,9 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         propertySaleTax,
         earlyFilingDiscount,
         finalTaxDue: remainingTaxBGN,
-        calculationConfidence
+        calculationConfidence,
+        breakdown,
+        dtt
     };
 }
 
@@ -282,49 +398,43 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
         if (age === null) return false;
         if (age < 18) return true; // Under 18 always eligible
         if (age >= 18) {
-            // 18+ eligible only if (not working AND not studying) OR disabled
-            // Children who work AND study are NOT eligible (they are self-sufficient)
-            return (!child.isWorking && !child.isStudying) || child.isDisabled;
+            // 18+ eligible if studying full-time AND not working (Art. 22в ЗДДФЛ), or disabled.
+            return (!!child.isStudying && !child.isWorking) || !!child.isDisabled;
         }
         return false;
     });
 
     const childrenCount = eligibleChildren.length;
     let childrenDeduction = 0;
-    // Children deduction in EUR (converted from BGN: 600 BGN ≈ 300 EUR, 1200 BGN ≈ 600 EUR, 1800 BGN ≈ 900 EUR)
-    if (childrenCount === 1) childrenDeduction = 300;
-    else if (childrenCount === 2) childrenDeduction = 600;
-    else if (childrenCount >= 3) childrenDeduction = 900;
+    // Children: taxable income reduction of 6,000/12,000/18,000 BGN (2025, Art. 22v ЗДДФЛ).
+    // Tax savings = 600/1,200/1,800 BGN at 10% flat rate.
+    if (childrenCount === 1) childrenDeduction = 6000;
+    else if (childrenCount === 2) childrenDeduction = 12000;
+    else if (childrenCount >= 3) childrenDeduction = 18000;
 
-    // Additional deduction for disabled children (50% of base deduction per disabled child)
+    // Additional 12,000 BGN reduction per disabled child (Art. 22г ЗДДФЛ, 2025).
     const disabledChildrenCount = eligibleChildren.filter(c => c.isDisabled).length;
-    if (disabledChildrenCount > 0) {
-        const additionalPerDisabled = disabledChildrenCount === 1 ? 300 : 
-                                      disabledChildrenCount === 2 ? 600 : 900;
-        childrenDeduction += additionalPerDisabled;
-    }
+    childrenDeduction += disabledChildrenCount * 12000;
 
-    // Disability deduction (if 50%+ disability) in EUR
-    // According to Bulgarian tax law: 1000 BGN (≈500 EUR) for 50-79% disability, 2000 BGN (≈1000 EUR) for 80%+ disability
+    // Disability deduction: 7,920 BGN annual allowance for persons with 50%+ permanent disability (2025).
+    // Single flat amount regardless of exact disability percentage.
     let disabilityDeduction = 0;
     if (profile.deductions.hasDisability && profile.deductions.disabilityPercentage) {
-        if (profile.deductions.disabilityPercentage >= 80) {
-            disabilityDeduction = 1000; // 80%+ disability (2000 BGN ≈ 1000 EUR)
-        } else if (profile.deductions.disabilityPercentage >= 50) {
-            disabilityDeduction = 500; // 50-79% disability (1000 BGN ≈ 500 EUR)
+        if (profile.deductions.disabilityPercentage >= 50) {
+            disabilityDeduction = 7920; // BGN — Art. 18 ЗДДФЛ
         }
     }
 
-    // Mortgage interest deduction (for young families under 35, primary residence only)
+    // Mortgage interest deduction (for young families under 35, primary residence only).
+    // Cap: 10,000 BGN (Art. 22a ЗДДФЛ).
     const mortgageDeduction = (profile.deductions.mortgageInterest.hasMortgage &&
         profile.deductions.mortgageInterest.isYoungFamily &&
         profile.deductions.mortgageInterest.propertyType === 'PRIMARY')
-        ? Math.min(profile.deductions.mortgageInterest.interestPaid, 5000) // Usually capped (10000 BGN ≈ 5000 EUR)
+        ? Math.min(profile.deductions.mortgageInterest.interestPaid, 10000)
         : 0;
 
-    // Education expenses deduction
-    // In Bulgaria, education expenses are deductible up to a certain limit (typically 5000 BGN ≈ 2500 EUR per year)
-    const EDUCATION_DEDUCTION_LIMIT = 2500; // EUR per year (5000 BGN ≈ 2500 EUR)
+    // Education expenses: cap 5,000 BGN/year (Art. 22б ЗДДФЛ).
+    const EDUCATION_DEDUCTION_LIMIT = 5000; // BGN per year
     const educationDeduction = Math.min(
         profile.deductions.education.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0),
         EDUCATION_DEDUCTION_LIMIT
@@ -334,16 +444,23 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
     const voluntaryDeduction = profile.deductions.voluntaryContributions.pension +
         profile.deductions.voluntaryContributions.health;
 
-    // Charitable donations deduction (higher for public benefit organizations)
-    const donationsDeduction = profile.deductions.donations.reduce((sum, don) => {
-        // Public benefit organizations typically get higher deduction rate
-        const deductionRate = don.isPublicBenefit ? 0.50 : 0.30; // Example rates
-        return sum + (don.amount * deductionRate);
-    }, 0);
+    // Donations: Art. 22 ЗДДФЛ — deducted as % of annual taxable base, total cap 65%.
+    // Public benefit orgs (ЗЮЛНЦ): up to 15% of taxable base; other eligible orgs: up to 5%.
+    const publicBenefitTotal = profile.deductions.donations
+        .filter(d => d.isPublicBenefit)
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    const standardDonationsTotal = profile.deductions.donations
+        .filter(d => !d.isPublicBenefit)
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    const taxBase = Math.max(0, _taxableIncome);
+    const donationsDeduction = Math.min(
+        Math.min(publicBenefitTotal, taxBase * 0.15) + Math.min(standardDonationsTotal, taxBase * 0.05),
+        taxBase * 0.65
+    );
 
-    // Home renovation deduction (with contractor)
+    // Home renovation deduction (with contractor): cap 5,000 BGN (Art. 22д ЗДДФЛ).
     const renovationDeduction = profile.deductions.homeRenovation.hasRenovation
-        ? Math.min(profile.deductions.homeRenovation.amount, 2500) // Usually capped (5000 BGN ≈ 2500 EUR)
+        ? Math.min(profile.deductions.homeRenovation.amount, 5000)
         : 0;
 
     const total = childrenDeduction + disabilityDeduction + mortgageDeduction +

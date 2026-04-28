@@ -60,15 +60,15 @@ export const WIZARD_GROUPS = [
         id: 'deductions',
         title: 'Deductions & Credits',
         steps: [
-            'deductions_intro',
+            'deductions_credits',
+            'deductions_fop',
             'deductions_children',
             'deductions_disability',
             'deductions_mortgage',
             'deductions_education',
             'deductions_voluntary',
             'deductions_donations',
-            'deductions_renovation',
-            'deductions_early_filing'
+            'deductions_renovation'
         ] as StepId[]
     },
     {
@@ -90,10 +90,13 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'tax_regime': { id: 'tax_regime', title: 'Tax Regime' },
     'income_intro': { id: 'income_intro', title: 'Income Sources' },
     'income_list': { id: 'income_list', title: 'Manage Income' },
-    'assets_ukraine': { id: 'assets_ukraine', title: 'Assets in Ukraine' },
+    'assets_ukraine': { id: 'assets_ukraine', title: 'Foreign Assets Context' },
     'social_insurance': { id: 'social_insurance', title: 'Social Insurance' },
-    'financial_assistance': { id: 'financial_assistance', title: 'Financial Assistance' },
+    'financial_assistance': { id: 'financial_assistance', title: 'Benefits and Assistance' },
     'deductions_intro': { id: 'deductions_intro', title: 'Deductions Overview' },
+    'deductions_credits': { id: 'deductions_credits', title: 'Credits and Assets' },
+    'deductions_fop': { id: 'deductions_fop', title: 'FOP Details' },
+    'family_status': { id: 'family_status', title: 'Family Status' },
     'deductions_children': { id: 'deductions_children', title: 'Children Deductions' },
     'deductions_disability': { id: 'deductions_disability', title: 'Disability Deduction' },
     'deductions_mortgage': { id: 'deductions_mortgage', title: 'Mortgage Interest' },
@@ -165,7 +168,7 @@ export function isStepRelevant(stepId: StepId, profile: TaxProfile): boolean {
             case 'deductions_renovation':
                 return true;
             case 'deductions_early_filing':
-                return true;
+                return false;
             
             default:
                 return true;
@@ -209,27 +212,34 @@ export function getPreviousStep(currentStep: StepId, profile: TaxProfile): StepI
 }
 
 // LOGIC: Calculate Tree Status for UI
-export function getTreeNodes(currentStep: StepId, profile: TaxProfile): WizardNodeDisplay[] {
+export function getTreeNodes(currentStep: StepId, profile: TaxProfile, visitedSteps: StepId[] = []): WizardNodeDisplay[] {
     const nodes: WizardNodeDisplay[] = [];
     const groups = getWizardGroups(profile);
     const allSteps = groups.flatMap(g => g.steps) as StepId[];
     const currentIndex = allSteps.indexOf(currentStep);
+    const visitedSet = new Set<StepId>(visitedSteps);
+    visitedSet.add(currentStep);
+    const immediateNext = getNextStep(currentStep, profile);
 
     allSteps.forEach((stepId, index) => {
-        if (!isStepRelevant(stepId, profile)) return;
+        const relevant = isStepRelevant(stepId, profile);
+        const visited = visitedSet.has(stepId);
+
+        // Keep previously visited nodes visible even when they become irrelevant.
+        if (!relevant && !visited) return;
+
+        const potentiallyStale = visited && currentIndex >= 0 && index > currentIndex;
+        const hasConflict = visited && (!relevant || !isStepValid(stepId, profile) || potentiallyStale);
 
         let status: StepStatus = 'locked';
         if (stepId === currentStep) {
             status = 'current';
-        } else if (index < currentIndex) {
+        } else if (hasConflict) {
+            status = 'conflict';
+        } else if (visited) {
             status = 'completed';
-        } else if (index === currentIndex + 1 || getNextStep(currentStep, profile) === stepId) {
-            const immediateNext = getNextStep(currentStep, profile);
-            if (immediateNext === stepId) {
-                status = 'next';
-            } else {
-                status = 'locked';
-            }
+        } else if (relevant && immediateNext === stepId) {
+            status = 'next';
         }
 
         nodes.push({

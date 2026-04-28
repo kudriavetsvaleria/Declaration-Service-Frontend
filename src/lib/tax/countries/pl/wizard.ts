@@ -1,6 +1,15 @@
 // Poland Wizard Steps Configuration
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
+import {
+    hasChildren,
+    hasIncome,
+    hasUkraineContext,
+    isJointFiling,
+    shouldAskFinancialAssistance,
+    shouldAskFamilyStatus,
+    shouldAskSocialInsurance
+} from '../shared/wizard-rules';
 
 /**
  * Get wizard groups for Poland
@@ -43,10 +52,12 @@ export function getWizardGroupsPL(): WizardGroup[] {
             id: 'deductions',
             title: 'Deductions & Credits',
             steps: [
-                'deductions_intro',
+                'deductions_credits',
+                'family_status',
                 'deductions_children',
                 'deductions_spouse',
                 'deductions_dependents',
+                'deductions_disability',
                 'deductions_medical',
                 'deductions_education',
                 'deductions_internet',
@@ -70,41 +81,53 @@ export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
     switch (stepId) {
         case 'work_mismatch_details':
             return !!profile.hasWorkLocationMismatch;
+
+        case 'income_list':
+            return hasIncome(profile);
+
+        case 'assets_ukraine':
+            return hasUkraineContext(profile);
+
+        case 'social_insurance':
+            return shouldAskSocialInsurance(profile);
+
+        case 'financial_assistance':
+            return shouldAskFinancialAssistance(profile);
         
         case 'tax_class':
-            // Always show - required for Poland
             return true;
         
         case 'tax_regime':
-            // Always show - required for Poland
+            return true;
+        
+        case 'family_status':
+            return shouldAskFamilyStatus();
+        
+        case 'deductions_disability':
             return true;
         
         case 'deductions_spouse':
-            // Show if married (tax class III or IV)
-            return profile.taxClass === 'KLASA_III' || profile.taxClass === 'KLASA_IV' || profile.filingMode === 'JOINT_SPOUSE';
+            return profile.taxClass === 'KLASA_III' || profile.taxClass === 'KLASA_IV' || isJointFiling(profile);
         
         case 'deductions_dependents':
-            // Always show - user can skip if no dependents
             return true;
         
         case 'deductions_medical':
-            // Always show - user can skip if no medical expenses
             return true;
         
         case 'deductions_internet':
-            // Show if has children
-            return profile.deductions.children.length > 0;
+            return hasChildren(profile);
         
         case 'deductions_pension':
-            // Always show - user can skip if no pension contributions
             return true;
-        
-        // Standard deduction steps
+
+        case 'deductions_fop':
+            return false;
+
         case 'deductions_children':
-        case 'deductions_disability':
-        case 'deductions_mortgage':
         case 'deductions_education':
         case 'deductions_donations':
+        case 'deductions_mortgage':
             return true;
         
         default:

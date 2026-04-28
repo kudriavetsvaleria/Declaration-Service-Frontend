@@ -53,7 +53,9 @@ export function determineObligationsPL(
     const FREE_AMOUNT = PL_TAX_CONFIG.thresholds.freeAmount;
     const totalIncome = profile.incomes.reduce((sum, i) => {
         const rate = (PL_TAX_CONFIG.exchangeRates as Record<string, number>)[i.currency || 'PLN'] || 1;
-        const periodMultiplier = i.period === 'MONTH' ? 12 : 1;
+        const periodMultiplier = i.period === 'MONTH'
+            ? Math.min(12, Math.max(1, i.monthsActive || 12))
+            : 1;
         return sum + (i.grossAmount || 0) * periodMultiplier * rate;
     }, 0);
 

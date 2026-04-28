@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { StepProps } from '@/lib/wizard/types';
-import { Plus, Trash2, Check, ChevronsUpDown } from 'lucide-react';
+import { Plus, Trash2, Check, ChevronsUpDown, Info } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card } from '@/components/ui/card';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 // Supported countries with implemented tax systems
 // Country-specific rules are in: src/lib/tax/countries/{countryCode}/
@@ -26,6 +27,14 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
     const { t } = useLanguage();
     const [open, setOpen] = useState(false);
     const supportedCountriesText = COUNTRIES.map(c => c.label).join(', ');
+
+    const updateDateYear = (dateValue: string, year: number): string => {
+        if (!dateValue || !dateValue.includes('-')) {
+            return `${year}-01-01`;
+        }
+        const [, month = '01', day = '01'] = dateValue.split('-');
+        return `${year}-${month}-${day}`;
+    };
 
     const updatePeriod = (index: number, field: string, value: string, type: 'residence' | 'work') => {
         setProfile(prev => {
@@ -56,6 +65,16 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         const currentCountry = profile.residencePeriods[0]?.country || '';
         
         const handleCountrySelect = (countryCode: string) => {
+            if (currentCountry && currentCountry !== countryCode) {
+                const confirmed = window.confirm(
+                    t('wizard.countryChangeConfirm') ||
+                    'Ви змінюєте країну. Усі відповіді після цього кроку буде скинуто. Продовжити?'
+                );
+                if (!confirmed) {
+                    return;
+                }
+            }
+
             setProfile(prev => {
                 // Replace existing country with new one (only one country allowed)
                 return {
@@ -73,7 +92,19 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_country.title') || "Країна податкової резидентності"}</h3>
+                    <h3 className="text-xl font-medium mb-2 inline-flex items-center gap-1.5">
+                        {t('wizard.residence_country.title') || "Країна податкової резидентності"}
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button type="button" className="text-slate-400 hover:text-slate-600">
+                                    <Info className="w-4 h-4" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                {t('wizard.help.taxResidenceCountry') || 'Tax residence country is the country where you usually pay personal income tax based on residence rules.'}
+                            </TooltipContent>
+                        </Tooltip>
+                    </h3>
                     <p className="text-muted-foreground">
                         {`Оберіть країну для подання декларації. Підтримуються: ${supportedCountriesText}.`}
                     </p>
@@ -197,12 +228,11 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                 { value: 'EU_CITIZEN', label: t('wizard.residence_status.fr.EU_CITIZEN') || 'Громадянин ЄС' },
                 { value: 'OTHER', label: t('wizard.residence_status.fr.OTHER') || 'Інше' }
             ],
-            CZ: [
-                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.cz.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.cz.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-                { value: 'WORK_PERMIT', label: t('wizard.residence_status.cz.WORK_PERMIT') || 'Робочий дозвіл' },
-                { value: 'EU_CITIZEN', label: t('wizard.residence_status.cz.EU_CITIZEN') || 'Громадянин ЄС' },
-                { value: 'OTHER', label: t('wizard.residence_status.cz.OTHER') || 'Інше' }
+            UA: [
+                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.ua.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
+                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.ua.PERMANENT_RESIDENCE') || 'Постійне проживання' },
+                { value: 'WORK_PERMIT', label: t('wizard.residence_status.ua.WORK_PERMIT') || 'Робочий дозвіл' },
+                { value: 'OTHER', label: t('wizard.residence_status.ua.OTHER') || 'Інше' }
             ],
         };
 
@@ -294,7 +324,20 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                         <Card
                             key={year.value}
                             className={`p-4 cursor-pointer border-2 transition-all ${profile.taxYear === year.value ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
-                            onClick={() => setProfile(p => ({ ...p, taxYear: year.value }))}
+                            onClick={() => setProfile(p => ({
+                                ...p,
+                                taxYear: year.value,
+                                residencePeriods: p.residencePeriods.map(period => ({
+                                    ...period,
+                                    start: updateDateYear(period.start, year.value),
+                                    end: updateDateYear(period.end, year.value)
+                                })),
+                                workPeriods: p.workPeriods.map(period => ({
+                                    ...period,
+                                    start: updateDateYear(period.start, year.value),
+                                    end: updateDateYear(period.end, year.value)
+                                }))
+                            }))}
                         >
                             <div className="flex items-center gap-3">
                                 <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${profile.taxYear === year.value ? 'border-primary' : 'border-muted-foreground'}`}>
@@ -453,7 +496,19 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.vital_interests.title') || "Центр життєвих інтересів"}</h3>
+                    <h3 className="text-xl font-medium mb-2 inline-flex items-center gap-1.5">
+                        {t('wizard.vital_interests.title') || "Центр життєвих інтересів"}
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button type="button" className="text-slate-400 hover:text-slate-600">
+                                    <Info className="w-4 h-4" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                {t('wizard.help.vitalInterests') || 'Center of vital interests means where your family, home, and main economic ties are strongest.'}
+                            </TooltipContent>
+                        </Tooltip>
+                    </h3>
                     <p className="text-muted-foreground">
                         {t('wizard.vital_interests.subtitle') || `Де був ваш центр життєвих інтересів у ${profile.taxYear}?`}
                     </p>
@@ -494,7 +549,19 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.tax_class.title') || 'Податковий клас'}</h3>
+                    <h3 className="text-xl font-medium mb-2 inline-flex items-center gap-1.5">
+                        {t('wizard.tax_class.title') || 'Податковий клас'}
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button type="button" className="text-slate-400 hover:text-slate-600">
+                                    <Info className="w-4 h-4" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                {t('wizard.help.taxClass') || 'Tax class affects withholding and final annual tax in Poland, especially for families and spouses.'}
+                            </TooltipContent>
+                        </Tooltip>
+                    </h3>
                     <p className="text-muted-foreground">{t('wizard.tax_class.subtitle') || 'Оберіть ваш податковий клас (тільки для Польщі)'}</p>
                 </div>
 
@@ -525,7 +592,19 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.tax_regime.title') || 'Податковий режим'}</h3>
+                    <h3 className="text-xl font-medium mb-2 inline-flex items-center gap-1.5">
+                        {t('wizard.tax_regime.title') || 'Податковий режим'}
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <button type="button" className="text-slate-400 hover:text-slate-600">
+                                    <Info className="w-4 h-4" />
+                                </button>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                {t('wizard.help.taxRegime') || 'Tax regime determines how your tax is calculated: progressive scale, flat rate, or lump-sum scheme.'}
+                            </TooltipContent>
+                        </Tooltip>
+                    </h3>
                     <p className="text-muted-foreground">{t('wizard.tax_regime.subtitle') || 'Оберіть ваш податковий режим (тільки для Польщі)'}</p>
                 </div>
 

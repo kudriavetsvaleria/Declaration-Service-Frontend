@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
@@ -153,7 +154,16 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     <div className="space-y-2">
                                         <Label className="text-sm font-semibold flex items-center gap-2">
                                             {t('wizard.deductions.hasDisability') || 'Has Disability (50%+)'}
-                                            <Info className="w-4 h-4 text-slate-400" />
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                        <Info className="w-4 h-4" />
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                    {t('wizard.help.childDisability') || 'Mark this if the child has officially confirmed disability. It may affect eligibility and deduction amount by country.'}
+                                                </TooltipContent>
+                                            </Tooltip>
                                         </Label>
                                         <div className="flex items-center space-x-2">
                                             <Switch
@@ -174,7 +184,16 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                             <div className="space-y-2">
                                                 <Label className="text-sm font-semibold flex items-center gap-2">
                                                     {t('wizard.deductions.isWorking') || 'Is the child working?'}
-                                                    <Info className="w-4 h-4 text-slate-400" />
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                <Info className="w-4 h-4" />
+                                                            </button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                            {t('wizard.help.childWorking') || 'For adult children, employment can reduce or remove deduction eligibility depending on country rules.'}
+                                                        </TooltipContent>
+                                                    </Tooltip>
                                                 </Label>
                                                 <div className="flex items-center space-x-2">
                                                     <Switch
@@ -189,7 +208,16 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                             <div className="space-y-2">
                                                 <Label className="text-sm font-semibold flex items-center gap-2">
                                                     {t('wizard.deductions.isStudying') || 'Is the child studying?'}
-                                                    <Info className="w-4 h-4 text-slate-400" />
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                <Info className="w-4 h-4" />
+                                                            </button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                            {t('wizard.help.childStudying') || 'For adult children, active studies can preserve deduction eligibility in many countries.'}
+                                                        </TooltipContent>
+                                                    </Tooltip>
                                                 </Label>
                                                 <div className="flex items-center space-x-2">
                                                     <Switch

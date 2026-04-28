@@ -1,7 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { User, FileText, Settings, LogOut, RefreshCw } from "lucide-react";
 import { useLanguage } from "../i18n/LanguageContext";
@@ -15,8 +12,30 @@ function formatMoney(value: number, currency: string): string {
   return new Intl.NumberFormat("uk-UA", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
 }
 
+const TABS = [
+  { id: 'data',         icon: User,     label: 'Профіль' },
+  { id: 'declarations', icon: FileText, label: 'Декларації' },
+  { id: 'settings',     icon: Settings, label: 'Налаштування' },
+] as const;
+
+type TabId = typeof TABS[number]['id'];
+
+const GLASS_CARD: React.CSSProperties = {
+  background: 'rgba(255,255,255,0.035)',
+  border: '1px solid rgba(255,255,255,0.08)',
+  borderRadius: 20,
+  backdropFilter: 'blur(8px)',
+};
+
+const DATA_FIELD: React.CSSProperties = {
+  background: 'rgba(255,255,255,0.04)',
+  border: '1px solid rgba(255,255,255,0.06)',
+  borderRadius: 12,
+  padding: '14px 16px',
+};
+
 export function ProfilePage() {
-  const [activeTab, setActiveTab] = useState<"data" | "declarations" | "settings">("data");
+  const [activeTab, setActiveTab] = useState<TabId>("data");
   const [declarations, setDeclarations] = useState<DeclarationDto[]>([]);
   const [loadingDeclarations, setLoadingDeclarations] = useState(false);
   const [openedCaseId, setOpenedCaseId] = useState<string | null>(null);
@@ -51,250 +70,324 @@ export function ProfilePage() {
     }
   }
 
-  useEffect(() => {
-    loadDeclarations();
-  }, []);
+  useEffect(() => { loadDeclarations(); }, []);
 
   return (
-    <div className="max-w-[1360px] mx-auto px-4 lg:px-6 py-8 lg:py-10">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-foreground mb-2">Особистий кабінет</h1>
-        <p className="text-muted-foreground">Ваш профіль, історія декларацій та налаштування.</p>
-      </div>
+    <div className="dark" style={{ background: '#06101f', minHeight: '100vh' }}>
 
-      <div className="grid lg:grid-cols-12 gap-6 lg:gap-8">
-        <Card className="lg:col-span-3 h-fit p-4 space-y-2 lg:sticky lg:top-24 rounded-2xl border border-border/70 shadow-sm">
-          <Button
-            variant={activeTab === "data" ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => setActiveTab("data")}
-          >
-            <User className="w-4 h-4 mr-2" />
-            Профіль
-          </Button>
-          <Button
-            variant={activeTab === "declarations" ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => setActiveTab("declarations")}
-          >
-            <FileText className="w-4 h-4 mr-2" />
-            Історія декларацій
-          </Button>
-          <Button
-            variant={activeTab === "settings" ? "secondary" : "ghost"}
-            className="w-full justify-start"
-            onClick={() => setActiveTab("settings")}
-          >
-            <Settings className="w-4 h-4 mr-2" />
-            Налаштування
-          </Button>
-        </Card>
+      {/* Hero */}
+      <section style={{ position: 'relative', overflow: 'hidden', padding: '64px 0 48px' }}>
+        <div className="ds-hero-glow ds-hero-glow--1" />
+        <div className="ds-hero-glow ds-hero-glow--2" />
+        <div className="ds-container" style={{ position: 'relative', zIndex: 2 }}>
+          <p className="ds-label" style={{ textAlign: 'left', marginBottom: 10 }}>КАБІНЕТ</p>
+          <h1 style={{
+            fontFamily: "'Inter', sans-serif", fontWeight: 800,
+            fontSize: 'clamp(28px, 3.5vw, 44px)', lineHeight: 1.1,
+            letterSpacing: '-0.03em', color: '#f1f5f9', margin: '0 0 10px',
+          }}>
+            Особистий кабінет
+          </h1>
+          <p style={{ color: 'rgba(241,245,249,0.45)', fontSize: 16, margin: 0 }}>
+            Ваш профіль, історія декларацій та налаштування.
+          </p>
+        </div>
+      </section>
 
-        <div className="lg:col-span-9">
-          {activeTab === "data" && (
-            <Card className="p-8 bg-card border border-border/70 rounded-2xl shadow-sm space-y-4">
-              <h2 className="text-xl font-semibold">Дані користувача</h2>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-1">Ім'я</p>
-                  <p className="font-medium">{user?.firstName || "-"}</p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-1">Прізвище</p>
-                  <p className="font-medium">{user?.lastName || "-"}</p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-1">Email</p>
-                  <p className="font-medium">{user?.email || "-"}</p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <p className="text-sm text-muted-foreground mb-1">Роль</p>
-                  <p className="font-medium">{user?.role || "-"}</p>
-                </div>
-              </div>
-            </Card>
-          )}
+      {/* Layout */}
+      <div className="ds-container" style={{ paddingBottom: 80 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 20, alignItems: 'start' }}>
 
-          {activeTab === "declarations" && (
-            <Card className="p-8 bg-card border border-border/70 rounded-2xl shadow-sm">
-              <div className="flex flex-wrap gap-3 justify-between mb-6">
-                <h2 className="text-xl font-semibold flex items-center">
-                  <FileText className="w-5 h-5 mr-2 text-primary" />
-                  Історія декларацій
+          {/* Sidebar */}
+          <div style={{ ...GLASS_CARD, padding: '16px 12px', position: 'sticky', top: 88 }}>
+            {TABS.map(({ id, icon: Icon, label }) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => setActiveTab(id)}
+                  style={{
+                    width: '100%', display: 'flex', alignItems: 'center', gap: 10,
+                    padding: '11px 14px', borderRadius: 12, border: 'none', cursor: 'pointer',
+                    marginBottom: 4,
+                    background: active ? 'rgba(37,99,235,0.20)' : 'transparent',
+                    color: active ? '#93c5fd' : 'rgba(241,245,249,0.55)',
+                    fontSize: 14, fontWeight: active ? 700 : 500,
+                    transition: 'all 0.18s',
+                  }}
+                  onMouseEnter={e => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)'; }}
+                  onMouseLeave={e => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
+                >
+                  <Icon style={{ width: 16, height: 16, flexShrink: 0 }} />
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Content */}
+          <div>
+
+            {/* Profile Data Tab */}
+            {activeTab === "data" && (
+              <div style={{ ...GLASS_CARD, padding: '28px 32px' }}>
+                <h2 style={{ color: '#f1f5f9', fontSize: 18, fontWeight: 800, margin: '0 0 24px', letterSpacing: '-0.02em' }}>
+                  Дані користувача
                 </h2>
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={loadDeclarations} disabled={loadingDeclarations}>
-                    <RefreshCw className="w-4 h-4 mr-2" />
-                    Оновити
-                  </Button>
-                  <Button onClick={onCreateDeclaration}>+ Нова декларація (PL)</Button>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  {[
+                    { label: "Ім'я",    value: user?.firstName },
+                    { label: 'Прізвище', value: user?.lastName },
+                    { label: 'Email',   value: user?.email },
+                    { label: 'Роль',    value: user?.role },
+                  ].map(({ label, value }) => (
+                    <div key={label} style={DATA_FIELD}>
+                      <p style={{ color: 'rgba(148,163,184,0.60)', fontSize: 12, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', margin: '0 0 6px' }}>
+                        {label}
+                      </p>
+                      <p style={{ color: '#f1f5f9', fontSize: 15, fontWeight: 600, margin: 0 }}>
+                        {value || '—'}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
+            )}
 
-              {loadingDeclarations ? (
-                <p className="text-muted-foreground">Завантаження...</p>
-              ) : declarations.length === 0 ? (
-                <p className="text-muted-foreground">Ще немає декларацій.</p>
-              ) : (
-                <div className="space-y-4">
-                  {declarations.map((decl) => {
-                    const testCase = getValidationCase(decl.countryCode, decl.taxYear);
-                    const canCompare = isAdmin && !!testCase;
-                    const systemResult = testCase ? getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile) : null;
-                    const systemTax = systemResult ? systemResult.estimatedTaxBGN : 0;
-                    const manualTax = testCase?.manual.estimatedTax || 0;
-                    const diff = systemTax - manualTax;
-                    const isOpened = openedCaseId === decl.id;
+            {/* Declarations Tab */}
+            {activeTab === "declarations" && (
+              <div style={{ ...GLASS_CARD, padding: '28px 32px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
+                  <h2 style={{ color: '#f1f5f9', fontSize: 18, fontWeight: 800, margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <FileText style={{ width: 18, height: 18, color: '#60a5fa' }} />
+                    Історія декларацій
+                  </h2>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      onClick={loadDeclarations}
+                      disabled={loadingDeclarations}
+                      className="ds-btn-ghost"
+                      style={{ padding: '9px 16px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, borderRadius: 10 }}
+                    >
+                      <RefreshCw style={{ width: 14, height: 14 }} />
+                      Оновити
+                    </button>
+                    <button
+                      onClick={onCreateDeclaration}
+                      className="ds-btn-primary"
+                      style={{ padding: '9px 16px', fontSize: 13, borderRadius: 10 }}
+                    >
+                      + Нова декларація
+                    </button>
+                  </div>
+                </div>
 
-                    return (
-                      <div key={decl.id} className="p-4 border border-border rounded-xl bg-background/60">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="font-medium">
-                            Декларація {decl.taxYear} ({decl.countryCode})
-                          </h3>
-                          <span
-                            className={`inline-block px-2 py-1 rounded-full text-xs ${
-                              decl.status === "Submitted"
-                                ? "bg-green-100 text-green-700"
-                                : "bg-yellow-100 text-yellow-700"
-                            }`}
-                          >
-                            {decl.status}
-                          </span>
-                        </div>
-                        {testCase && <p className="text-sm mt-2 text-muted-foreground">{testCase.title}</p>}
-                        <p className="text-xs mt-1 text-muted-foreground">
-                          Створено: {new Date(decl.createdAtUtc).toLocaleString()}
-                        </p>
+                {loadingDeclarations ? (
+                  <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>Завантаження...</p>
+                ) : declarations.length === 0 ? (
+                  <div style={{
+                    textAlign: 'center', padding: '40px 0',
+                    color: 'rgba(148,163,184,0.45)', fontSize: 14,
+                  }}>
+                    <FileText style={{ width: 40, height: 40, margin: '0 auto 12px', opacity: 0.3 }} />
+                    <p style={{ margin: 0 }}>Ще немає декларацій.</p>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {declarations.map((decl) => {
+                      const testCase = getValidationCase(decl.countryCode, decl.taxYear);
+                      const canCompare = isAdmin && !!testCase;
+                      const systemResult = testCase ? getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile) : null;
+                      const systemTax = systemResult ? systemResult.estimatedTaxBGN : 0;
+                      const manualTax = testCase?.manual.estimatedTax || 0;
+                      const diff = systemTax - manualTax;
+                      const isOpened = openedCaseId === decl.id;
 
-                        {canCompare && (
-                          <div className="mt-3">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setOpenedCaseId((prev) => (prev === decl.id ? null : decl.id))}
-                            >
-                              {isOpened ? "Сховати порівняння" : "Порівняти ручний і системний розрахунок"}
-                            </Button>
+                      return (
+                        <div
+                          key={decl.id}
+                          style={{
+                            background: 'rgba(255,255,255,0.03)',
+                            border: '1px solid rgba(255,255,255,0.07)',
+                            borderRadius: 14,
+                            padding: '16px 18px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <h3 style={{ color: '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0 }}>
+                              Декларація {decl.taxYear} ({decl.countryCode})
+                            </h3>
+                            <span style={{
+                              padding: '3px 10px', borderRadius: 100, fontSize: 11, fontWeight: 700,
+                              background: decl.status === 'Submitted' ? 'rgba(74,222,128,0.12)' : 'rgba(251,191,36,0.12)',
+                              color: decl.status === 'Submitted' ? '#4ade80' : '#fbbf24',
+                              border: `1px solid ${decl.status === 'Submitted' ? 'rgba(74,222,128,0.25)' : 'rgba(251,191,36,0.25)'}`,
+                            }}>
+                              {decl.status}
+                            </span>
                           </div>
-                        )}
 
-                        {canCompare && isOpened && testCase && (
-                          <div className="mt-4 p-4 rounded-xl border border-primary/20 bg-primary/5 space-y-3">
-                            <h4 className="font-semibold">{testCase.shortDescription}</h4>
+                          {testCase && (
+                            <p style={{ color: 'rgba(148,163,184,0.60)', fontSize: 12.5, margin: '6px 0 0' }}>{testCase.title}</p>
+                          )}
+                          <p style={{ color: 'rgba(148,163,184,0.40)', fontSize: 11.5, margin: '4px 0 0' }}>
+                            Створено: {new Date(decl.createdAtUtc).toLocaleString()}
+                          </p>
 
-                            <div className="grid md:grid-cols-3 gap-3 text-sm">
-                              <div className="p-3 rounded-md bg-background border border-border">
-                                <p className="text-muted-foreground">Ручний (еталон)</p>
-                                <p className="font-semibold">{formatMoney(manualTax, testCase.manual.currency)}</p>
-                              </div>
-                              <div className="p-3 rounded-md bg-background border border-border">
-                                <p className="text-muted-foreground">Розрахунок сайту</p>
-                                <p className="font-semibold">{formatMoney(systemTax, testCase.manual.currency)}</p>
-                              </div>
-                              <div className="p-3 rounded-md bg-background border border-border">
-                                <p className="text-muted-foreground">Різниця</p>
-                                <p className={`font-semibold ${Math.abs(diff) <= testCase.manual.tolerance ? "text-green-600" : "text-red-600"}`}>
-                                  {formatMoney(diff, testCase.manual.currency)}
-                                </p>
-                              </div>
+                          {canCompare && (
+                            <div style={{ marginTop: 10 }}>
+                              <button
+                                onClick={() => setOpenedCaseId((prev) => (prev === decl.id ? null : decl.id))}
+                                className="ds-btn-ghost"
+                                style={{ padding: '7px 14px', fontSize: 12, borderRadius: 8 }}
+                              >
+                                {isOpened ? 'Сховати порівняння' : 'Порівняти ручний і системний розрахунок'}
+                              </button>
                             </div>
+                          )}
 
-                            <div className="text-sm p-3 rounded-md bg-background border border-border">
-                              <p className="font-medium mb-1">Пояснення ручного розрахунку</p>
-                              <p className="text-muted-foreground">{testCase.manual.notes}</p>
-                            </div>
-
-                            {systemResult && (
-                              <div className="text-sm p-3 rounded-md bg-background border border-border">
-                                <p className="font-medium mb-1">Calculation confidence</p>
-                                <p
-                                  className={`font-semibold ${
-                                    systemResult.calculationConfidence.level === "HIGH"
-                                      ? "text-green-700"
-                                      : systemResult.calculationConfidence.level === "MEDIUM"
-                                        ? "text-yellow-700"
-                                        : "text-red-700"
-                                  }`}
-                                >
-                                  {systemResult.calculationConfidence.level}
-                                </p>
-                                <ul className="mt-2 list-disc list-inside text-muted-foreground space-y-1">
-                                  {systemResult.calculationConfidence.reasons.map((reason) => (
-                                    <li key={reason}>{reason}</li>
-                                  ))}
-                                </ul>
-                              </div>
-                            )}
-
-                            <div className="text-sm p-3 rounded-md bg-background border border-border">
-                              <p className="font-medium mb-2">Офіційні джерела</p>
-                              <div className="space-y-1">
-                                {testCase.manual.references.map((ref) => (
-                                  <p key={ref.url}>
-                                    <a className="text-primary underline" href={ref.url} target="_blank" rel="noreferrer">
-                                      {ref.label}
-                                    </a>
-                                  </p>
+                          {canCompare && isOpened && testCase && (
+                            <div style={{
+                              marginTop: 14, padding: '16px',
+                              background: 'rgba(37,99,235,0.07)',
+                              border: '1px solid rgba(37,99,235,0.18)',
+                              borderRadius: 12,
+                            }}>
+                              <h4 style={{ color: '#f1f5f9', fontSize: 13, fontWeight: 700, margin: '0 0 12px' }}>{testCase.shortDescription}</h4>
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
+                                {[
+                                  { label: 'Ручний (еталон)', value: formatMoney(manualTax, testCase.manual.currency) },
+                                  { label: 'Розрахунок сайту', value: formatMoney(systemTax, testCase.manual.currency) },
+                                  { label: 'Різниця', value: formatMoney(diff, testCase.manual.currency), color: Math.abs(diff) <= testCase.manual.tolerance ? '#4ade80' : '#f87171' },
+                                ].map(({ label, value, color }) => (
+                                  <div key={label} style={{ ...DATA_FIELD, padding: '10px 12px' }}>
+                                    <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, margin: '0 0 4px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</p>
+                                    <p style={{ color: color || '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0 }}>{value}</p>
+                                  </div>
                                 ))}
                               </div>
+
+                              <div style={{ ...DATA_FIELD, padding: '12px 14px', marginBottom: 8 }}>
+                                <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, fontWeight: 700, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Пояснення</p>
+                                <p style={{ color: 'rgba(148,163,184,0.70)', fontSize: 13, margin: 0, lineHeight: 1.6 }}>{testCase.manual.notes}</p>
+                              </div>
+
+                              {systemResult && (
+                                <div style={{ ...DATA_FIELD, padding: '12px 14px', marginBottom: 8 }}>
+                                  <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, fontWeight: 700, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Calculation confidence</p>
+                                  <p style={{
+                                    fontSize: 14, fontWeight: 700, margin: '0 0 6px',
+                                    color: systemResult.calculationConfidence.level === 'HIGH' ? '#4ade80'
+                                         : systemResult.calculationConfidence.level === 'MEDIUM' ? '#fbbf24' : '#f87171',
+                                  }}>
+                                    {systemResult.calculationConfidence.level}
+                                  </p>
+                                  <ul style={{ margin: 0, paddingLeft: 16, color: 'rgba(148,163,184,0.60)', fontSize: 12.5, lineHeight: 1.7 }}>
+                                    {systemResult.calculationConfidence.reasons.map((reason) => (
+                                      <li key={reason}>{reason}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+
+                              <div style={{ ...DATA_FIELD, padding: '12px 14px' }}>
+                                <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, fontWeight: 700, margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Офіційні джерела</p>
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                                  {testCase.manual.references.map((ref) => (
+                                    <a
+                                      key={ref.url}
+                                      href={ref.url}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      style={{ color: '#60a5fa', fontSize: 13, textDecoration: 'underline', textDecorationColor: 'rgba(96,165,250,0.35)' }}
+                                    >
+                                      {ref.label}
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <p style={{ color: 'rgba(148,163,184,0.35)', fontSize: 11.5, margin: '10px 0 0', lineHeight: 1.6 }}>
+                                Вхідні дані кейсу зафіксовані в тестовому профілі і автоматично подаються в той самий калькулятор, що й у wizard.
+                              </p>
                             </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
-                            <div className="text-xs text-muted-foreground">
-                              Вхідні дані кейсу зафіксовані в тестовому профілі (дохід, режим, пільги, відрахування) і
-                              автоматично подаються в той самий калькулятор, що й у wizard.
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
+                {isAdmin && hasSeededCases && (
+                  <div style={{
+                    marginTop: 16, padding: '12px 16px',
+                    background: 'rgba(37,99,235,0.07)',
+                    border: '1px solid rgba(37,99,235,0.18)',
+                    borderRadius: 12, fontSize: 13,
+                    color: 'rgba(148,163,184,0.70)',
+                  }}>
+                    В акаунті доступні 10 підготовлених кейсів для тестування польської логіки.
+                  </div>
+                )}
+              </div>
+            )}
 
-              {isAdmin && hasSeededCases && (
-                <div className="mt-6 p-4 rounded-lg border border-primary/20 bg-primary/5 text-sm">
-                  В акаунті доступні 10 підготовлених кейсів для тестування польської логіки.
-                </div>
-              )}
-            </Card>
-          )}
+            {/* Settings Tab */}
+            {activeTab === "settings" && (
+              <div style={{ ...GLASS_CARD, padding: '28px 32px' }}>
+                <h2 style={{ color: '#f1f5f9', fontSize: 18, fontWeight: 800, margin: '0 0 28px', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Settings style={{ width: 18, height: 18, color: '#818cf8' }} />
+                  Налаштування
+                </h2>
 
-          {activeTab === "settings" && (
-            <Card className="p-8 bg-card border border-border/70 rounded-2xl shadow-sm">
-              <h2 className="text-xl font-semibold mb-6 flex items-center">
-                <Settings className="w-5 h-5 mr-2 text-primary" />
-                Налаштування
-              </h2>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+                  <div>
+                    <p style={{ color: 'rgba(148,163,184,0.70)', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>
+                      Мова інтерфейсу
+                    </p>
+                    <div style={{ maxWidth: 220 }}>
+                      <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
+                        <SelectTrigger style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)', color: '#f1f5f9', borderRadius: 10 }}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="uk">Українська</SelectItem>
+                          <SelectItem value="en">English</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
 
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <Label>Мова інтерфейсу</Label>
-                  <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="uk">Українська</SelectItem>
-                      <SelectItem value="en">English</SelectItem>
-                      <SelectItem value="de">Deutsch</SelectItem>
-                      <SelectItem value="nl">Nederlands</SelectItem>
-                      <SelectItem value="pl">Polski</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="pt-4 border-t border-border">
-                  <Button variant="outline" className="text-destructive border-destructive/30" onClick={logout}>
-                    <LogOut className="w-4 h-4 mr-2" />
-                    Вийти з акаунта
-                  </Button>
+                  <div style={{ paddingTop: 20, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+                    <button
+                      onClick={logout}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: 8,
+                        padding: '10px 20px', borderRadius: 10, border: '1px solid rgba(239,68,68,0.30)',
+                        background: 'rgba(239,68,68,0.07)', color: '#f87171',
+                        fontSize: 14, fontWeight: 600, cursor: 'pointer', transition: 'all 0.18s',
+                      }}
+                      onMouseEnter={e => {
+                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.15)';
+                        (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.50)';
+                      }}
+                      onMouseLeave={e => {
+                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.07)';
+                        (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.30)';
+                      }}
+                    >
+                      <LogOut style={{ width: 15, height: 15 }} />
+                      Вийти з акаунта
+                    </button>
+                  </div>
                 </div>
               </div>
-            </Card>
-          )}
+            )}
+
+          </div>
         </div>
       </div>
+
     </div>
   );
 }

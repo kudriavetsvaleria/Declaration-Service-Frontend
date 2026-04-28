@@ -135,8 +135,8 @@ function case2023(): PolandTestCase {
 
 function case2022(): PolandTestCase {
   const p = createBaseProfile(2022);
-  p.residencePeriods = [{ country: "UA", start: "2022-01-01", end: "2022-12-31" }];
-  p.centerOfVitalInterests = "UA";
+  p.residencePeriods = [{ country: "BG", start: "2022-01-01", end: "2022-12-31" }];
+  p.centerOfVitalInterests = "BG";
   p.incomes = [
     {
       id: "i1",

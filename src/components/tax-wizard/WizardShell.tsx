@@ -1,7 +1,4 @@
-import { useState, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { ArrowLeft, ArrowRight, Save } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { TaxProfile, DEFAULT_PROFILE } from '@/lib/tax/types';
@@ -13,6 +10,60 @@ import { StepSummary } from './steps/StepSummary';
 import { QuestionTree } from './QuestionTree';
 import { getNextStep, getPreviousStep, getTreeNodes, getWizardGroups, isStepRelevant, isStepValid } from '@/lib/wizard/flow';
 import { StepId, StepProps } from '@/lib/wizard/types';
+import { useAuth } from '@/contexts/AuthContext';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Calculator, ArrowLeft } from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+type WizardDraft = {
+    id: string;
+    name: string;
+    profile: TaxProfile;
+    currentStepId: StepId;
+    visitedSteps?: StepId[];
+    updatedAt: number;
+};
+
+const SESSION_DRAFT_KEY = 'tax_wizard_session_v4';
+const DRAFTS_LIMIT = 5;
+
+function getAccountDraftsKey(userId: string): string {
+    return `tax_wizard_account_${userId}_drafts_v1`;
+}
+
+function createDraftId(): string {
+    return `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function migrateLegacyCountryCode(countryCode: string): string {
+    return (countryCode || '').toUpperCase() === 'CZ' ? 'UA' : countryCode;
+}
+
+function migrateLegacyStepId(stepId: StepId): StepId {
+    if (stepId === 'deductions_intro') return 'deductions_credits';
+    return stepId;
+}
+
+function migrateLegacyProfile(profile: TaxProfile): TaxProfile {
+    return {
+        ...profile,
+        residencePeriods: (profile.residencePeriods || []).map((period) => ({
+            ...period,
+            country: migrateLegacyCountryCode(period.country)
+        })),
+        workPeriods: (profile.workPeriods || []).map((period) => ({
+            ...period,
+            country: migrateLegacyCountryCode(period.country)
+        })),
+        centerOfVitalInterests: migrateLegacyCountryCode(profile.centerOfVitalInterests),
+        incomes: (profile.incomes || []).map((income) => ({
+            ...income,
+            sourceCountry: migrateLegacyCountryCode(income.sourceCountry),
+            workCountry: migrateLegacyCountryCode(income.workCountry || '') || undefined,
+            taxPaidCountry: migrateLegacyCountryCode(income.taxPaidCountry || '') || undefined
+        }))
+    };
+}
 
 function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     if (stepId.startsWith('residence_')) return StepResidence;
@@ -20,7 +71,7 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     if (stepId === 'tax_class' || stepId === 'tax_regime') return StepResidence;
     if (stepId.startsWith('income_')) return StepIncome;
     if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance') return StepIncome;
-    if (stepId === 'deductions_intro' || stepId === 'deductions_early_filing') return StepDeductions;
+    if (stepId === 'deductions_intro' || stepId === 'deductions_credits' || stepId === 'deductions_fop' || stepId === 'family_status') return StepDeductions;
     if (stepId.startsWith('deductions_')) return StepDeductionsExtended;
     if (stepId === 'summary') return StepSummary;
     return null;
@@ -28,33 +79,219 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
 
 export function WizardShell() {
     const { t } = useLanguage();
+    const { isAuthenticated, user } = useAuth();
     const [currentStepId, setCurrentStepId] = useState<StepId>('residence_country');
     const [profile, setProfile] = useState<TaxProfile>(DEFAULT_PROFILE);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+    const [visitedSteps, setVisitedSteps] = useState<StepId[]>(['residence_country']);
+    const [drafts, setDrafts] = useState<WizardDraft[]>([]);
+    const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+    const [autosaveToAccount, setAutosaveToAccount] = useState(true);
+    const [sessionHydrated, setSessionHydrated] = useState(false);
+    const previousCountryRef = useRef<string>('');
+    const skipCountryResetRef = useRef(false);
 
-    // Initial Load
+    const hasProgress =
+        currentStepId !== 'residence_country' ||
+        profile.residencePeriods.length > 0 ||
+        profile.incomes.length > 0;
+    const selectedCountry = profile.residencePeriods[0]?.country || '';
+
+    // Restore current-session draft on open/reload.
     useEffect(() => {
-        const saved = localStorage.getItem('tax_wizard_v3_2_0_draft') || localStorage.getItem('tax_wizard_v3_1_1a_draft');
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                // Migrate old version to new structure
-                if (parsed.meta?.version === '3.1.1a' || parsed.meta?.version === '3.2.0') {
-                    // Ensure deductions structure exists
-                    if (!parsed.deductions) {
-                        parsed.deductions = DEFAULT_PROFILE.deductions;
-                    }
-                    parsed.meta = { version: '3.2.0' };
-                    setProfile(parsed);
+        try {
+            const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw) as { profile?: TaxProfile; currentStepId?: StepId; visitedSteps?: StepId[] };
+                if (parsed?.profile) setProfile(migrateLegacyProfile(parsed.profile));
+                if (parsed?.currentStepId) setCurrentStepId(migrateLegacyStepId(parsed.currentStepId));
+                if (Array.isArray(parsed?.visitedSteps) && parsed.visitedSteps.length > 0) {
+                    setVisitedSteps(parsed.visitedSteps.map((step) => migrateLegacyStepId(step)));
                 }
-            } catch (e) {
-                console.error("Failed to load draft");
             }
+        } catch {
+            // ignore broken session draft
+        } finally {
+            setSessionHydrated(true);
         }
     }, []);
 
-    // Derived State
-    const treeNodes = getTreeNodes(currentStepId, profile);
+    // Load account drafts when authenticated.
+    useEffect(() => {
+        if (!isAuthenticated || !user?.id) {
+            setDrafts([]);
+            setActiveDraftId(null);
+            setAutosaveToAccount(true);
+            return;
+        }
+
+        try {
+            const raw = localStorage.getItem(getAccountDraftsKey(user.id));
+            const parsed = raw ? (JSON.parse(raw) as WizardDraft[]) : [];
+            const migrated = parsed.map((draft) => ({
+                ...draft,
+                profile: migrateLegacyProfile(draft.profile)
+            }));
+            const sorted = [...migrated].sort((a, b) => b.updatedAt - a.updatedAt);
+            setDrafts(sorted.slice(0, DRAFTS_LIMIT));
+        } catch {
+            setDrafts([]);
+        }
+    }, [isAuthenticated, user?.id]);
+
+    // Persist account drafts.
+    useEffect(() => {
+        if (!isAuthenticated || !user?.id) return;
+        localStorage.setItem(getAccountDraftsKey(user.id), JSON.stringify(drafts.slice(0, DRAFTS_LIMIT)));
+    }, [drafts, isAuthenticated, user?.id]);
+
+    useEffect(() => {
+        setVisitedSteps((prev) => (prev.includes(currentStepId) ? prev : [...prev, currentStepId]));
+    }, [currentStepId]);
+
+    // Reset wizard answers if user changes the selected country.
+    useEffect(() => {
+        if (!sessionHydrated) {
+            previousCountryRef.current = selectedCountry;
+            return;
+        }
+
+        if (skipCountryResetRef.current) {
+            previousCountryRef.current = selectedCountry;
+            skipCountryResetRef.current = false;
+            return;
+        }
+
+        const previousCountry = previousCountryRef.current;
+        if (previousCountry && selectedCountry && previousCountry !== selectedCountry) {
+            setProfile((prev) => ({
+                ...DEFAULT_PROFILE,
+                taxYear: prev.taxYear,
+                residencePeriods: [{
+                    country: selectedCountry,
+                    start: `${prev.taxYear}-01-01`,
+                    end: `${prev.taxYear}-12-31`
+                }]
+            }));
+            setCurrentStepId('residence_country');
+            setVisitedSteps(['residence_country']);
+            setIsSidebarOpen(false);
+            toast.info(t('wizard.countryChangedReset') || 'Країну змінено. Кроки після вибору країни скинуто.');
+        }
+
+        previousCountryRef.current = selectedCountry;
+    }, [selectedCountry, sessionHydrated, t]);
+
+    // Autosave session + account draft.
+    useEffect(() => {
+        if (!sessionHydrated) return;
+
+        try {
+            sessionStorage.setItem(
+                SESSION_DRAFT_KEY,
+                JSON.stringify({ profile, currentStepId, visitedSteps, updatedAt: Date.now() })
+            );
+        } catch {
+            // ignore
+        }
+
+        if (!isAuthenticated || !user?.id || !hasProgress || !autosaveToAccount) return;
+
+        setDrafts((prev) => {
+            const now = Date.now();
+            let next = [...prev];
+
+            if (activeDraftId) {
+                const idx = next.findIndex((d) => d.id === activeDraftId);
+                if (idx >= 0) {
+                    next[idx] = { ...next[idx], profile, currentStepId, visitedSteps, updatedAt: now };
+                    return [...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
+                }
+            }
+
+            if (next.length >= DRAFTS_LIMIT) {
+                return next;
+            }
+
+            const id = createDraftId();
+            const autoName = `${t('wizard.drafts.autoName') || 'Чернетка'} ${new Date().toLocaleDateString()}`;
+            const created: WizardDraft = {
+                id,
+                name: autoName,
+                profile,
+                currentStepId,
+                visitedSteps,
+                updatedAt: now
+            };
+            setActiveDraftId(id);
+            return [created, ...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
+        });
+    }, [profile, currentStepId, visitedSteps, sessionHydrated, isAuthenticated, user?.id, activeDraftId, hasProgress, autosaveToAccount, t]);
+
+    const handleLoadDraft = (draftId: string) => {
+        if (draftId === '__none') {
+            setActiveDraftId(null);
+            setAutosaveToAccount(false);
+            return;
+        }
+        const draft = drafts.find((d) => d.id === draftId);
+        if (!draft) return;
+        skipCountryResetRef.current = true;
+        setProfile(draft.profile);
+        setCurrentStepId(migrateLegacyStepId(draft.currentStepId));
+        setVisitedSteps(
+            Array.isArray(draft.visitedSteps) && draft.visitedSteps.length > 0
+            ? draft.visitedSteps.map((step) => migrateLegacyStepId(step))
+            : ['residence_country', migrateLegacyStepId(draft.currentStepId)]
+        );
+        setActiveDraftId(draft.id);
+        setAutosaveToAccount(true);
+        toast.success(t('wizard.drafts.loaded') || 'Чернетку завантажено');
+    };
+
+    const handleCreateDraft = () => {
+        if (drafts.length >= DRAFTS_LIMIT) {
+            toast.error(t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.');
+            return;
+        }
+        const name = window.prompt(
+            t('wizard.drafts.namePrompt') || 'Назва чернетки:',
+            `${t('wizard.drafts.manualName') || 'Чернетка'} ${new Date().toLocaleDateString()}`
+        );
+        if (!name) return;
+        const draft: WizardDraft = {
+            id: createDraftId(),
+            name: name.trim(),
+            profile,
+            currentStepId,
+            visitedSteps,
+            updatedAt: Date.now()
+        };
+        setDrafts((prev) => [draft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT));
+        setActiveDraftId(draft.id);
+        setAutosaveToAccount(true);
+        toast.success(t('wizard.drafts.saved') || 'Чернетку збережено');
+    };
+
+    const handleRenameDraft = () => {
+        if (!activeDraftId) return;
+        const current = drafts.find((d) => d.id === activeDraftId);
+        if (!current) return;
+        const name = window.prompt(t('wizard.drafts.renamePrompt') || 'Нова назва чернетки:', current.name);
+        if (!name) return;
+        setDrafts((prev) => prev.map((d) => (d.id === activeDraftId ? { ...d, name: name.trim() } : d)));
+    };
+
+    const handleDeleteDraft = () => {
+        if (!activeDraftId) return;
+        setDrafts((prev) => prev.filter((d) => d.id !== activeDraftId));
+        setActiveDraftId(null);
+        setAutosaveToAccount(false);
+        toast.success(t('wizard.drafts.deleted') || 'Чернетку видалено');
+    };
+
+    // Derived state
+    const treeNodes = getTreeNodes(currentStepId, profile, visitedSteps);
     const wizardGroups = getWizardGroups(profile);
     const allSteps = wizardGroups.flatMap(g => g.steps);
     const relevantSteps = allSteps.filter(s => isStepRelevant(s as StepId, profile));
@@ -63,20 +300,16 @@ export function WizardShell() {
     const progress = currentIndex >= 0 ? ((currentIndex + 1) / totalRelevantSteps) * 100 : 0;
 
     const handleNext = () => {
-        // Validate current step before proceeding
         if (!isStepValid(currentStepId, profile)) {
             if (currentStepId === 'residence_country') {
                 toast.error(t('wizard.residence_country.validationError') || 'Будь ласка, оберіть країну перед продовженням.');
             }
             return;
         }
-        
         const next = getNextStep(currentStepId, profile);
         if (next) {
             setCurrentStepId(next);
             window.scrollTo({ top: 0, behavior: 'smooth' });
-        } else {
-            // Reached end?
         }
     };
 
@@ -89,95 +322,205 @@ export function WizardShell() {
     };
 
     const handleJump = (stepId: StepId) => {
-        // Block jumping to steps that require country selection if country is not selected
         if (stepId !== 'residence_country' && (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country)) {
             toast.error(t('wizard.residence_country.validationError') || 'Будь ласка, спочатку оберіть країну.');
             return;
         }
-        
-        // Allow jumping if step is accessible (e.g. completed or current)
-        // In this liberal design, we might allow jumping to any 'relevant' step,
-        // but typically only 'completed' ones.
-        // For now, let's allow it for tree navigation.
         setCurrentStepId(stepId);
         setIsSidebarOpen(false);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const handleSave = () => {
-        localStorage.setItem('tax_wizard_v3_2_0_draft', JSON.stringify(profile));
-        toast.success(t('common.saved') || "Draft saved");
-    };
-
     const CurrentComponent = getComponentForStep(currentStepId);
+    const hasPrev = !!getPreviousStep(currentStepId, profile);
+    const canNext = isStepValid(currentStepId, profile);
+    const isSummary = currentStepId.includes('summary');
 
-    return (
-        <div className="min-h-screen bg-background flex flex-col md:flex-row">
-            {/* Sidebar / Question Tree - Desktop */}
-            <div className="hidden md:block w-80 p-6 border-r border-border h-screen sticky top-0 overflow-y-auto bg-muted/10">
-                <div className="mb-8">
-                    <h2 className="text-lg font-bold mb-2">{t('wizard.myTaxJourney') || 'Мій податковий шлях'}</h2>
+    /* ─── SIDEBAR (shared between desktop + mobile overlay) ─── */
+    const SidebarContent = () => (
+        <>
+            {/* Brand / title */}
+            <div className="ds-wiz-sidebar-head">
+                <Link
+                    to="/"
+                    style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        fontSize: 11, color: 'rgba(148,163,184,0.45)', fontWeight: 600,
+                        marginBottom: 12, textDecoration: 'none', transition: 'color 0.18s',
+                        letterSpacing: '0.02em',
+                    }}
+                    onMouseEnter={e => (e.currentTarget.style.color = 'rgba(148,163,184,0.75)')}
+                    onMouseLeave={e => (e.currentTarget.style.color = 'rgba(148,163,184,0.45)')}
+                >
+                    <ArrowLeft size={11} />
+                    Declaration Service
+                </Link>
+                <div className="ds-wiz-sidebar-brand">
+                    <div className="ds-wiz-sidebar-icon">
+                        <Calculator size={14} />
+                    </div>
+                    <div>
+                        <div className="ds-wiz-sidebar-title">
+                            {t('wizard.taxWizard') || 'Податковий майстер'}
+                        </div>
+                        <div className="ds-wiz-sidebar-sub">BETA v3.1.1a</div>
+                    </div>
                 </div>
+            </div>
+
+            {/* Progress track + label */}
+            <div className="ds-wiz-progress-track">
+                <div className="ds-wiz-progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+            <div className="ds-wiz-progress-label">
+                <span>{t('wizard.myTaxJourney') || 'Мій шлях'}</span>
+                <span style={{ color: 'rgba(96,165,250,0.70)' }}>{currentIndex + 1}/{totalRelevantSteps}</span>
+            </div>
+
+            {/* Scrollable node tree */}
+            <div className="ds-wiz-tree-scroll">
                 <QuestionTree
                     nodes={treeNodes}
                     onNodeClick={handleJump}
+                    groups={wizardGroups}
                 />
             </div>
 
-            {/* Mobile Header / Sidebar Toggle */}
-            <div className="md:hidden flex items-center justify-between p-4 border-b bg-card">
-                <h1 className="font-semibold">{t('wizard.taxWizard') || 'Податковий майстер'}</h1>
-                <Button variant="outline" size="sm" onClick={() => setIsSidebarOpen(!isSidebarOpen)}>
-                    {isSidebarOpen ? (t('common.closeMenu') || 'Закрити меню') : (t('common.menu') || 'Меню')}
-                </Button>
-            </div>
-
-            {/* Mobile Sidebar Overlay */}
-            {isSidebarOpen && (
-                <div className="md:hidden fixed inset-0 z-50 bg-background/95 p-6 overflow-y-auto">
-                    <div className="flex justify-between items-center mb-6">
-                        <h2 className="text-lg font-bold">{t('wizard.progress') || 'Прогрес'}</h2>
-                        <Button variant="ghost" onClick={() => setIsSidebarOpen(false)}>{t('common.close') || 'Закрити'}</Button>
+            {/* Draft management — only when authenticated */}
+            {isAuthenticated && (
+                <div className="ds-wiz-drafts">
+                    <div className="ds-wiz-drafts-label">
+                        <span>{t('wizard.drafts.count') || 'Чернетки'}</span>
+                        <span style={{ color: 'rgba(148,163,184,0.50)' }}>{drafts.length}/{DRAFTS_LIMIT}</span>
                     </div>
-                    <QuestionTree
-                        nodes={treeNodes}
-                        onNodeClick={handleJump}
-                    />
+                    <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
+                        <SelectTrigger
+                            style={{
+                                background: 'rgba(255,255,255,0.04)',
+                                border: '1px solid rgba(255,255,255,0.08)',
+                                height: 34,
+                                fontSize: 12,
+                                color: '#e2e8f0',
+                                borderRadius: 8,
+                            }}
+                        >
+                            <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="__none">{t('wizard.drafts.currentSession') || 'Поточна сесія'}</SelectItem>
+                            {drafts.map((d) => (
+                                <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
+                        <button className="ds-wiz-draft-btn" style={{ flex: 1 }} onClick={handleCreateDraft}>
+                            + {t('wizard.drafts.new') || 'Нова'}
+                        </button>
+                        <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft} title={t('wizard.drafts.rename') || 'Перейменувати'}>
+                            ✎
+                        </button>
+                        <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft} title={t('wizard.drafts.delete') || 'Видалити'}>
+                            ✕
+                        </button>
+                    </div>
                 </div>
             )}
+        </>
+    );
 
-            {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-h-screen">
-                {/* Header (Desktop) */}
-                <header className="hidden md:flex h-16 border-b border-border items-center justify-between px-8 bg-card/50 backdrop-blur sticky top-0 z-10">
-                    <div className="flex items-center gap-4">
-                        <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 text-xs font-medium">BETA v3.1.1a</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm" onClick={handleSave}>
-                            <Save className="w-4 h-4 mr-2" />
-                            {t('common.saveDraft') || 'Зберегти чернетку'}
-                        </Button>
-                    </div>
-                </header>
+    return (
+        <div className="dark ds-wiz-shell">
+            {/* Ambient background glows */}
+            <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0, overflow: 'hidden' }}>
+                <div style={{
+                    position: 'absolute', width: 560, height: 480,
+                    top: -160, left: -80,
+                    borderRadius: '50%',
+                    background: 'radial-gradient(ellipse, rgba(37,99,235,0.15) 0%, transparent 70%)',
+                    filter: 'blur(90px)',
+                }} />
+                <div style={{
+                    position: 'absolute', width: 400, height: 380,
+                    bottom: 80, right: '8%',
+                    borderRadius: '50%',
+                    background: 'radial-gradient(ellipse, rgba(99,102,241,0.10) 0%, transparent 70%)',
+                    filter: 'blur(80px)',
+                }} />
+            </div>
 
-                {/* Progress Bar - Blue */}
-                <div className="w-full bg-slate-200 h-2">
-                    <div 
-                        className="bg-blue-600 h-full transition-all duration-500 ease-out"
-                        style={{ width: `${progress}%` }}
-                    />
+            {/* ─── DESKTOP SIDEBAR ─── */}
+            <aside className="ds-wiz-sidebar" style={{ position: 'relative', zIndex: 1 }}>
+                <SidebarContent />
+            </aside>
+
+            {/* ─── MAIN COLUMN ─── */}
+            <div className="ds-wiz-main" style={{ position: 'relative', zIndex: 1 }}>
+                {/* Glowing top progress bar */}
+                <div className="ds-wiz-top-bar">
+                    <div className="ds-wiz-top-bar-fill" style={{ width: `${progress}%` }} />
                 </div>
 
-                {/* Step Content */}
-                <main className="flex-1 p-4 md:p-8 max-w-4xl mx-auto w-full">
-                    <div className="mb-4">
-                        <div className="text-sm text-muted-foreground">
-                            {t('questionnaire.stepOf') || 'Step'} {currentIndex + 1} {t('common.of') || 'of'} {totalRelevantSteps}
+                {/* Mobile header */}
+                <div className="ds-wiz-mob-header">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <Link to="/" style={{ display: 'flex', alignItems: 'center', color: 'rgba(148,163,184,0.50)', textDecoration: 'none' }}>
+                            <ArrowLeft size={16} />
+                        </Link>
+                        <div className="ds-wiz-sidebar-icon">
+                            <Calculator size={13} />
+                        </div>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: '#f1f5f9' }}>
+                            {t('wizard.taxWizard') || 'Податковий майстер'}
+                        </span>
+                    </div>
+                    <button
+                        className="ds-wiz-draft-btn"
+                        style={{ padding: '5px 14px', fontSize: 12 }}
+                        onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+                    >
+                        {isSidebarOpen ? '✕' : '☰'}
+                    </button>
+                </div>
+
+                {/* Mobile draft panel */}
+                {isAuthenticated && (
+                    <div className="ds-wiz-mob-drafts">
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                            <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
+                                <SelectTrigger style={{
+                                    flex: 1, background: 'rgba(255,255,255,0.04)',
+                                    border: '1px solid rgba(255,255,255,0.08)',
+                                    height: 32, fontSize: 12, color: '#e2e8f0', borderRadius: 8,
+                                }}>
+                                    <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="__none">{t('wizard.drafts.currentSession') || 'Поточна сесія'}</SelectItem>
+                                    {drafts.map((d) => (
+                                        <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <button className="ds-wiz-draft-btn" onClick={handleCreateDraft}>+</button>
+                            <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft}>✎</button>
+                            <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft}>✕</button>
+                        </div>
+                    </div>
+                )}
+
+                {/* Step content */}
+                <main className="ds-wiz-content">
+                    {/* Step counter header */}
+                    <div className="ds-wiz-step-header">
+                        <div className="ds-wiz-step-num">{currentIndex + 1}</div>
+                        <div className="ds-wiz-step-label">
+                            {t('questionnaire.stepOf') || 'Крок'} {currentIndex + 1} {t('common.of') || 'з'} {totalRelevantSteps}
                         </div>
                     </div>
 
-                    <Card className="p-6 md:p-8 min-h-[400px] border-dashed border-2 flex flex-col bg-card shadow-sm">
+                    {/* Glass card */}
+                    <div className="ds-wiz-card">
                         {CurrentComponent ? (
                             <CurrentComponent
                                 profile={profile}
@@ -188,35 +531,82 @@ export function WizardShell() {
                                 stepId={currentStepId}
                             />
                         ) : (
-                            <div>{(t('wizard.stepNotFound') || 'Компонент кроку не знайдено: ') + currentStepId}</div>
+                            <div style={{ color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>
+                                {(t('wizard.stepNotFound') || 'Компонент кроку не знайдено: ') + currentStepId}
+                            </div>
                         )}
-                    </Card>
+                    </div>
                 </main>
 
-                {/* Footer / Navigation */}
-                <footer className="p-4 md:p-8 border-t border-border bg-card mt-auto sticky bottom-0 z-10">
-                    <div className="max-w-4xl mx-auto w-full flex justify-between">
-                        <Button
-                            variant="outline"
+                {/* Sticky footer */}
+                <footer className="ds-wiz-footer">
+                    <div className="ds-wiz-footer-inner">
+                        <button
+                            className="ds-btn-ghost"
                             onClick={handleBack}
-                            disabled={!getPreviousStep(currentStepId, profile)}
+                            disabled={!hasPrev}
+                            style={{
+                                padding: '10px 22px', fontSize: 14,
+                                opacity: hasPrev ? 1 : 0.28,
+                                cursor: hasPrev ? 'pointer' : 'default',
+                                display: 'flex', alignItems: 'center', gap: 8,
+                            }}
                         >
-                            <ArrowLeft className="w-4 h-4 mr-2" />
-                            {t('common.back') || 'Назад'}
-                        </Button>
+                            ← {t('common.back') || 'Назад'}
+                        </button>
 
-                        {!currentStepId.includes('summary') && (
-                            <Button 
+                        {!isSummary && (
+                            <button
+                                className="ds-btn-primary"
                                 onClick={handleNext}
-                                disabled={!isStepValid(currentStepId, profile)}
+                                disabled={!canNext}
+                                style={{
+                                    padding: '10px 28px', fontSize: 14,
+                                    opacity: canNext ? 1 : 0.40,
+                                    cursor: canNext ? 'pointer' : 'default',
+                                    display: 'flex', alignItems: 'center', gap: 8,
+                                }}
                             >
-                                {t('common.next') || 'Далі'}
-                                <ArrowRight className="w-4 h-4 ml-2" />
-                            </Button>
+                                {t('common.next') || 'Далі'} →
+                            </button>
                         )}
                     </div>
                 </footer>
             </div>
+
+            {/* ─── MOBILE SIDEBAR OVERLAY ─── */}
+            {isSidebarOpen && (
+                <div className="ds-wiz-mob-overlay md:hidden">
+                    <div style={{
+                        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                        marginBottom: 20, paddingBottom: 16,
+                        borderBottom: '1px solid rgba(255,255,255,0.06)',
+                    }}>
+                        <h2 style={{ fontSize: 15, fontWeight: 800, color: '#f1f5f9', margin: 0 }}>
+                            {t('wizard.progress') || 'Прогрес'}
+                        </h2>
+                        <button
+                            className="ds-wiz-draft-btn"
+                            style={{ padding: '5px 14px', fontSize: 12 }}
+                            onClick={() => setIsSidebarOpen(false)}
+                        >
+                            ✕ {t('common.close') || 'Закрити'}
+                        </button>
+                    </div>
+                    <div className="ds-wiz-progress-track" style={{ marginBottom: 6 }}>
+                        <div className="ds-wiz-progress-fill" style={{ width: `${progress}%` }} />
+                    </div>
+                    <div className="ds-wiz-progress-label" style={{ padding: '4px 0 12px' }}>
+                        <span>{t('wizard.myTaxJourney') || 'Мій шлях'}</span>
+                        <span style={{ color: 'rgba(96,165,250,0.70)' }}>{currentIndex + 1}/{totalRelevantSteps}</span>
+                    </div>
+                    <QuestionTree
+                        nodes={treeNodes}
+                        onNodeClick={handleJump}
+                        groups={wizardGroups}
+                    />
+                </div>
+            )}
         </div>
     );
 }

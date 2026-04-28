@@ -32,8 +32,8 @@ export function LoginPage() {
   }
 
   return (
-    <div className="max-w-md mx-auto px-4 py-16">
-      <Card className="p-6 border border-border">
+    <div className="max-w-md mx-auto px-4 py-10 sm:py-16">
+      <Card className="p-5 sm:p-6 border border-border">
         <h1 className="text-2xl font-semibold mb-2">Вхід в акаунт</h1>
         <p className="text-sm text-muted-foreground mb-6">
           Увійдіть, щоб зберігати декларації та переглядати історію.

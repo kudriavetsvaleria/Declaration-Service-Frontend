@@ -15,6 +15,9 @@ export type StepId =
     | 'social_insurance'
     | 'financial_assistance'
     | 'deductions_intro'
+    | 'deductions_credits'
+    | 'deductions_fop'
+    | 'family_status'
     | 'deductions_children'
     | 'deductions_disability'
     | 'deductions_mortgage'
@@ -43,7 +46,7 @@ export interface WizardState {
     history: StepId[];
 }
 
-export type StepStatus = 'completed' | 'current' | 'next' | 'locked';
+export type StepStatus = 'completed' | 'current' | 'next' | 'locked' | 'conflict';
 
 export interface WizardNodeDisplay {
     id: StepId;

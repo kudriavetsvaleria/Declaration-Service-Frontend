@@ -8,11 +8,7 @@ export class ApiException extends Error {
   public status: number;
   public data?: ApiError;
 
-  constructor(
-    message: string,
-    status: number,
-    data?: ApiError
-  ) {
+  constructor(message: string, status: number, data?: ApiError) {
     super(message);
     this.name = "ApiException";
     this.status = status;
@@ -20,20 +16,91 @@ export class ApiException extends Error {
   }
 }
 
-function getAuthToken(): string | null {
+export interface ApiOptions {
+  /** Skip the 401 → refresh → retry logic (used by refresh/logout endpoints themselves) */
+  skipRefresh?: boolean;
+}
+
+function getAccessToken(): string | null {
   return localStorage.getItem("authToken");
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+function getRefreshToken(): string | null {
+  return localStorage.getItem("refreshToken");
+}
+
+function storeTokens(accessToken: string, refreshToken: string) {
+  localStorage.setItem("authToken", accessToken);
+  localStorage.setItem("refreshToken", refreshToken);
+}
+
+function clearTokens() {
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("refreshToken");
+}
+
+// Mutex: if a refresh is already in-flight, queue subsequent 401s behind it
+let refreshPromise: Promise<string | null> | null = null;
+
+async function attemptRefresh(): Promise<string | null> {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    const rt = getRefreshToken();
+    if (!rt) return null;
+
+    try {
+      // Import lazily to avoid circular dependency
+      const { refreshToken } = await import("./auth");
+      const data = await refreshToken(rt);
+      storeTokens(data.token, data.refreshToken);
+      return data.token;
+    } catch {
+      clearTokens();
+      // Redirect to login on any error
+      window.location.href = "/login";
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
+
+export async function api<T>(
+  path: string,
+  init?: RequestInit,
+  options?: ApiOptions
+): Promise<T> {
   try {
-    const token = getAuthToken();
-    const headers: HeadersInit = {
+    const result = await doRequest<T>(path, init);
+    return result;
+  } catch (error) {
+    if (
+      error instanceof ApiException &&
+      error.status === 401 &&
+      !options?.skipRefresh
+    ) {
+      const newToken = await attemptRefresh();
+      if (newToken) {
+        return doRequest<T>(path, init);
+      }
+    }
+    throw error;
+  }
+}
+
+async function doRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  try {
+    const token = getAccessToken();
+    const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
+      ...(init?.headers as Record<string, string> ?? {}),
     };
 
     if (token) {
-      (headers as Record<string, string>)["Authorization"] = `Bearer ${token}`;
+      headers["Authorization"] = `Bearer ${token}`;
     }
 
     const res = await fetch(`${baseUrl}${path}`, {
@@ -57,7 +124,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
           }
         }
       } catch {
-        // Ignore parsing errors
+        // ignore
       }
 
       throw new ApiException(errorMessage, res.status, errorData);
@@ -65,11 +132,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
     return (await res.json()) as T;
   } catch (error) {
-    if (error instanceof ApiException) {
-      throw error;
-    }
+    if (error instanceof ApiException) throw error;
 
-    // Более детальная обработка сетевых ошибок
     if (error instanceof TypeError && error.message.includes("fetch")) {
       throw new ApiException(
         `Не вдалося підключитися до сервера. Перевірте, чи запущений бекенд на ${baseUrl}`,

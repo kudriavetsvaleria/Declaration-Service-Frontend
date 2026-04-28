@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getCountryTaxSystem } from "@/lib/tax/core/country-registry";
 import { ALL_VALIDATION_CASES, VALIDATION_SUITES } from "@/lib/tax/test-registry";
+import { deriveFacts } from "@/lib/tax/facts";
 
 function formatCurrency(value: number, currency: string): string {
   return new Intl.NumberFormat("uk-UA", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
@@ -16,10 +17,14 @@ type ValidationRow = {
   status: "PASS" | "WARN" | "FAIL";
   confidence: "HIGH" | "MEDIUM" | "LOW";
   confidenceReasons: string[];
+  systemVerdict: string;
+  expectedVerdict?: string;
+  filingMatch: boolean;
+  filingReasons: string[];
 };
 
 function toCsv(rows: ValidationRow[]): string {
-  const header = ["country", "taxYear", "caseId", "title", "manual", "system", "delta", "tolerance", "status", "confidence", "confidenceReasons"];
+  const header = ["country", "taxYear", "caseId", "title", "manual", "system", "delta", "tolerance", "status", "confidence", "confidenceReasons", "systemVerdict", "expectedVerdict", "filingMatch"];
   const data = rows.map((r) => [
     r.item.countryCode,
     r.item.taxYear.toString(),
@@ -32,6 +37,9 @@ function toCsv(rows: ValidationRow[]): string {
     r.status,
     r.confidence,
     r.confidenceReasons.join(" | "),
+    r.systemVerdict,
+    r.expectedVerdict || "",
+    r.filingMatch ? "YES" : "NO",
   ]);
 
   const escaped = [header, ...data].map((line) =>
@@ -64,12 +72,23 @@ export function AdminValidationPage() {
   const rows = useMemo<ValidationRow[]>(() => {
     const source = country === "ALL" ? ALL_VALIDATION_CASES : ALL_VALIDATION_CASES.filter((c) => c.countryCode === country);
     return source.map((item) => {
-      const system = getCountryTaxSystem(item.countryCode).calculateTax(item.profile);
+      const taxSystem = getCountryTaxSystem(item.countryCode);
+      const system = taxSystem.calculateTax(item.profile);
+      const facts = deriveFacts(item.profile);
+      const residence = taxSystem.determineResidence(item.profile, facts);
+      const obligations = taxSystem.determineObligations(item.profile, facts, residence);
       const siteTax = system.estimatedTaxBGN;
       const delta = siteTax - item.manual.estimatedTax;
       const absDelta = Math.abs(delta);
-      const status: ValidationRow["status"] =
+      let status: ValidationRow["status"] =
         absDelta <= item.manual.tolerance ? "PASS" : absDelta <= item.manual.tolerance * 2 ? "WARN" : "FAIL";
+
+      const expectedVerdict = item.expectedOutcome?.filingVerdict;
+      const filingMatch = !expectedVerdict || expectedVerdict === obligations.verdict;
+      if (!filingMatch) {
+        status = "FAIL";
+      }
+
       return {
         item,
         siteTax,
@@ -77,6 +96,10 @@ export function AdminValidationPage() {
         status,
         confidence: system.calculationConfidence.level,
         confidenceReasons: system.calculationConfidence.reasons,
+        systemVerdict: obligations.verdict,
+        expectedVerdict,
+        filingMatch,
+        filingReasons: obligations.reasons,
       };
     });
   }, [country, runNonce]);
@@ -118,6 +141,10 @@ export function AdminValidationPage() {
         status: r.status,
         confidence: r.confidence,
         confidenceReasons: r.confidenceReasons,
+          systemVerdict: r.systemVerdict,
+          expectedVerdict: r.expectedVerdict,
+          filingMatch: r.filingMatch,
+          filingReasons: r.filingReasons,
       })),
     };
     downloadFile(JSON.stringify(payload, null, 2), `validation-report-${country}-${Date.now()}.json`, "application/json");
@@ -189,7 +216,7 @@ export function AdminValidationPage() {
       </Card>
 
       <div className="space-y-4">
-        {rows.map(({ item, siteTax, delta, status, confidence, confidenceReasons }) => (
+        {rows.map(({ item, siteTax, delta, status, confidence, confidenceReasons, systemVerdict, expectedVerdict, filingMatch, filingReasons }) => (
           <Card key={item.id} className="p-4 border border-border">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -225,6 +252,26 @@ export function AdminValidationPage() {
               </div>
             </div>
 
+            <div className="grid md:grid-cols-2 gap-3 mt-3 text-sm">
+              <div className="p-3 border rounded bg-muted/40">
+                <p className="text-muted-foreground">Expected filing verdict</p>
+                <p className="font-semibold">{expectedVerdict || "N/A"}</p>
+              </div>
+              <div className="p-3 border rounded bg-muted/40">
+                <p className="text-muted-foreground">Service filing verdict</p>
+                <p className={`font-semibold ${filingMatch ? "text-green-700" : "text-red-700"}`}>{systemVerdict}</p>
+              </div>
+            </div>
+
+            <div className="mt-3 p-3 border rounded bg-muted/40 text-sm">
+              <p className="text-muted-foreground">Why service produced this filing verdict</p>
+              <ul className="mt-1 list-disc list-inside text-muted-foreground space-y-1">
+                {filingReasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+
             <div className="mt-3 p-3 border rounded bg-muted/40 text-sm">
               <p className="text-muted-foreground">Calculation confidence</p>
               <p
@@ -254,6 +301,29 @@ export function AdminValidationPage() {
             {expandedId === item.id && (
               <div className="mt-3 p-3 border rounded bg-primary/5 text-sm space-y-3">
                 <p>{item.manual.notes}</p>
+                {item.expectedOutcome && (
+                  <div>
+                    <p className="font-medium">Expected filing outcome (manual/legal interpretation)</p>
+                    <p className="mt-1">{item.expectedOutcome.filingVerdict}</p>
+                    <ul className="mt-1 list-disc list-inside text-muted-foreground space-y-1">
+                      {item.expectedOutcome.why.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div>
+                  <p className="font-medium">Wizard walkthrough (answers by step)</p>
+                  <div className="space-y-2 mt-1">
+                    {item.wizardWalkthrough.map((step) => (
+                      <div key={step.stepId} className="p-2 rounded bg-background border border-border/50">
+                        <p className="font-medium">{step.stepId}</p>
+                        <p className="text-muted-foreground">Answer: {step.answer}</p>
+                        <p className="text-muted-foreground">Why: {step.reason}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
                 <div>
                   <p className="font-medium">Офіційні джерела:</p>
                   <div className="space-y-1 mt-1">

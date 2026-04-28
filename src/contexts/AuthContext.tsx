@@ -1,6 +1,14 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { getCurrentUser, login as loginApi, register as registerApi, type UserDto, type LoginRequest, type RegisterRequest } from "../api/auth";
+import {
+  getCurrentUser,
+  login as loginApi,
+  register as registerApi,
+  logoutApi,
+  type UserDto,
+  type LoginRequest,
+  type RegisterRequest,
+} from "../api/auth";
 import { useToastContext } from "../components/ToastProvider";
 
 interface AuthContextType {
@@ -16,29 +24,38 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function storeTokens(token: string, refreshToken: string) {
+  localStorage.setItem("authToken", token);
+  localStorage.setItem("refreshToken", refreshToken);
+}
+
+function clearTokens() {
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("refreshToken");
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const { showError, showSuccess } = useToastContext();
 
-  const token = localStorage.getItem("authToken");
+  const hasToken = !!localStorage.getItem("authToken");
 
   useEffect(() => {
-    if (token) {
+    if (hasToken) {
       loadUser();
     } else {
       setLoading(false);
     }
-  }, [token]);
+  }, [hasToken]);
 
   async function loadUser() {
     try {
       const userData = await getCurrentUser();
       setUser(userData);
-    } catch (error) {
-      console.error("Failed to load user:", error);
-      localStorage.removeItem("authToken");
+    } catch {
+      clearTokens();
       setUser(null);
     } finally {
       setLoading(false);
@@ -48,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(request: LoginRequest) {
     try {
       const response = await loginApi(request);
-      localStorage.setItem("authToken", response.token);
+      storeTokens(response.token, response.refreshToken);
       setUser(response.user);
       showSuccess("Вхід виконано успішно");
       navigate("/profile");
@@ -61,42 +78,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function register(request: RegisterRequest) {
     try {
       const response = await registerApi(request);
-      localStorage.setItem("authToken", response.token);
+      storeTokens(response.token, response.refreshToken);
       setUser(response.user);
       showSuccess("Реєстрацію виконано успішно");
       navigate("/profile");
-    } catch (error: any) {
+    } catch (error: unknown) {
       let errorMessage = "Помилка реєстрації";
-      
+
       if (error instanceof Error) {
         errorMessage = error.message;
-        
-        // Более понятные сообщения об ошибках
-        if (error.message.includes("Network error") || error.message.includes("Failed to fetch") || error.message.includes("Не вдалося підключитися")) {
-          const baseUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:5069";
-          errorMessage = `Не вдалося підключитися до сервера. Перевірте, чи запущений бекенд на ${baseUrl}`;
-        } else if (error.message.includes("400") || error.message.includes("Користувач з таким email вже існує")) {
+
+        if (
+          error.message.includes("Network error") ||
+          error.message.includes("Failed to fetch") ||
+          error.message.includes("Не вдалося підключитися")
+        ) {
+          const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5069";
+          errorMessage = `Не вдалося підключитися до сервера. Перевірте, чи запущений бекенд на ${apiBase}`;
+        } else if (error.message.includes("Користувач з таким email вже існує")) {
           errorMessage = "Користувач з таким email вже існує";
         } else if (error.message.includes("500")) {
-          errorMessage = "Помилка сервера. Можливо, база даних не налаштована. Перевірте консоль бекенда.";
+          errorMessage = "Помилка сервера. Можливо, база даних не налаштована.";
         }
       }
-      
-      console.error("Registration error:", error);
+
       showError(errorMessage);
       throw error;
     }
   }
 
   function logout() {
-    localStorage.removeItem("authToken");
+    const rt = localStorage.getItem("refreshToken");
+    clearTokens();
     setUser(null);
     navigate("/login");
     showSuccess("Вихід виконано");
+
+    if (rt) {
+      logoutApi(rt).catch(() => {/* best-effort server-side revocation */});
+    }
   }
 
   async function refreshUser() {
-    if (token) {
+    if (localStorage.getItem("authToken")) {
       await loadUser();
     }
   }
@@ -122,4 +146,3 @@ export function useAuth() {
   }
   return context;
 }
-

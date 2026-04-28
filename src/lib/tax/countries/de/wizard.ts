@@ -1,5 +1,11 @@
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
+import {
+	hasIncome,
+	hasUkraineContext,
+	shouldAskFamilyStatus,
+	shouldAskSocialInsurance
+} from '../shared/wizard-rules';
 
 export function getWizardGroupsDE(): WizardGroup[] {
 	return [
@@ -22,23 +28,22 @@ export function getWizardGroupsDE(): WizardGroup[] {
 			steps: [
 				'income_intro',
 				'income_list',
+				'assets_ukraine',
 				'social_insurance',
-				'financial_assistance'
 			]
 		},
 		{
 			id: 'deductions',
 			title: 'Deductions & Credits',
 			steps: [
-				'deductions_intro',
+				'deductions_credits',
+				'family_status',
 				'deductions_children',
 				'deductions_disability',
-				'deductions_mortgage',
 				'deductions_education',
-				'deductions_voluntary',
 				'deductions_donations',
-				'deductions_renovation',
-				'deductions_early_filing'
+				'deductions_medical',
+				'deductions_pension'
 			]
 		},
 		{
@@ -50,8 +55,36 @@ export function getWizardGroupsDE(): WizardGroup[] {
 }
 
 export function isStepRelevantDE(stepId: string, profile: TaxProfile): boolean {
-	if (stepId === 'work_mismatch_details') {
-		return !!profile.hasWorkLocationMismatch;
+	switch (stepId) {
+		case 'work_mismatch_details':
+			return !!profile.hasWorkLocationMismatch;
+
+		case 'income_list':
+			return hasIncome(profile);
+
+		case 'assets_ukraine':
+			return hasUkraineContext(profile);
+
+		case 'social_insurance':
+			return shouldAskSocialInsurance(profile);
+
+		case 'family_status':
+			return shouldAskFamilyStatus();
+
+		case 'deductions_fop':
+			return false;
+
+		case 'deductions_children':
+			return true;
+
+		case 'deductions_disability':
+		case 'deductions_education':
+		case 'deductions_donations':
+		case 'deductions_medical':
+		case 'deductions_pension':
+			return true;
+
+		default:
+			return true;
 	}
-	return true;
 }

@@ -6,8 +6,8 @@ export const BG_TAX_CONFIG = {
     countryCode: 'BG',
     countryName: 'Bulgaria',
 
-    // Tax rates (2024)
-    incomeTaxRate: 0.10, // 10% flat income tax
+    // Tax rates (2024/2025)
+    incomeTaxRate: 0.10, // 10% flat income tax (Art. 48 ЗДДФЛ)
 
     // Social Security rates (employee portion)
     socialSecurity: {
@@ -16,11 +16,13 @@ export const BG_TAX_CONFIG = {
         total: 0.1638 // Total employee portion
     },
 
-    // Thresholds (in EUR)
+    // Thresholds (in BGN unless noted)
     thresholds: {
-        loansDeclarable: 5000, // EUR - loans above this must be declared (10000 BGN ≈ 5000 EUR)
-        minInsurableIncome: 477, // EUR per month (2024) (933 BGN ≈ 477 EUR)
-        maxInsurableIncome: 1918, // EUR per month (2024) (3750 BGN ≈ 1918 EUR)
+        loansDeclarable: 5000,       // EUR — loans above this must be declared (≈10,000 BGN)
+        // Social security insurable income: changed mid-2025 (from 01.04.2025).
+        // Calculation uses year-weighted average via getSocialSecurityThresholds() in calculations.ts.
+        minInsurableIncomeBGN: 933,  // BGN/month (Jan–Mar 2025); 1,077 from Apr 2025
+        maxInsurableIncomeBGN: 3750, // BGN/month (Jan–Mar 2025); 4,130 from Apr 2025
     },
 
     // Filing deadlines
@@ -33,8 +35,8 @@ export const BG_TAX_CONFIG = {
     annexes: ['1', '2', '3', '4', '5', '6', '8'],
 
     // Currency
-    currency: 'EUR',
-    euroRate: 1.0 // EUR is now the base currency for Bulgaria
+    currency: 'BGN',
+    euroRate: 1.95583 // Fixed EUR/BGN peg
 };
 
 // Residence rules for Bulgaria

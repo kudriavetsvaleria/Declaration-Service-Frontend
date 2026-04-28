@@ -3,6 +3,16 @@ export type ObligationVerdict = 'MUST_FILE' | 'LIKELY_MUST_FILE' | 'LIKELY_NO_FI
 export type ConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW';
 export type Severity = 'INFO' | 'WARNING' | 'BLOCKING';
 
+export interface CalculationBreakdownItem {
+    section: 'income' | 'social' | 'deduction' | 'tax' | 'credit' | 'payment' | 'fop' | 'summary';
+    label: string;
+    amount: number;
+    rate?: number;
+    base?: number;
+    currency?: string;
+    note?: string;
+}
+
 export interface TaxProfile {
     meta: { version: string };
     taxYear: number;
@@ -22,11 +32,25 @@ export interface TaxProfile {
     under26Relief?: boolean; // User confirmation for ulga dla mlodych
     employmentCostMode?: 'STANDARD' | 'INCREASED' | 'ACTUAL'; // KUP mode
     employmentCostAmount?: number; // Custom KUP amount when ACTUAL
+    entrepreneurStatus?: 'NONE' | 'FOP';
+    fopGroup?: '1' | '2' | '3' | 'GENERAL';
+    fopVatRegistered?: boolean;
+    fopAnnualRevenue?: number;
+    fopAnnualExpenses?: number;
     foreignTaxRelief?: {
         method: 'NONE' | 'EXEMPTION' | 'CREDIT';
         foreignTaxPaid: number;
         currency?: string;
     };
+
+    // Spain: selected autonomous community (affects regional IRPF portion)
+    autonomousCommunity?: string;
+
+    // Poland: entrepreneur status (affects IKZE deduction cap)
+    plIsEntrepreneur?: boolean;
+
+    // Ukraine FOP: actual ЄСВ paid (overrides the minimum auto-calculation)
+    fopUscActual?: number;
 
     // Status in country (for Ukrainians)
     residenceStatus?: {
@@ -67,10 +91,16 @@ export interface TaxProfile {
         grossAmount: number;
         currency?: string;
         period?: 'MONTH' | 'YEAR'; // Period for the amount (monthly or annual)
+        monthsActive?: number; // Used when period='MONTH' to indicate for how many months income was received (1-12)
+        incomeType?: 'GROSS' | 'NET'; // For BUSINESS: whether this is turnover/revenue (GROSS) or net income (NET)
         taxWithheld: number;
         taxPaidCountry?: string;
         hasProofOfTax: boolean;
         isFinalTax?: boolean;
+        // For BG PROPERTY_SALE: type of property and holding period determine exemption
+        propertySaleType?: 'RESIDENTIAL_PRIMARY' | 'RESIDENTIAL_OTHER' | 'COMMERCIAL' | 'LAND' | 'OTHER';
+        propertyHoldingYears?: number;   // years owned at sale date
+        propertyPurchasePrice?: number;  // acquisition price in income.currency (for gain calc)
         // For Ukrainian income
         isFromUkraine?: boolean;
         taxPaidInUkraine?: number; // Amount of taxes paid in Ukraine
@@ -277,6 +307,14 @@ export const DEFAULT_PROFILE: TaxProfile = {
     under26Relief: false,
     employmentCostMode: 'STANDARD',
     employmentCostAmount: 0,
+    autonomousCommunity: undefined,
+    plIsEntrepreneur: false,
+    fopUscActual: undefined,
+    entrepreneurStatus: 'NONE',
+    fopGroup: '3',
+    fopVatRegistered: false,
+    fopAnnualRevenue: 0,
+    fopAnnualExpenses: 0,
     foreignTaxRelief: {
         method: 'NONE',
         foreignTaxPaid: 0,

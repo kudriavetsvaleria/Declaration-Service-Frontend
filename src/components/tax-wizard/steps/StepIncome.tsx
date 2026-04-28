@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 // Removed unused Table/TableBody/TableCell/TableHead/TableHeader/TableRow imports
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,12 +13,14 @@ import { TaxProfile } from '@/lib/tax/types';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 
 const INCOME_CATEGORIES: Array<TaxProfile['incomes'][0]['category']> = [
-    'EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
+    'EMPLOYMENT', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
 ];
 
-const CURRENCIES = ['EUR', 'USD', 'PLN', 'GBP', 'UAH'];
+const CURRENCIES = ['BGN', 'EUR', 'USD', 'PLN', 'GBP', 'UAH'];
 const EMPTY_UKRAINE_ASSETS = {
     hasProperty: false,
     hasBankAccounts: false,
@@ -50,9 +53,40 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         const value = t(key);
         return !value || value === key ? fallback : value;
     };
-    const countryCode = profile.residencePeriods[0]?.country || 'BG';
+    const countryCode = (profile.residencePeriods[0]?.country || 'BG').toUpperCase();
     const isPoland = countryCode === 'PL';
+    const isSpain = countryCode === 'ES';
+    const isUkraine = countryCode === 'UA';
+    const countryCurrency = getCountryCurrency(countryCode, profile.taxYear);
+    const availableCurrencies = Array.from(new Set([countryCurrency, ...CURRENCIES]));
     const taxRegime = profile.taxRegime || 'PROGRESSIVE';
+    const officialResourcesByCountry: Record<string, Array<{ label: string; url: string }>> = {
+        PL: [
+            { label: 'Twój e-PIT / e-Urzad Skarbowy', url: 'https://www.podatki.gov.pl/twoj-e-pit/' },
+            { label: 'PIT information portal', url: 'https://www.podatki.gov.pl/pit/' }
+        ],
+        BG: [
+            { label: 'NRA Bulgaria - personal income tax', url: 'https://nra.bg/wps/portal/nra/taxes/danak-vurhu-dohodite-na-fizicheski-lica/danak-vurhu-dohodite-na-fizicheskite-lica' },
+            { label: 'NRA Bulgaria e-services portal', url: 'https://portal.nra.bg/' }
+        ],
+        DE: [
+            { label: 'ELSTER online tax filing', url: 'https://www.elster.de/eportal/start' },
+            { label: 'BMF income tax calculator', url: 'https://www.bmf-steuerrechner.de/ekst/eingabeformekst.xhtml' }
+        ],
+        ES: [
+            { label: 'AEAT - IRPF portal', url: 'https://sede.agenciatributaria.gob.es/Sede/irpf.html' },
+            { label: 'AEAT online filing and calendar', url: 'https://sede.agenciatributaria.gob.es/Sede/presentacion-declaraciones-calendario-contribuyente.html' }
+        ],
+        FR: [
+            { label: 'impots.gouv.fr - declaration', url: 'https://www.impots.gouv.fr/accueil' },
+            { label: 'service-public - income tax declaration guide', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/N247' }
+        ],
+        UA: [
+            { label: 'State Tax Service of Ukraine', url: 'https://tax.gov.ua/en/' },
+            { label: 'Taxpayer e-Cabinet', url: 'https://cabinet.tax.gov.ua/' }
+        ]
+    };
+    const officialResources = officialResourcesByCountry[countryCode] || [];
 
     useEffect(() => {
         // Backfill old records: if source country is empty, default to selected tax country.
@@ -125,8 +159,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     grossAmount: 0,
                     taxWithheld: 0,
                     hasProofOfTax: false,
-                    currency: 'EUR', // Default
-                    period: 'YEAR' // Default to annual
+                    currency: countryCurrency,
+                    period: 'YEAR', // Default to annual
+                    monthsActive: 12
                 }
             ]
         }));
@@ -175,6 +210,25 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     <h3 className="text-2xl font-bold text-slate-900 mb-3">{t('wizard.income.title') || 'Джерела доходу'}</h3>
                     <p className="text-slate-600 leading-relaxed">{t('wizard.income.subtitle') || 'Задекларуйте весь дохід, отриманий у 2024 році.'}</p>
                 </div>
+
+                {officialResources.length > 0 && (
+                    <Card className="p-5 border-slate-200 bg-slate-50">
+                        <h4 className="font-semibold text-slate-900 mb-3">Official resources for {countryCode}</h4>
+                        <div className="space-y-2">
+                            {officialResources.map((resource) => (
+                                <a
+                                    key={resource.url}
+                                    href={resource.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="block text-sm text-blue-700 hover:underline"
+                                >
+                                    {resource.label}
+                                </a>
+                            ))}
+                        </div>
+                    </Card>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {INCOME_CATEGORIES.map(cat => (
@@ -237,7 +291,19 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         </h4>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <Label>{t('wizard.income.filingMode') || 'Режим подання декларації'}</Label>
+                                <Label className="inline-flex items-center gap-1.5">
+                                    {t('wizard.income.filingMode') || 'Режим подання декларації'}
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                <Info className="w-3.5 h-3.5" />
+                                            </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                            {t('wizard.help.filingMode') || 'Filing mode defines how your declaration is submitted: individually, jointly with spouse, or as a single parent.'}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                </Label>
                                 <Select
                                     value={profile.filingMode || 'INDIVIDUAL'}
                                     onValueChange={(val: 'INDIVIDUAL' | 'JOINT_SPOUSE' | 'SINGLE_PARENT') => {
@@ -264,12 +330,12 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     <Label>{t('wizard.income.spouseIncome') || 'Річний дохід подружжя'}</Label>
                                     <div className="flex gap-2">
                                         <Select
-                                            value={profile.spouseAnnualIncomeCurrency || 'PLN'}
+                                            value={profile.spouseAnnualIncomeCurrency || countryCurrency}
                                             onValueChange={(val) => setProfile(p => ({ ...p, spouseAnnualIncomeCurrency: val }))}
                                         >
                                             <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                                {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                         <Input
@@ -305,7 +371,19 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                             </div>
 
                             <div className="space-y-2">
-                                <Label>{t('wizard.income.kupMode') || 'Витрати на отримання доходу (KUP)'}</Label>
+                                <Label className="inline-flex items-center gap-1.5">
+                                    {t('wizard.income.kupMode') || 'Витрати на отримання доходу (KUP)'}
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                <Info className="w-3.5 h-3.5" />
+                                            </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                            {t('wizard.help.kupMode') || 'KUP are deductible work-related costs. Standard/increased are fixed options; actual means entering documented real expenses.'}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                </Label>
                                 <Select
                                     value={profile.employmentCostMode || 'STANDARD'}
                                     onValueChange={(val: 'STANDARD' | 'INCREASED' | 'ACTUAL') => setProfile(p => ({ ...p, employmentCostMode: val }))}
@@ -355,14 +433,26 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                             )}
 
                             <div className="space-y-2">
-                                <Label>{t('wizard.income.foreignTaxMethod') || 'Метод уникнення подвійного оподаткування'}</Label>
+                                <Label className="inline-flex items-center gap-1.5">
+                                    {t('wizard.income.foreignTaxMethod') || 'Метод уникнення подвійного оподаткування'}
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                <Info className="w-3.5 h-3.5" />
+                                            </button>
+                                        </TooltipTrigger>
+                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                            {t('wizard.help.foreignTaxMethod') || 'Exemption excludes foreign income from local tax base; credit keeps income in base but subtracts tax paid abroad within limits.'}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                </Label>
                                 <Select
                                     value={profile.foreignTaxRelief?.method || 'NONE'}
                                     onValueChange={(val: 'NONE' | 'EXEMPTION' | 'CREDIT') =>
                                         setProfile(p => ({
                                             ...p,
                                             foreignTaxRelief: {
-                                                ...(p.foreignTaxRelief || { foreignTaxPaid: 0, currency: 'PLN' }),
+                                                ...(p.foreignTaxRelief || { foreignTaxPaid: 0, currency: countryCurrency }),
                                                 method: val
                                             }
                                         }))
@@ -382,7 +472,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     <Label>{t('wizard.income.foreignTaxPaid') || 'Податок, сплачений за кордоном'}</Label>
                                     <div className="flex gap-2">
                                         <Select
-                                            value={profile.foreignTaxRelief?.currency || 'PLN'}
+                                            value={profile.foreignTaxRelief?.currency || countryCurrency}
                                             onValueChange={(val) =>
                                                 setProfile(p => ({
                                                     ...p,
@@ -395,7 +485,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         >
                                             <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                                {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                                             </SelectContent>
                                         </Select>
                                         <Input
@@ -407,7 +497,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 setProfile(p => ({
                                                     ...p,
                                                     foreignTaxRelief: {
-                                                        ...(p.foreignTaxRelief || { method: 'CREDIT', currency: 'PLN' }),
+                                                        ...(p.foreignTaxRelief || { method: 'CREDIT', currency: countryCurrency }),
                                                         foreignTaxPaid: parseFloat(e.target.value) || 0
                                                     }
                                                 }))
@@ -429,6 +519,96 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         </div>
                     </Card>
                 )}
+
+                {/* ── Spain: autonomous community ── */}
+                {isSpain && (
+                    <Card className="p-5 border-slate-200">
+                        <h4 className="font-semibold text-slate-900 mb-3">
+                            Автономна спільнота (Comunidad Autónoma)
+                        </h4>
+                        <p className="text-xs text-slate-500 mb-4">
+                            Регіональна частина IRPF залежить від автономної спільноти. País Vasco та Navarra мають власну систему (foral) — зверніться до місцевого радника.
+                        </p>
+                        <div className="space-y-2 max-w-sm">
+                            <Label>Ваша автономна спільнота</Label>
+                            <Select
+                                value={profile.autonomousCommunity || ''}
+                                onValueChange={(val) => setProfile(p => ({ ...p, autonomousCommunity: val || undefined }))}
+                            >
+                                <SelectTrigger><SelectValue placeholder="Оберіть регіон…" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="">— Не вказано (тільки державна частина) —</SelectItem>
+                                    <SelectItem value="MAD">Comunidad de Madrid</SelectItem>
+                                    <SelectItem value="CAT">Cataluña</SelectItem>
+                                    <SelectItem value="AND">Andalucía</SelectItem>
+                                    <SelectItem value="VAL">Comunitat Valenciana</SelectItem>
+                                    <SelectItem value="GAL">Galicia</SelectItem>
+                                    <SelectItem value="ARA">Aragón</SelectItem>
+                                    <SelectItem value="AST">Asturias</SelectItem>
+                                    <SelectItem value="CAN">Canarias</SelectItem>
+                                    <SelectItem value="BAL">Illes Balears</SelectItem>
+                                    <SelectItem value="MUR">Región de Murcia</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        {profile.autonomousCommunity && (
+                            <div className="mt-3 p-2 rounded bg-blue-50 border border-blue-200 text-xs text-blue-800">
+                                Розрахунок включатиме регіональну частину IRPF для обраного регіону.
+                            </div>
+                        )}
+                    </Card>
+                )}
+
+                {/* ── Poland: entrepreneur checkbox (affects IKZE cap) ── */}
+                {isPoland && (
+                    <Card className="p-5 border-slate-200">
+                        <h4 className="font-semibold text-slate-900 mb-3">Підприємницька діяльність</h4>
+                        <div className="flex items-center gap-3">
+                            <Switch
+                                checked={!!profile.plIsEntrepreneur}
+                                onCheckedChange={(checked) => setProfile(p => ({ ...p, plIsEntrepreneur: checked }))}
+                                id="pl-entrepreneur"
+                            />
+                            <Label htmlFor="pl-entrepreneur" className="text-sm">
+                                Ви ведете підприємницьку діяльність (prowadzisz działalność gospodarczą)
+                            </Label>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-2">
+                            Впливає на ліміт відрахувань IKZE: для підприємців він вищий у 1,5 рази (2024: до 14 083,20 PLN; 2025: до 15 611,40 PLN).
+                        </p>
+                    </Card>
+                )}
+
+                {/* ── Ukraine FOP: actual ЄСВ ── */}
+                {isUkraine && profile.entrepreneurStatus === 'FOP' && profile.taxYear >= 2025 && (
+                    <Card className="p-5 border-slate-200">
+                        <h4 className="font-semibold text-slate-900 mb-3">Фактично сплачений ЄСВ</h4>
+                        <p className="text-xs text-slate-500 mb-3">
+                            З 2025 р. звільнення від ЄСВ для ФОП скасовано. Мінімум: 1 760 грн/місяць × 12 = 21 120 грн/рік.
+                            Якщо ви сплатили більше або менше мінімуму — вкажіть фактичну суму.
+                        </p>
+                        <div className="space-y-2 max-w-xs">
+                            <Label>Фактично сплачений ЄСВ за рік (UAH)</Label>
+                            <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                placeholder={`Мінімум: 21 120`}
+                                value={profile.fopUscActual ?? ''}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? undefined : parseFloat(e.target.value) || 0;
+                                    setProfile(p => ({ ...p, fopUscActual: val }));
+                                }}
+                            />
+                            {profile.fopUscActual !== undefined && (
+                                <p className="text-xs text-slate-500">
+                                    Розрахунок використає введену суму замість мінімального автоматичного значення.
+                                </p>
+                            )}
+                        </div>
+                    </Card>
+                )}
+
             </div>
         );
     }
@@ -531,16 +711,25 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             {isEmployerPaid
                                                 ? (t('wizard.income.net_label') || "Net Income (after deductions)")
                                                 : (t('wizard.income.gross_label') || "Gross Income (before tax)")}
-                                            <Info className="w-4 h-4 text-slate-400" />
+                                            <Tooltip>
+                                                <TooltipTrigger asChild>
+                                                    <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                        <Info className="w-4 h-4" />
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                    {t('wizard.help.grossNet') || 'Gross is before tax and deductions. Net is take-home amount after withholdings. For some categories we may convert net to gross for tax calculation.'}
+                                                </TooltipContent>
+                                            </Tooltip>
                                         </Label>
                                         <div className="flex gap-2">
                                             <Select
-                                                value={income.currency || 'EUR'}
+                                                value={income.currency || countryCurrency}
                                                 onValueChange={(val: any) => updateIncome(index, 'currency', val)}
                                             >
                                                 <SelectTrigger className="w-[100px] h-10"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
-                                                    {CURRENCIES.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                                    {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                                                 </SelectContent>
                                             </Select>
                                             <Input
@@ -554,7 +743,20 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             />
                                             <Select
                                                 value={income.period || 'YEAR'}
-                                                onValueChange={(val: 'MONTH' | 'YEAR') => updateIncome(index, 'period', val)}
+                                                onValueChange={(val: 'MONTH' | 'YEAR') => {
+                                                    setProfile(prev => {
+                                                        const newIncomes = [...prev.incomes];
+                                                        const current = newIncomes[index];
+                                                        newIncomes[index] = {
+                                                            ...current,
+                                                            period: val,
+                                                            monthsActive: val === 'MONTH'
+                                                                ? Math.min(12, Math.max(1, current.monthsActive || 12))
+                                                                : current.monthsActive
+                                                        };
+                                                        return { ...prev, incomes: newIncomes };
+                                                    });
+                                                }}
                                             >
                                                 <SelectTrigger className="w-[100px] h-10"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
@@ -566,11 +768,133 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         <p className="text-xs text-slate-500">
                                             {t('wizard.income.period.hint') || 'Виберіть, чи це сума за місяць чи за рік'}
                                         </p>
+                                        {(income.period || 'YEAR') === 'MONTH' && (
+                                            <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                                                <Label className="text-xs font-semibold text-slate-700">
+                                                    {t('wizard.income.months_active_label') || 'How many months did you receive this income?'}
+                                                </Label>
+                                                <div className="flex items-center gap-2">
+                                                    <Input
+                                                        type="number"
+                                                        min="1"
+                                                        max="12"
+                                                        value={income.monthsActive || 12}
+                                                        onChange={(e) => {
+                                                            const raw = parseInt(e.target.value || '12', 10);
+                                                            const clamped = Number.isFinite(raw) ? Math.min(12, Math.max(1, raw)) : 12;
+                                                            updateIncome(index, 'monthsActive', clamped);
+                                                        }}
+                                                        className="h-9 w-28"
+                                                    />
+                                                    <span className="text-xs text-slate-500">
+                                                        {t('wizard.income.months_active_hint') || '1-12 months'}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs text-slate-600">
+                                                    {t('wizard.income.months_active_annual_preview') || 'Annualized amount'}: {' '}
+                                                    <span className="font-medium">
+                                                        {((income.grossAmount || 0) * (income.monthsActive || 12)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                    </span>
+                                                </p>
+                                            </div>
+                                        )}
                                         {isEmployerPaid && (
                                             <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
                                                 <p className="text-xs text-blue-700 font-medium">
                                                     {t('wizard.income.employer_note') || "Your employer has already paid taxes on this income. Enter your net (take-home) amount."}
                                                 </p>
+                                            </div>
+                                        )}
+
+                                        {/* BG PROPERTY_SALE: type + holding period → exemption logic */}
+                                        {income.category === 'PROPERTY_SALE' && countryCode === 'BG' && (
+                                            <div className="mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-md animate-in fade-in space-y-3">
+                                                <Label className="text-xs font-semibold text-emerald-900 block">
+                                                    Деталі продажу нерухомості (Art. 13 ЗДДФЛ)
+                                                </Label>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                    <div className="space-y-1">
+                                                        <Label className="text-xs">Тип нерухомості</Label>
+                                                        <Select
+                                                            value={income.propertySaleType || ''}
+                                                            onValueChange={(val: any) => updateIncome(index, 'propertySaleType', val)}
+                                                        >
+                                                            <SelectTrigger className="h-9"><SelectValue placeholder="Оберіть тип" /></SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="RESIDENTIAL_PRIMARY">Основне місце проживання</SelectItem>
+                                                                <SelectItem value="RESIDENTIAL_OTHER">Інша житлова нерухомість</SelectItem>
+                                                                <SelectItem value="COMMERCIAL">Комерційна нерухомість</SelectItem>
+                                                                <SelectItem value="LAND">Земельна ділянка</SelectItem>
+                                                                <SelectItem value="OTHER">Інше</SelectItem>
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </div>
+                                                    <div className="space-y-1">
+                                                        <Label className="text-xs">Років у власності</Label>
+                                                        <Input
+                                                            type="number" min="0" step="0.5"
+                                                            placeholder="напр. 4"
+                                                            className="h-9"
+                                                            value={income.propertyHoldingYears ?? ''}
+                                                            onChange={(e) => updateIncome(index, 'propertyHoldingYears', parseFloat(e.target.value) || 0)}
+                                                        />
+                                                    </div>
+                                                    <div className="space-y-1 sm:col-span-2">
+                                                        <Label className="text-xs">Ціна придбання (BGN, необов'язково — для розрахунку приросту)</Label>
+                                                        <Input
+                                                            type="number" min="0" step="0.01"
+                                                            placeholder="0.00"
+                                                            className="h-9"
+                                                            value={income.propertyPurchasePrice ?? ''}
+                                                            onChange={(e) => updateIncome(index, 'propertyPurchasePrice', parseFloat(e.target.value) || 0)}
+                                                        />
+                                                    </div>
+                                                </div>
+                                                {/* Show exemption status */}
+                                                {income.propertySaleType && income.propertyHoldingYears !== undefined && (
+                                                    (() => {
+                                                        const yrs = income.propertyHoldingYears ?? 0;
+                                                        const exempt =
+                                                            (income.propertySaleType === 'RESIDENTIAL_PRIMARY' && yrs >= 3) ||
+                                                            (income.propertySaleType === 'RESIDENTIAL_OTHER' && yrs >= 5);
+                                                        return (
+                                                            <div className={`mt-1 p-2 rounded text-xs font-medium ${exempt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
+                                                                {exempt
+                                                                    ? '✓ Звільнено від податку (Art. 13 §1 ЗДДФЛ)'
+                                                                    : '⚠ Оподатковується 10% від приросту вартості'}
+                                                            </div>
+                                                        );
+                                                    })()
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* For BUSINESS income - clarify if this is turnover or net income */}
+                                        {income.category === 'BUSINESS' && (
+                                            <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-md animate-in fade-in">
+                                                <Label className="text-xs font-semibold text-amber-900 mb-2 block">
+                                                    {t('wizard.income.business_type_label') || 'Is this turnover or net income?'}
+                                                </Label>
+                                                <div className="space-y-2">
+                                                    <RadioGroup
+                                                        value={income.incomeType || 'GROSS'}
+                                                        onValueChange={(val: 'GROSS' | 'NET') => updateIncome(index, 'incomeType', val)}
+                                                        className="space-y-1"
+                                                    >
+                                                        <div className="flex items-center space-x-2">
+                                                            <RadioGroupItem value="GROSS" id={`business-gross-${index}`} />
+                                                            <Label htmlFor={`business-gross-${index}`} className="text-xs font-normal cursor-pointer">
+                                                                {t('wizard.income.business_gross') || 'Turnover/Revenue (gross sales)'}
+                                                            </Label>
+                                                        </div>
+                                                        <div className="flex items-center space-x-2">
+                                                            <RadioGroupItem value="NET" id={`business-net-${index}`} />
+                                                            <Label htmlFor={`business-net-${index}`} className="text-xs font-normal cursor-pointer">
+                                                                {t('wizard.income.business_net') || 'Net Income (after expenses)'}
+                                                            </Label>
+                                                        </div>
+                                                    </RadioGroup>
+                                                </div>
                                             </div>
                                         )}
                                     </div>
@@ -591,8 +915,18 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     }}
                                                     id={`tax-toggle-${index}`}
                                                 />
-                                                <Label htmlFor={`tax-toggle-${index}`} className="text-sm font-normal">
+                                                <Label htmlFor={`tax-toggle-${index}`} className="text-sm font-normal inline-flex items-center gap-1.5">
                                                     {t('wizard.income.tax_withheld_question') || "Was any tax withheld or paid?"}
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                <Info className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                            {t('wizard.help.taxWithheld') || 'Enable this if employer/bank/platform already withheld tax or you already paid advance tax for this income.'}
+                                                        </TooltipContent>
+                                                    </Tooltip>
                                                 </Label>
                                             </div>
 
@@ -632,11 +966,18 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
     // --- ASSETS IN UKRAINE ---
     if (stepId === 'assets_ukraine') {
+        const assetsTitle = countryCode === 'UA'
+            ? 'Assets in Ukraine'
+            : `Foreign Assets and Cross-Border Context (${countryCode})`;
+        const assetsSubtitle = countryCode === 'UA'
+            ? 'Do you have assets in Ukraine that need to be declared?'
+            : 'Do you have foreign assets, cross-border income, or assets in Ukraine that may affect declaration obligations?';
+
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.assets_ukraine.title') || 'Assets in Ukraine'}</h3>
-                    <p className="text-muted-foreground">{t('wizard.assets_ukraine.subtitle') || 'Do you have assets in Ukraine that need to be declared?'}</p>
+                    <h3 className="text-xl font-medium mb-2">{t('wizard.assets_ukraine.title') || assetsTitle}</h3>
+                    <p className="text-muted-foreground">{t('wizard.assets_ukraine.subtitle') || assetsSubtitle}</p>
                 </div>
 
                 <Card className="p-6 space-y-6">
@@ -698,7 +1039,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 </div>
                                 {profile.ukraineAssets?.propertyTypes && profile.ukraineAssets.propertyTypes.length > 0 && (
                                     <div className="space-y-2">
-                                        <Label className="text-sm">{t('wizard.assets_ukraine.rentalIncome') || 'Rental Income (UAH, optional)'}</Label>
+                                        <Label className="text-sm">{t('wizard.assets_ukraine.rentalIncome') || `Rental Income (${countryCurrency}, optional)`}</Label>
                                         <Input
                                             type="number"
                                             placeholder="0"
@@ -820,7 +1161,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             <Input
                                                 type="number"
                                                 min="0"
-                                                placeholder={t('wizard.assets_ukraine.salesAmount') || 'Сума продажу (UAH)'}
+                                                placeholder={t('wizard.assets_ukraine.salesAmount') || `Сума продажу (${countryCurrency})`}
                                                 value={detail.saleAmount || ''}
                                                 onChange={(e) => setProfile(p => {
                                                     const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
@@ -838,7 +1179,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             <Input
                                                 type="number"
                                                 min="0"
-                                                placeholder={t('wizard.assets_ukraine.taxPaidUA') || 'Податок сплачено в Україні (UAH)'}
+                                                placeholder={t('wizard.assets_ukraine.taxPaidUA') || `Податок сплачено (${countryCurrency})`}
                                                 value={detail.taxPaidInUkraine || ''}
                                                 onChange={(e) => setProfile(p => {
                                                     const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
@@ -1006,6 +1347,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         <div className="pt-4 border-t space-y-3 animate-in fade-in">
                             <div className="space-y-2">
                                 <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaid', 'Сплачені внески в Польщі (PLN)')}</Label>
+                                                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaid', `Сплачені внески в Польщі (${countryCurrency})`)}</Label>
                                 <Input
                                     type="number"
                                     placeholder="0"
@@ -1021,7 +1363,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaidUA', 'Сплачені внески в Україні (UAH, для потенційного заліку)')}</Label>
+                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaidUA', `Сплачені внески в Україні (${countryCurrency}, для потенційного заліку)`)}</Label>
                                 <Input
                                     type="number"
                                     placeholder="0"
@@ -1048,9 +1390,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
     // --- FINANCIAL ASSISTANCE ---
     if (stepId === 'financial_assistance') {
-        const countryCode = profile.residencePeriods[0]?.country || 'BG';
-        const normalizedCountryCode = countryCode.toUpperCase();
-        const currency = normalizedCountryCode === 'PL' ? 'PLN' : 'EUR';
+        const countryCode = (profile.residencePeriods[0]?.country || 'BG').toUpperCase();
+        const normalizedCountryCode = countryCode;
+        const currency = getCountryCurrency(normalizedCountryCode, profile.taxYear);
         
         // Get country-specific translations
         const titleKey = normalizedCountryCode === 'PL'

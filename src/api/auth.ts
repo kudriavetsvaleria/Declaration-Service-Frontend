@@ -11,6 +11,7 @@ export type UserDto = {
 
 export type AuthResponse = {
   token: string;
+  refreshToken: string;
   user: UserDto;
 };
 
@@ -45,6 +46,20 @@ export function login(request: LoginRequest) {
   });
 }
 
+export function refreshToken(refreshToken: string) {
+  return api<AuthResponse>("/api/v1/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken }),
+  }, { skipRefresh: true });
+}
+
+export function logoutApi(currentRefreshToken: string) {
+  return api<{ message: string }>("/api/v1/auth/logout", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken: currentRefreshToken }),
+  }, { skipRefresh: true });
+}
+
 export function getCurrentUser() {
   return api<UserDto>("/api/v1/auth/me");
 }
@@ -62,4 +77,3 @@ export function changePassword(request: ChangePasswordRequest) {
     body: JSON.stringify(request),
   });
 }
-

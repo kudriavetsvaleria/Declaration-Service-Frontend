@@ -1,139 +1,158 @@
-import { BookOpen, ExternalLink, Globe, FileText, ArrowRight, Building2 } from 'lucide-react';
-import { Card } from '@/components/ui/card';
+import { BookOpen, ExternalLink, Globe, FileText, ArrowRight, Landmark } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+
+const COUNTRY_COLORS: Record<string, { accent: string; glow: string }> = {
+  eu:       { accent: '#818cf8', glow: 'rgba(129,140,248,0.15)' },
+  bg:       { accent: '#4ade80', glow: 'rgba(74,222,128,0.15)' },
+  pl:       { accent: '#f87171', glow: 'rgba(248,113,113,0.15)' },
+  de:       { accent: '#fbbf24', glow: 'rgba(251,191,36,0.15)' },
+  es:       { accent: '#fb923c', glow: 'rgba(251,146,60,0.15)' },
+  fr:       { accent: '#60a5fa', glow: 'rgba(96,165,250,0.15)' },
+  ua:       { accent: '#38bdf8', glow: 'rgba(56,189,248,0.15)' },
+  euCtz:    { accent: '#a78bfa', glow: 'rgba(167,139,250,0.15)' },
+  vies:     { accent: '#67e8f9', glow: 'rgba(103,232,249,0.15)' },
+};
+
+const ARTICLE_GRADIENTS = [
+  'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+  'linear-gradient(135deg, #059669 0%, #0d9488 100%)',
+  'linear-gradient(135deg, #ea580c 0%, #db2777 100%)',
+  'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
+  'linear-gradient(135deg, #65a30d 0%, #059669 100%)',
+  'linear-gradient(135deg, #0369a1 0%, #4338ca 100%)',
+];
 
 export function SupportPage() {
   const { t } = useLanguage();
 
   const officialLinks = [
-    {
-      title: t('resources.link1'),
-      description: 'Official EU portal for taxation and customs information.',
-      icon: Globe,
-      url: 'https://taxation-customs.ec.europa.eu/index_en',
-      color: 'bg-blue-100 text-blue-600',
-      gradient: 'from-blue-500 to-blue-600',
-    },
-    {
-      title: t('resources.link2'),
-      description: 'Consular services and tax information for citizens abroad.',
-      icon: Building2,
-      url: 'https://mfa.gov.ua/consul/for-citizens',
-      color: 'bg-yellow-100 text-yellow-600',
-      gradient: 'from-yellow-400 to-yellow-500',
-    },
-    {
-      title: 'Polish Tax Administration',
-      description: 'Official website of the Ministry of Finance in Poland.',
-      icon: ExternalLink,
-      url: 'https://www.gov.pl/web/finance',
-      color: 'bg-red-100 text-red-600',
-      gradient: 'from-red-500 to-red-600',
-    },
-    {
-      title: 'German Federal Ministry of Finance',
-      description: 'Taxation information for residents in Germany.',
-      icon: ExternalLink,
-      url: 'https://www.bundesfinanzministerium.de/Web/EN/Home/home.html',
-      color: 'bg-gray-100 text-gray-800',
-      gradient: 'from-gray-700 to-gray-800',
-    },
-    {
-      title: 'Czech Financial Administration',
-      description: 'Tax portal for the Czech Republic.',
-      icon: ExternalLink,
-      url: 'https://www.financnisprava.cz/en/index',
-      color: 'bg-blue-100 text-blue-800',
-      gradient: 'from-blue-700 to-blue-900',
-    },
+    { key: 'eu',    title: t('resources.linkEU'),        description: t('resources.linkEUDesc'),        icon: Globe,    url: 'https://taxation-customs.ec.europa.eu/index_en',                                  colorKey: 'eu' },
+    { key: 'bg',    title: t('resources.linkBG'),        description: t('resources.linkBGDesc'),        icon: Landmark, url: 'https://nra.bg/',                                                                  colorKey: 'bg' },
+    { key: 'pl',    title: t('resources.linkPL'),        description: t('resources.linkPLDesc'),        icon: Landmark, url: 'https://www.podatki.gov.pl/en/',                                                  colorKey: 'pl' },
+    { key: 'de',    title: t('resources.linkDE'),        description: t('resources.linkDEDesc'),        icon: Landmark, url: 'https://www.bundesfinanzministerium.de/Web/EN/Home/home.html',                   colorKey: 'de' },
+    { key: 'es',    title: t('resources.linkES'),        description: t('resources.linkESDesc'),        icon: Landmark, url: 'https://sede.agenciatributaria.gob.es/',                                         colorKey: 'es' },
+    { key: 'fr',    title: t('resources.linkFR'),        description: t('resources.linkFRDesc'),        icon: Landmark, url: 'https://www.impots.gouv.fr/international-en',                                    colorKey: 'fr' },
+    { key: 'ua',    title: t('resources.linkUA'),        description: t('resources.linkUADesc'),        icon: Landmark, url: 'https://tax.gov.ua/',                                                             colorKey: 'ua' },
+    { key: 'euCtz', title: t('resources.linkEUCitizen'), description: t('resources.linkEUCitizenDesc'), icon: Globe,    url: 'https://europa.eu/youreurope/citizens/work/taxes/income-taxes-abroad/index_en.htm', colorKey: 'euCtz' },
+    { key: 'vies',  title: t('resources.linkVIES'),      description: t('resources.linkVIESDesc'),      icon: Globe,    url: 'https://ec.europa.eu/taxation_customs/vies/',                                     colorKey: 'vies' },
   ];
 
   const articles = [
-    {
-      title: t('resources.guide1'),
-      description: t('resources.guide1Desc'),
-      readTime: 10,
-      category: 'Crypto',
-      gradient: 'from-purple-500 to-indigo-600',
-      url: 'https://koinly.io/blog/crypto-tax-germany/', // Example specific link, using generic one for now or specific to major EU hub
-    },
-    {
-      title: t('resources.guide2'),
-      description: t('resources.guide2Desc'),
-      readTime: 8,
-      category: 'Residency',
-      gradient: 'from-emerald-500 to-teal-600',
-      url: 'https://europa.eu/youreurope/citizens/work/taxes/income-taxes-abroad/index_en.htm',
-    },
-    {
-      title: t('resources.guide3'),
-      description: t('resources.guide3Desc'),
-      readTime: 12,
-      category: 'General',
-      gradient: 'from-orange-400 to-pink-500',
-      url: 'https://taxation-customs.ec.europa.eu/taxation-1/double-taxation_en',
-    },
+    { title: t('resources.guide1'), description: t('resources.guide1Desc'), readTime: 10, category: t('resources.catCrossBorder'), gradient: ARTICLE_GRADIENTS[0], url: 'https://europa.eu/youreurope/citizens/work/taxes/income-taxes-abroad/index_en.htm' },
+    { title: t('resources.guide2'), description: t('resources.guide2Desc'), readTime: 8,  category: t('resources.catTreaties'),    gradient: ARTICLE_GRADIENTS[1], url: 'https://taxation-customs.ec.europa.eu/taxation-1/double-taxation_en' },
+    { title: t('resources.guide3'), description: t('resources.guide3Desc'), readTime: 12, category: t('resources.catForms'),       gradient: ARTICLE_GRADIENTS[2], url: 'https://www.podatki.gov.pl/pit/' },
+    { title: t('resources.guide4'), description: t('resources.guide4Desc'), readTime: 9,  category: t('resources.catForms'),       gradient: ARTICLE_GRADIENTS[3], url: 'https://www.impots.gouv.fr/international-en' },
+    { title: t('resources.guide5'), description: t('resources.guide5Desc'), readTime: 7,  category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[4], url: 'https://sede.agenciatributaria.gob.es/' },
+    { title: t('resources.guide6'), description: t('resources.guide6Desc'), readTime: 11, category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[5], url: 'https://nra.bg/' },
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50/40">
-      {/* Hero Section */}
-      <div className="bg-white border-b border-gray-100">
-        <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-12 sm:py-14 text-center">
-          <div className="inline-flex p-3 rounded-2xl bg-blue-50 text-blue-600 mb-8 transform hover:scale-110 transition-transform duration-300">
-            <BookOpen className="w-8 h-8" />
+    <div style={{ background: '#06101f', minHeight: '100vh' }}>
+
+      {/* Hero */}
+      <section style={{ position: 'relative', overflow: 'hidden', padding: '80px 0 64px' }}>
+        <div className="ds-hero-glow ds-hero-glow--1" />
+        <div className="ds-hero-glow ds-hero-glow--2" />
+        <div className="ds-container" style={{ position: 'relative', zIndex: 2, textAlign: 'center' }}>
+          <div style={{
+            width: 64, height: 64,
+            background: 'rgba(99,102,241,0.15)',
+            border: '1px solid rgba(99,102,241,0.25)',
+            borderRadius: '50%',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            margin: '0 auto 24px',
+          }}>
+            <BookOpen style={{ width: 28, height: 28, color: '#818cf8' }} />
           </div>
-          <h1 className="text-4xl sm:text-5xl font-bold text-gray-900 mb-6 tracking-tight">
+          <p className="ds-label" style={{ marginBottom: 14 }}>РЕСУРСИ</p>
+          <h1 style={{
+            fontFamily: "'Inter', sans-serif",
+            fontWeight: 800,
+            fontSize: 'clamp(32px, 4vw, 52px)',
+            lineHeight: 1.08,
+            letterSpacing: '-0.03em',
+            color: '#f1f5f9',
+            margin: '0 0 20px',
+          }}>
             {t('resources.title')}
           </h1>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed">
+          <p style={{ fontSize: 17, color: 'rgba(241,245,249,0.50)', maxWidth: 600, margin: '0 auto', lineHeight: 1.7 }}>
             {t('resources.description')}
           </p>
         </div>
-      </div>
+      </section>
 
-      <div className="max-w-[1440px] mx-auto px-4 lg:px-6 py-12 lg:py-14 space-y-14 lg:space-y-16">
+      <div className="ds-container" style={{ paddingBottom: 80 }}>
+
         {/* Official Sources */}
-        <section>
-          <div className="flex items-center space-x-3 mb-10">
-            <div className="h-8 w-1 bg-blue-600 rounded-full"></div>
-            <h2 className="text-2xl font-bold text-gray-900">
+        <section style={{ marginBottom: 64 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
+            <div style={{ width: 3, height: 24, background: '#3b82f6', borderRadius: 2, flexShrink: 0 }} />
+            <h2 style={{ color: '#f1f5f9', fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
               {t('resources.officialSources')}
             </h2>
           </div>
 
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {officialLinks.map((link, index) => {
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
+            {officialLinks.map((link) => {
               const Icon = link.icon;
+              const colors = COUNTRY_COLORS[link.colorKey];
               return (
                 <a
-                  key={index}
+                  key={link.key}
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group block h-full"
+                  style={{ textDecoration: 'none' }}
+                  className="group"
                 >
-                  <Card className="h-full p-6 hover:shadow-xl transition-all duration-300 border-gray-100 hover:border-blue-100 group-hover:-translate-y-1 relative overflow-hidden rounded-2xl">
-                    <div className={`absolute top-0 right-0 w-24 h-24 bg-gradient-to-br ${link.gradient} opacity-5 rounded-bl-full -mr-4 -mt-4 transition-opacity group-hover:opacity-10`} />
-
-                    <div className="flex items-start space-x-4">
-                      <div className={`w-12 h-12 ${link.color} rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform duration-300 shadow-sm`}>
-                        <Icon className="w-6 h-6" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-1 group-hover:text-blue-600 transition-colors truncate pr-4">
+                  <div style={{
+                    background: 'rgba(255,255,255,0.035)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    borderRadius: 16,
+                    padding: '20px',
+                    backdropFilter: 'blur(8px)',
+                    transition: 'border-color 0.22s, transform 0.22s, box-shadow 0.22s',
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: 14,
+                    position: 'relative',
+                    overflow: 'hidden',
+                  }}
+                    onMouseEnter={e => {
+                      (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-3px)';
+                      (e.currentTarget as HTMLDivElement).style.borderColor = colors.accent + '44';
+                      (e.currentTarget as HTMLDivElement).style.boxShadow = `0 12px 32px ${colors.glow}`;
+                    }}
+                    onMouseLeave={e => {
+                      (e.currentTarget as HTMLDivElement).style.transform = '';
+                      (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.08)';
+                      (e.currentTarget as HTMLDivElement).style.boxShadow = '';
+                    }}
+                  >
+                    <div style={{
+                      width: 44, height: 44,
+                      background: colors.glow,
+                      border: `1px solid ${colors.accent}33`,
+                      borderRadius: 12,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      flexShrink: 0,
+                      color: colors.accent,
+                    }}>
+                      <Icon style={{ width: 20, height: 20 }} />
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
+                        <h3 style={{ color: '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0, lineHeight: 1.3 }}>
                           {link.title}
                         </h3>
-                        <p className="text-sm text-gray-500 line-clamp-2">
-                          {link.description}
-                        </p>
+                        <ExternalLink style={{ width: 14, height: 14, color: 'rgba(148,163,184,0.40)', flexShrink: 0, marginTop: 2 }} />
                       </div>
+                      <p style={{ color: 'rgba(148,163,184,0.65)', fontSize: 13, margin: 0, lineHeight: 1.55 }}>
+                        {link.description}
+                      </p>
                     </div>
-
-                    <div className="mt-6 flex items-center text-sm font-medium text-blue-600 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0">
-                      Visit Website <ExternalLink className="w-4 h-4 ml-1" />
-                    </div>
-                  </Card>
+                  </div>
                 </a>
               );
             })}
@@ -142,63 +161,113 @@ export function SupportPage() {
 
         {/* Articles & Guides */}
         <section>
-          <div className="flex items-center space-x-3 mb-10">
-            <div className="h-8 w-1 bg-purple-600 rounded-full"></div>
-            <h2 className="text-2xl font-bold text-gray-900">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
+            <div style={{ width: 3, height: 24, background: '#8b5cf6', borderRadius: 2, flexShrink: 0 }} />
+            <h2 style={{ color: '#f1f5f9', fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
               {t('resources.articles')}
             </h2>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-8">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
             {articles.map((article, index) => (
               <a
                 key={index}
                 href={article.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="group block h-full"
+                style={{ textDecoration: 'none' }}
               >
-                <Card className="cursor-pointer hover:shadow-2xl transition-all duration-300 border-gray-100 overflow-hidden hover:-translate-y-2 h-full flex flex-col rounded-2xl">
-                  <div className={`h-48 bg-gradient-to-br ${article.gradient} relative overflow-hidden`}>
-                    <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors duration-500" />
-                    <div className="absolute top-4 left-4">
-                      <span className="px-3 py-1 bg-white/90 backdrop-blur-md text-xs font-semibold text-gray-800 rounded-full shadow-sm">
+                <div
+                  style={{
+                    background: 'rgba(255,255,255,0.035)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                    borderRadius: 20,
+                    overflow: 'hidden',
+                    backdropFilter: 'blur(8px)',
+                    transition: 'transform 0.22s, border-color 0.22s, box-shadow 0.22s',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    height: '100%',
+                  }}
+                  onMouseEnter={e => {
+                    (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-4px)';
+                    (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.15)';
+                    (e.currentTarget as HTMLDivElement).style.boxShadow = '0 20px 48px rgba(0,0,0,0.35)';
+                  }}
+                  onMouseLeave={e => {
+                    (e.currentTarget as HTMLDivElement).style.transform = '';
+                    (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.08)';
+                    (e.currentTarget as HTMLDivElement).style.boxShadow = '';
+                  }}
+                >
+                  {/* Thumbnail */}
+                  <div style={{
+                    height: 160,
+                    background: article.gradient,
+                    position: 'relative',
+                    overflow: 'hidden',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}>
+                    <FileText style={{ width: 72, height: 72, color: 'rgba(255,255,255,0.20)' }} />
+                    <div style={{ position: 'absolute', top: 14, left: 14 }}>
+                      <span style={{
+                        padding: '4px 12px',
+                        background: 'rgba(0,0,0,0.35)',
+                        backdropFilter: 'blur(8px)',
+                        color: 'rgba(255,255,255,0.90)',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        borderRadius: 100,
+                        letterSpacing: '0.04em',
+                      }}>
                         {article.category}
                       </span>
                     </div>
-                    <div className="absolute bottom-4 right-4 transform translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
-                      <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center shadow-lg text-gray-900">
-                        <ArrowRight className="w-5 h-5" />
+                    <div style={{ position: 'absolute', bottom: 14, right: 14 }}>
+                      <div style={{
+                        width: 36, height: 36,
+                        background: 'rgba(255,255,255,0.15)',
+                        borderRadius: '50%',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      }}>
+                        <ArrowRight style={{ width: 18, height: 18, color: '#fff' }} />
                       </div>
                     </div>
-                    <div className="absolute inset-0 flex items-center justify-center opacity-30 group-hover:scale-110 transition-transform duration-700">
-                      <FileText className="w-24 h-24 text-white" />
-                    </div>
                   </div>
 
-                  <div className="p-6 flex-1 flex flex-col">
-                    <h3 className="text-xl font-bold text-gray-900 mb-3 line-clamp-2 group-hover:text-purple-700 transition-colors">
+                  {/* Content */}
+                  <div style={{ padding: '20px 22px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                    <h3 style={{
+                      color: '#f1f5f9', fontSize: 16, fontWeight: 800,
+                      margin: '0 0 10px', letterSpacing: '-0.02em', lineHeight: 1.35,
+                    }}>
                       {article.title}
                     </h3>
-                    <p className="text-gray-600 mb-6 line-clamp-3 leading-relaxed flex-1">
+                    <p style={{ color: 'rgba(148,163,184,0.70)', fontSize: 13.5, lineHeight: 1.65, margin: '0 0 auto', flex: 1 }}>
                       {article.description}
                     </p>
-
-                    <div className="flex items-center justify-between pt-4 border-t border-gray-50 mt-auto">
-                      <span className="flex items-center text-sm text-gray-500 font-medium">
-                        <BookOpen className="w-4 h-4 mr-2 text-gray-400" />
+                    <div style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      marginTop: 16, paddingTop: 14,
+                      borderTop: '1px solid rgba(255,255,255,0.07)',
+                    }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'rgba(148,163,184,0.55)', fontSize: 12 }}>
+                        <BookOpen style={{ width: 13, height: 13 }} />
                         {article.readTime} {t('resources.readTime')}
                       </span>
-                      <span className="text-sm font-semibold text-purple-600 group-hover:text-purple-700 transition-colors">
-                        {t('resources.readMore')}
+                      <span style={{ color: '#818cf8', fontSize: 12, fontWeight: 700 }}>
+                        {t('resources.readMore')} →
                       </span>
                     </div>
                   </div>
-                </Card>
+                </div>
               </a>
             ))}
           </div>
         </section>
+
       </div>
     </div>
   );
