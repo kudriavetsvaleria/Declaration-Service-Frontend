@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { Language, getTranslation } from './translations';
 
 type LanguageContextType = {
@@ -24,16 +24,22 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('language', language);
     }, [language]);
 
-    const setLanguage = (lang: Language) => {
+    const setLanguage = useCallback((lang: Language) => {
         setLanguageState(lang);
-    };
+    }, []);
 
-    const t = (key: string, params?: Record<string, string>) => {
+    // Stable `t` reference — only changes when `language` actually changes.
+    // Without useCallback, `t` is a new function on every render, which causes
+    // any useEffect with `t` in deps to re-fire unnecessarily (including autosave).
+    const t = useCallback((key: string, params?: Record<string, string>) => {
         return getTranslation(language, key, params);
-    };
+    }, [language]);
+
+    // Stable context value — only changes when language or helpers change.
+    const contextValue = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
 
     return (
-        <LanguageContext.Provider value={{ language, setLanguage, t }}>
+        <LanguageContext.Provider value={contextValue}>
             {children}
         </LanguageContext.Provider>
     );

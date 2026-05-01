@@ -1,393 +1,579 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { User, FileText, Settings, LogOut, RefreshCw } from "lucide-react";
+import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays } from "lucide-react";
 import { useLanguage } from "../i18n/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { createDeclaration, listDeclarations, type DeclarationDto } from "@/api/declarations";
+import { resendVerificationEmail, changePassword } from "@/api/auth";
 import { useToastContext } from "@/components/ToastProvider";
-import { getCountryTaxSystem } from "@/lib/tax/core/country-registry";
-import { getValidationCase } from "@/lib/tax/test-registry";
+import { useNavigate } from "react-router-dom";
+import type { TaxProfile } from "@/lib/tax/types";
+import type { StepId } from "@/lib/wizard/types";
 
-function formatMoney(value: number, currency: string): string {
-  return new Intl.NumberFormat("uk-UA", { style: "currency", currency, maximumFractionDigits: 2 }).format(value);
+type WizardDraft = {
+  id: string;
+  name: string;
+  profile: TaxProfile;
+  currentStepId: StepId;
+  visitedSteps?: StepId[];
+  updatedAt: number;
+};
+
+const SESSION_DRAFT_KEY = 'tax_wizard_session_v4';
+function getAccountDraftsKey(userId: string) {
+  return `tax_wizard_account_${userId}_drafts_v1`;
 }
 
-const TABS = [
-  { id: 'data',         icon: User,     label: 'Профіль' },
-  { id: 'declarations', icon: FileText, label: 'Декларації' },
-  { id: 'settings',     icon: Settings, label: 'Налаштування' },
-] as const;
-
-type TabId = typeof TABS[number]['id'];
-
-const GLASS_CARD: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.035)',
-  border: '1px solid rgba(255,255,255,0.08)',
-  borderRadius: 20,
-  backdropFilter: 'blur(8px)',
+const COUNTRY_FLAGS: Record<string, string> = {
+  PL: '🇵🇱', BG: '🇧🇬', DE: '🇩🇪', ES: '🇪🇸', FR: '🇫🇷', UA: '🇺🇦', CZ: '🇨🇿',
 };
 
-const DATA_FIELD: React.CSSProperties = {
-  background: 'rgba(255,255,255,0.04)',
-  border: '1px solid rgba(255,255,255,0.06)',
-  borderRadius: 12,
-  padding: '14px 16px',
+const COUNTRY_NAMES: Record<string, string> = {
+  PL: 'Польща', BG: 'Болгарія', DE: 'Німеччина',
+  ES: 'Іспанія', FR: 'Франція', UA: 'Україна', CZ: 'Чехія',
 };
+
+// Tax filing deadlines per country (month 1-based, day)
+const TAX_DEADLINES: Record<string, { month: number; day: number; label: string }> = {
+  PL: { month: 4,  day: 30, label: 'Польща (PIT)' },
+  BG: { month: 4,  day: 30, label: 'Болгарія (ГДД)' },
+  UA: { month: 5,  day: 1,  label: 'Україна' },
+  DE: { month: 7,  day: 31, label: 'Німеччина' },
+  ES: { month: 6,  day: 30, label: 'Іспанія' },
+  FR: { month: 5,  day: 31, label: 'Франція' },
+};
+
+function getDeadline(country: string, taxYear: number): { date: Date; label: string } | null {
+  const d = TAX_DEADLINES[country];
+  if (!d) return null;
+  return { date: new Date(taxYear + 1, d.month - 1, d.day), label: d.label };
+}
+
+function formatDeadline(date: Date): string {
+  return date.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function deadlineStatus(date: Date): 'overdue' | 'soon' | 'ok' {
+  const now = new Date();
+  const diff = (date.getTime() - now.getTime()) / (1000 * 60 * 60 * 24);
+  if (diff < 0) return 'overdue';
+  if (diff <= 30) return 'soon';
+  return 'ok';
+}
+
+type Tab = 'declarations' | 'profile' | 'settings';
+
+const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: 'declarations', label: 'Декларації',   icon: <FolderOpen size={14} /> },
+  { id: 'profile',      label: 'Профіль',      icon: <User size={14} /> },
+  { id: 'settings',     label: 'Налаштування', icon: <Settings size={14} /> },
+];
 
 export function ProfilePage() {
-  const [activeTab, setActiveTab] = useState<TabId>("data");
-  const [declarations, setDeclarations] = useState<DeclarationDto[]>([]);
-  const [loadingDeclarations, setLoadingDeclarations] = useState(false);
-  const [openedCaseId, setOpenedCaseId] = useState<string | null>(null);
+  const [tab, setTab]               = useState<Tab>('declarations');
+  const [drafts, setDrafts]         = useState<WizardDraft[]>([]);
+  const [resendSent, setResendSent] = useState(false);
+  const [resending, setResending]   = useState(false);
+  const [oldPw, setOldPw]           = useState('');
+  const [newPw, setNewPw]           = useState('');
+  const [confirmPw, setConfirmPw]   = useState('');
+  const [pwLoading, setPwLoading]   = useState(false);
+  const [showOld, setShowOld]       = useState(false);
+  const [showNew, setShowNew]       = useState(false);
+  const [editFirst, setEditFirst]   = useState('');
+  const [editLast, setEditLast]     = useState('');
+  const [editDob, setEditDob]       = useState('');
+  const [editCountry, setEditCountry] = useState('');
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [showLimitWarning, setShowLimitWarning] = useState(false);
+
   const { language, setLanguage } = useLanguage();
-  const { user, isAdmin, logout } = useAuth();
+  const { user, logout, updateProfile } = useAuth();
   const { showError, showSuccess } = useToastContext();
+  const navigate = useNavigate();
 
-  const hasSeededCases = useMemo(
-    () => declarations.some((d) => !!getValidationCase(d.countryCode, d.taxYear)),
-    [declarations]
-  );
+  // Sync profile fields from user
+  useEffect(() => {
+    setEditFirst(user?.firstName || '');
+    setEditLast(user?.lastName   || '');
+    setEditDob(user?.dateOfBirth  || '');
+    setEditCountry(user?.countryCode || '');
+    setProfileDirty(false);
+  }, [user?.firstName, user?.lastName, user?.dateOfBirth, user?.countryCode]);
 
-  async function loadDeclarations() {
-    setLoadingDeclarations(true);
+  function reloadDrafts(uid: string) {
     try {
-      const items = await listDeclarations();
-      setDeclarations(items);
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Не вдалося завантажити декларації");
-    } finally {
-      setLoadingDeclarations(false);
-    }
+      const raw = localStorage.getItem(getAccountDraftsKey(uid));
+      const parsed: WizardDraft[] = raw ? JSON.parse(raw) : [];
+      setDrafts([...parsed].sort((a, b) => b.updatedAt - a.updatedAt));
+    } catch { setDrafts([]); }
   }
 
-  async function onCreateDeclaration() {
+  useEffect(() => {
+    if (!user?.id) return;
+    reloadDrafts(user.id);
+  }, [user?.id]);
+
+  // Refresh drafts when user returns to this tab (after wizard session)
+  useEffect(() => {
+    if (!user?.id) return;
+    const onFocus = () => reloadDrafts(user.id!);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [user?.id]);
+
+  const initials = useMemo(() => {
+    if (user?.firstName && user?.lastName)
+      return (user.firstName[0] + user.lastName[0]).toUpperCase();
+    return (user?.username || '??').slice(0, 2).toUpperCase();
+  }, [user]);
+
+  const displayName = user?.firstName && user?.lastName
+    ? `${user.firstName} ${user.lastName}`
+    : `@${user?.username ?? ''}`;
+
+  const lastLoginText = useMemo(() => {
+    if (!user?.lastLoginAtUtc) return null;
+    const d = new Date(user.lastLoginAtUtc);
+    const now = new Date();
+    const diffMs = now.getTime() - d.getTime();
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 2)  return 'щойно';
+    if (diffMin < 60) return `${diffMin} хв тому`;
+    const diffH = Math.floor(diffMin / 60);
+    if (diffH < 24)   return `${diffH} год тому`;
+    return d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  }, [user?.lastLoginAtUtc]);
+
+  async function saveProfile() {
+    if (!profileDirty) return;
+    setProfileSaving(true);
     try {
-      const created = await createDeclaration({ taxYear: new Date().getFullYear(), countryCode: "PL" });
-      setDeclarations((prev) => [created, ...prev]);
-      showSuccess("Нову декларацію створено");
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Не вдалося створити декларацію");
-    }
+      await updateProfile({
+        firstName:   editFirst.trim(),
+        lastName:    editLast.trim(),
+        countryCode: editCountry || null,
+        dateOfBirth: editDob    || null,
+      });
+      showSuccess('Профіль збережено');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Не вдалося зберегти');
+    } finally { setProfileSaving(false); }
   }
 
-  useEffect(() => { loadDeclarations(); }, []);
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPw !== confirmPw) { showError("Паролі не збігаються"); return; }
+    if (newPw.length < 6)    { showError("Пароль занадто короткий"); return; }
+    setPwLoading(true);
+    try {
+      await changePassword({ oldPassword: oldPw, newPassword: newPw });
+      showSuccess("Пароль змінено");
+      setOldPw(''); setNewPw(''); setConfirmPw('');
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Невірний старий пароль");
+    } finally { setPwLoading(false); }
+  }
+
+  function saveSessionDraftAndStartNew() {
+    // Reload fresh from localStorage first (wizard might have updated it)
+    const freshDrafts: WizardDraft[] = (() => {
+      if (!user?.id) return drafts;
+      try {
+        const raw = localStorage.getItem(getAccountDraftsKey(user.id));
+        return raw ? JSON.parse(raw) : drafts;
+      } catch { return drafts; }
+    })();
+
+    // Block if already at limit
+    if (freshDrafts.length >= 5) {
+      setDrafts([...freshDrafts].sort((a, b) => b.updatedAt - a.updatedAt));
+      setShowLimitWarning(true);
+      return;
+    }
+    setShowLimitWarning(false);
+
+    if (user?.id) {
+      try {
+        const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
+        if (raw) {
+          const sessionData = JSON.parse(raw);
+          // Save if there's meaningful progress (country chosen or incomes entered)
+          const hasProgress =
+            (sessionData?.profile?.residencePeriods?.length ?? 0) > 0 ||
+            (sessionData?.profile?.incomes?.length ?? 0) > 0;
+          if (hasProgress) {
+            const accountKey = getAccountDraftsKey(user.id);
+            const draftId   = sessionData.id   || `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            const draftName = sessionData.name  || `Чернетка ${new Date().toLocaleDateString('uk-UA')}`;
+            const draft: WizardDraft = {
+              id: draftId, name: draftName,
+              profile: sessionData.profile,
+              currentStepId: sessionData.currentStepId || 'residence_country',
+              visitedSteps: sessionData.visitedSteps,
+              updatedAt: sessionData.updatedAt || Date.now(),
+            };
+            const filtered = freshDrafts.filter(d => d.id !== draftId);
+            if (filtered.length < 5) {
+              const updated = [draft, ...filtered].slice(0, 5);
+              localStorage.setItem(accountKey, JSON.stringify(updated));
+              setDrafts([...updated].sort((a, b) => b.updatedAt - a.updatedAt));
+            }
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    sessionStorage.removeItem(SESSION_DRAFT_KEY);
+    navigate('/calculate');
+  }
+
+  const mark = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    set(e.target.value); setProfileDirty(true);
+  };
+
+  const inp = (extra?: React.CSSProperties): React.CSSProperties => ({
+    width: '100%', boxSizing: 'border-box',
+    background: 'rgba(255,255,255,0.05)',
+    border: '1px solid rgba(255,255,255,0.09)',
+    borderRadius: 10, color: '#f1f5f9', fontSize: 14, outline: 'none',
+    padding: '10px 14px', transition: 'border-color .18s',
+    ...extra,
+  });
+
+  const EyeOff = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>;
+  const EyeOn  = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>;
 
   return (
     <div className="dark" style={{ background: '#06101f', minHeight: '100vh' }}>
+      <style>{`
+        .pf-inp:focus { border-color: rgba(59,130,246,.6) !important; box-shadow: 0 0 0 3px rgba(59,130,246,.1); }
+        .pf-inp::placeholder { color: rgba(100,116,139,.4); }
+        .pf-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px; border-radius: 8px; border: 1px solid transparent; cursor: pointer; font-size: 13px; font-weight: 500; transition: all .18s; background: transparent; color: rgba(148,163,184,.55); width: 100%; }
+        .pf-tab:hover { background: rgba(255,255,255,0.05); color: #cbd5e1; }
+        .pf-tab.active { background: rgba(255,255,255,0.08); color: #f1f5f9; font-weight: 600; border-color: rgba(255,255,255,0.1); box-shadow: 0 1px 8px rgba(0,0,0,0.2); }
+        .pf-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 16px; padding: 22px 26px; }
+        .pf-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,0.045); }
+        .pf-row:last-child { border-bottom: none; padding-bottom: 0; }
+        .pf-row:first-child { padding-top: 0; }
+        .pf-draft { transition: background .15s, border-color .15s; }
+        .pf-draft:hover { background: rgba(255,255,255,0.04) !important; border-color: rgba(255,255,255,0.1) !important; }
+        .pf-btn-open:hover { background: rgba(255,255,255,0.07) !important; }
+        .pf-btn-del:hover { background: rgba(239,68,68,.12) !important; }
+        .pf-logout:hover { background: rgba(239,68,68,.1) !important; border-color: rgba(239,68,68,.3) !important; color: #f87171 !important; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+      `}</style>
 
-      {/* Hero */}
-      <section style={{ position: 'relative', overflow: 'hidden', padding: '64px 0 48px' }}>
-        <div className="ds-hero-glow ds-hero-glow--1" />
-        <div className="ds-hero-glow ds-hero-glow--2" />
-        <div className="ds-container" style={{ position: 'relative', zIndex: 2 }}>
-          <p className="ds-label" style={{ textAlign: 'left', marginBottom: 10 }}>КАБІНЕТ</p>
-          <h1 style={{
-            fontFamily: "'Inter', sans-serif", fontWeight: 800,
-            fontSize: 'clamp(28px, 3.5vw, 44px)', lineHeight: 1.1,
-            letterSpacing: '-0.03em', color: '#f1f5f9', margin: '0 0 10px',
-          }}>
-            Особистий кабінет
-          </h1>
-          <p style={{ color: 'rgba(241,245,249,0.45)', fontSize: 16, margin: 0 }}>
-            Ваш профіль, історія декларацій та налаштування.
-          </p>
-        </div>
-      </section>
+      <div style={{ padding: '48px 60px 80px', display: 'grid', gridTemplateColumns: '220px 1fr', gap: 40, alignItems: 'start' }}>
 
-      {/* Layout */}
-      <div className="ds-container" style={{ paddingBottom: 80 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 20, alignItems: 'start' }}>
+        {/* ── LEFT SIDEBAR ── */}
+        <div style={{ position: 'sticky', top: 88 }}>
 
-          {/* Sidebar */}
-          <div style={{ ...GLASS_CARD, padding: '16px 12px', position: 'sticky', top: 88 }}>
-            {TABS.map(({ id, icon: Icon, label }) => {
-              const active = activeTab === id;
-              return (
-                <button
-                  key={id}
-                  onClick={() => setActiveTab(id)}
-                  style={{
-                    width: '100%', display: 'flex', alignItems: 'center', gap: 10,
-                    padding: '11px 14px', borderRadius: 12, border: 'none', cursor: 'pointer',
-                    marginBottom: 4,
-                    background: active ? 'rgba(37,99,235,0.20)' : 'transparent',
-                    color: active ? '#93c5fd' : 'rgba(241,245,249,0.55)',
-                    fontSize: 14, fontWeight: active ? 700 : 500,
-                    transition: 'all 0.18s',
-                  }}
-                  onMouseEnter={e => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.06)'; }}
-                  onMouseLeave={e => { if (!active) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'; }}
-                >
-                  <Icon style={{ width: 16, height: 16, flexShrink: 0 }} />
-                  {label}
-                </button>
-              );
-            })}
+          <div style={{ marginBottom: 24, paddingBottom: 20, borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'linear-gradient(135deg,#1d4ed8,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 800, color: '#fff', boxShadow: '0 0 0 2px rgba(99,102,241,0.25), 0 8px 20px rgba(29,78,216,0.3)', marginBottom: 10 }}>{initials}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 14, fontWeight: 700, color: '#f1f5f9', letterSpacing: '-0.02em' }}>{displayName}</span>
+              {user?.role === 'Admin' && (
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 100, background: 'rgba(245,158,11,.12)', border: '1px solid rgba(245,158,11,.22)', color: '#fbbf24', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <Shield style={{ width: 9, height: 9 }} />Admin
+                </span>
+              )}
+            </div>
+            <p style={{ margin: '3px 0 0', fontSize: 12, color: 'rgba(148,163,184,.4)', wordBreak: 'break-all' }}>
+              {user?.email || `@${user?.username}`}
+            </p>
+            {lastLoginText && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 7 }}>
+                <Clock style={{ width: 11, height: 11, color: 'rgba(148,163,184,.3)', flexShrink: 0 }} />
+                <span style={{ fontSize: 11, color: 'rgba(148,163,184,.35)' }}>Вхід: {lastLoginText}</span>
+              </div>
+            )}
           </div>
 
-          {/* Content */}
-          <div>
+          {/* Email banner compact */}
+          {user && !user.emailConfirmed && user.email && (
+            <div style={{ background: 'rgba(234,179,8,.07)', border: '1px solid rgba(234,179,8,.2)', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
+              <p style={{ margin: '0 0 7px', fontSize: 12, color: '#fde68a', lineHeight: 1.4 }}>⚠ Email не підтверджено</p>
+              {!resendSent
+                ? <button onClick={() => { setResending(true); resendVerificationEmail().then(() => setResendSent(true)).catch(() => showError("Помилка")).finally(() => setResending(false)); }} disabled={resending}
+                    style={{ background: 'rgba(234,179,8,.15)', border: '1px solid rgba(234,179,8,.25)', borderRadius: 7, color: '#fbbf24', fontSize: 11.5, fontWeight: 600, padding: '5px 12px', cursor: 'pointer', width: '100%' }}>
+                    {resending ? 'Надсилаємо…' : 'Надіслати повторно'}
+                  </button>
+                : <span style={{ fontSize: 11.5, color: 'rgba(253,230,138,.5)' }}>Надіслано ✓</span>
+              }
+            </div>
+          )}
 
-            {/* Profile Data Tab */}
-            {activeTab === "data" && (
-              <div style={{ ...GLASS_CARD, padding: '28px 32px' }}>
-                <h2 style={{ color: '#f1f5f9', fontSize: 18, fontWeight: 800, margin: '0 0 24px', letterSpacing: '-0.02em' }}>
-                  Дані користувача
-                </h2>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-                  {[
-                    { label: "Ім'я",    value: user?.firstName },
-                    { label: 'Прізвище', value: user?.lastName },
-                    { label: 'Email',   value: user?.email },
-                    { label: 'Роль',    value: user?.role },
-                  ].map(({ label, value }) => (
-                    <div key={label} style={DATA_FIELD}>
-                      <p style={{ color: 'rgba(148,163,184,0.60)', fontSize: 12, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', margin: '0 0 6px' }}>
-                        {label}
-                      </p>
-                      <p style={{ color: '#f1f5f9', fontSize: 15, fontWeight: 600, margin: 0 }}>
-                        {value || '—'}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
+            {TABS.map(t => (
+              <button key={t.id} className={`pf-tab${tab === t.id ? ' active' : ''}`} onClick={() => setTab(t.id)}>
+                {t.icon}{t.label}
+              </button>
+            ))}
+          </nav>
 
-            {/* Declarations Tab */}
-            {activeTab === "declarations" && (
-              <div style={{ ...GLASS_CARD, padding: '28px 32px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-                  <h2 style={{ color: '#f1f5f9', fontSize: 18, fontWeight: 800, margin: 0, letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <FileText style={{ width: 18, height: 18, color: '#60a5fa' }} />
-                    Історія декларацій
-                  </h2>
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      onClick={loadDeclarations}
-                      disabled={loadingDeclarations}
-                      className="ds-btn-ghost"
-                      style={{ padding: '9px 16px', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6, borderRadius: 10 }}
-                    >
-                      <RefreshCw style={{ width: 14, height: 14 }} />
-                      Оновити
-                    </button>
-                    <button
-                      onClick={onCreateDeclaration}
-                      className="ds-btn-primary"
-                      style={{ padding: '9px 16px', fontSize: 13, borderRadius: 10 }}
-                    >
-                      + Нова декларація
-                    </button>
-                  </div>
-                </div>
+          <button onClick={logout} className="pf-logout"
+            style={{ display: 'flex', alignItems: 'center', gap: 7, width: '100%', padding: '9px 14px', borderRadius: 9, border: '1px solid rgba(239,68,68,.15)', background: 'transparent', color: 'rgba(248,113,113,.6)', fontSize: 13, fontWeight: 500, cursor: 'pointer', transition: 'all .18s' }}>
+            <LogOut style={{ width: 14, height: 14 }} /> Вийти
+          </button>
+        </div>
 
-                {loadingDeclarations ? (
-                  <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>Завантаження...</p>
-                ) : declarations.length === 0 ? (
-                  <div style={{
-                    textAlign: 'center', padding: '40px 0',
-                    color: 'rgba(148,163,184,0.45)', fontSize: 14,
-                  }}>
-                    <FileText style={{ width: 40, height: 40, margin: '0 auto 12px', opacity: 0.3 }} />
-                    <p style={{ margin: 0 }}>Ще немає декларацій.</p>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                    {declarations.map((decl) => {
-                      const testCase = getValidationCase(decl.countryCode, decl.taxYear);
-                      const canCompare = isAdmin && !!testCase;
-                      const systemResult = testCase ? getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile) : null;
-                      const systemTax = systemResult ? systemResult.estimatedTaxBGN : 0;
-                      const manualTax = testCase?.manual.estimatedTax || 0;
-                      const diff = systemTax - manualTax;
-                      const isOpened = openedCaseId === decl.id;
+        {/* ── RIGHT CONTENT ── */}
+        <div>
 
-                      return (
-                        <div
-                          key={decl.id}
-                          style={{
-                            background: 'rgba(255,255,255,0.03)',
-                            border: '1px solid rgba(255,255,255,0.07)',
-                            borderRadius: 14,
-                            padding: '16px 18px',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <h3 style={{ color: '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0 }}>
-                              Декларація {decl.taxYear} ({decl.countryCode})
-                            </h3>
-                            <span style={{
-                              padding: '3px 10px', borderRadius: 100, fontSize: 11, fontWeight: 700,
-                              background: decl.status === 'Submitted' ? 'rgba(74,222,128,0.12)' : 'rgba(251,191,36,0.12)',
-                              color: decl.status === 'Submitted' ? '#4ade80' : '#fbbf24',
-                              border: `1px solid ${decl.status === 'Submitted' ? 'rgba(74,222,128,0.25)' : 'rgba(251,191,36,0.25)'}`,
-                            }}>
-                              {decl.status}
-                            </span>
-                          </div>
-
-                          {testCase && (
-                            <p style={{ color: 'rgba(148,163,184,0.60)', fontSize: 12.5, margin: '6px 0 0' }}>{testCase.title}</p>
-                          )}
-                          <p style={{ color: 'rgba(148,163,184,0.40)', fontSize: 11.5, margin: '4px 0 0' }}>
-                            Створено: {new Date(decl.createdAtUtc).toLocaleString()}
-                          </p>
-
-                          {canCompare && (
-                            <div style={{ marginTop: 10 }}>
-                              <button
-                                onClick={() => setOpenedCaseId((prev) => (prev === decl.id ? null : decl.id))}
-                                className="ds-btn-ghost"
-                                style={{ padding: '7px 14px', fontSize: 12, borderRadius: 8 }}
-                              >
-                                {isOpened ? 'Сховати порівняння' : 'Порівняти ручний і системний розрахунок'}
-                              </button>
-                            </div>
-                          )}
-
-                          {canCompare && isOpened && testCase && (
-                            <div style={{
-                              marginTop: 14, padding: '16px',
-                              background: 'rgba(37,99,235,0.07)',
-                              border: '1px solid rgba(37,99,235,0.18)',
-                              borderRadius: 12,
-                            }}>
-                              <h4 style={{ color: '#f1f5f9', fontSize: 13, fontWeight: 700, margin: '0 0 12px' }}>{testCase.shortDescription}</h4>
-                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, marginBottom: 10 }}>
-                                {[
-                                  { label: 'Ручний (еталон)', value: formatMoney(manualTax, testCase.manual.currency) },
-                                  { label: 'Розрахунок сайту', value: formatMoney(systemTax, testCase.manual.currency) },
-                                  { label: 'Різниця', value: formatMoney(diff, testCase.manual.currency), color: Math.abs(diff) <= testCase.manual.tolerance ? '#4ade80' : '#f87171' },
-                                ].map(({ label, value, color }) => (
-                                  <div key={label} style={{ ...DATA_FIELD, padding: '10px 12px' }}>
-                                    <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, margin: '0 0 4px', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</p>
-                                    <p style={{ color: color || '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0 }}>{value}</p>
-                                  </div>
-                                ))}
-                              </div>
-
-                              <div style={{ ...DATA_FIELD, padding: '12px 14px', marginBottom: 8 }}>
-                                <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, fontWeight: 700, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Пояснення</p>
-                                <p style={{ color: 'rgba(148,163,184,0.70)', fontSize: 13, margin: 0, lineHeight: 1.6 }}>{testCase.manual.notes}</p>
-                              </div>
-
-                              {systemResult && (
-                                <div style={{ ...DATA_FIELD, padding: '12px 14px', marginBottom: 8 }}>
-                                  <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, fontWeight: 700, margin: '0 0 6px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Calculation confidence</p>
-                                  <p style={{
-                                    fontSize: 14, fontWeight: 700, margin: '0 0 6px',
-                                    color: systemResult.calculationConfidence.level === 'HIGH' ? '#4ade80'
-                                         : systemResult.calculationConfidence.level === 'MEDIUM' ? '#fbbf24' : '#f87171',
-                                  }}>
-                                    {systemResult.calculationConfidence.level}
-                                  </p>
-                                  <ul style={{ margin: 0, paddingLeft: 16, color: 'rgba(148,163,184,0.60)', fontSize: 12.5, lineHeight: 1.7 }}>
-                                    {systemResult.calculationConfidence.reasons.map((reason) => (
-                                      <li key={reason}>{reason}</li>
-                                    ))}
-                                  </ul>
-                                </div>
-                              )}
-
-                              <div style={{ ...DATA_FIELD, padding: '12px 14px' }}>
-                                <p style={{ color: 'rgba(148,163,184,0.55)', fontSize: 11, fontWeight: 700, margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Офіційні джерела</p>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                  {testCase.manual.references.map((ref) => (
-                                    <a
-                                      key={ref.url}
-                                      href={ref.url}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                      style={{ color: '#60a5fa', fontSize: 13, textDecoration: 'underline', textDecorationColor: 'rgba(96,165,250,0.35)' }}
-                                    >
-                                      {ref.label}
-                                    </a>
-                                  ))}
-                                </div>
-                              </div>
-
-                              <p style={{ color: 'rgba(148,163,184,0.35)', fontSize: 11.5, margin: '10px 0 0', lineHeight: 1.6 }}>
-                                Вхідні дані кейсу зафіксовані в тестовому профілі і автоматично подаються в той самий калькулятор, що й у wizard.
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {isAdmin && hasSeededCases && (
-                  <div style={{
-                    marginTop: 16, padding: '12px 16px',
-                    background: 'rgba(37,99,235,0.07)',
-                    border: '1px solid rgba(37,99,235,0.18)',
-                    borderRadius: 12, fontSize: 13,
-                    color: 'rgba(148,163,184,0.70)',
-                  }}>
-                    В акаунті доступні 10 підготовлених кейсів для тестування польської логіки.
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Settings Tab */}
-            {activeTab === "settings" && (
-              <div style={{ ...GLASS_CARD, padding: '28px 32px' }}>
-                <h2 style={{ color: '#f1f5f9', fontSize: 18, fontWeight: 800, margin: '0 0 28px', letterSpacing: '-0.02em', display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <Settings style={{ width: 18, height: 18, color: '#818cf8' }} />
-                  Налаштування
-                </h2>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-                  <div>
-                    <p style={{ color: 'rgba(148,163,184,0.70)', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 10px' }}>
-                      Мова інтерфейсу
+          {/* ══ DECLARATIONS ══ */}
+          {tab === 'declarations' && (
+            <div>
+              {showLimitWarning && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, background: 'rgba(245,158,11,.08)', border: '1px solid rgba(245,158,11,.25)', borderRadius: 12, padding: '14px 18px', marginBottom: 18 }}>
+                  <span style={{ fontSize: 18, lineHeight: 1, flexShrink: 0 }}>⚠</span>
+                  <div style={{ flex: 1 }}>
+                    <p style={{ margin: '0 0 4px', fontSize: 13.5, fontWeight: 700, color: '#fbbf24' }}>Досягнуто ліміту 5 декларацій</p>
+                    <p style={{ margin: 0, fontSize: 12.5, color: 'rgba(253,230,138,.65)', lineHeight: 1.5 }}>
+                      Видаліть одну зі збережених декларацій нижче, щоб розпочати новий розрахунок.
                     </p>
-                    <div style={{ maxWidth: 220 }}>
-                      <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
-                        <SelectTrigger style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.10)', color: '#f1f5f9', borderRadius: 10 }}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="uk">Українська</SelectItem>
-                          <SelectItem value="en">English</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
                   </div>
+                  <button onClick={() => setShowLimitWarning(false)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(253,230,138,.4)', fontSize: 16, lineHeight: 1, padding: '2px 4px', flexShrink: 0 }}>✕</button>
+                </div>
+              )}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#f1f5f9' }}>Збережені декларації</h2>
+                  <p style={{ margin: '3px 0 0', fontSize: 12.5, color: drafts.length >= 5 ? 'rgba(245,158,11,.6)' : 'rgba(148,163,184,.4)' }}>
+                    {drafts.length} з 5{drafts.length >= 5 ? ' · ліміт досягнуто' : ' · автозбереження увімкнено'}
+                  </p>
+                </div>
+                <button onClick={saveSessionDraftAndStartNew}
+                  title={drafts.length >= 5 ? 'Видаліть одну декларацію, щоб створити нову' : undefined}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '9px 18px', borderRadius: 9, border: drafts.length >= 5 ? '1px solid rgba(245,158,11,.4)' : 'none', background: drafts.length >= 5 ? 'rgba(245,158,11,.12)' : 'linear-gradient(135deg,#1d4ed8,#3b82f6)', color: drafts.length >= 5 ? '#fbbf24' : '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer', boxShadow: drafts.length >= 5 ? 'none' : '0 4px 14px rgba(29,78,216,0.35)' }}>
+                  <Plus style={{ width: 14, height: 14 }} /> Новий розрахунок
+                </button>
+              </div>
 
-                  <div style={{ paddingTop: 20, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
-                    <button
-                      onClick={logout}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: 8,
-                        padding: '10px 20px', borderRadius: 10, border: '1px solid rgba(239,68,68,0.30)',
-                        background: 'rgba(239,68,68,0.07)', color: '#f87171',
-                        fontSize: 14, fontWeight: 600, cursor: 'pointer', transition: 'all 0.18s',
-                      }}
-                      onMouseEnter={e => {
-                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.15)';
-                        (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.50)';
-                      }}
-                      onMouseLeave={e => {
-                        (e.currentTarget as HTMLButtonElement).style.background = 'rgba(239,68,68,0.07)';
-                        (e.currentTarget as HTMLButtonElement).style.borderColor = 'rgba(239,68,68,0.30)';
-                      }}
-                    >
-                      <LogOut style={{ width: 15, height: 15 }} />
-                      Вийти з акаунта
-                    </button>
+              {drafts.length === 0 ? (
+                <div className="pf-card" style={{ textAlign: 'center', padding: '60px 0' }}>
+                  <div style={{ width: 52, height: 52, margin: '0 auto 16px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 14, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <FileText style={{ width: 24, height: 24, color: 'rgba(148,163,184,.3)' }} />
+                  </div>
+                  <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'rgba(241,245,249,.3)' }}>Декларацій ще немає</p>
+                  <p style={{ margin: '6px 0 20px', fontSize: 13, color: 'rgba(148,163,184,.22)' }}>Заповніть розрахунок — він збережеться автоматично</p>
+                  <button onClick={saveSessionDraftAndStartNew}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 20px', borderRadius: 9, border: '1px solid rgba(59,130,246,.3)', background: 'rgba(59,130,246,.08)', color: '#93c5fd', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                    Розпочати розрахунок
+                  </button>
+                </div>
+              ) : (
+                <div className="pf-card" style={{ padding: 0, overflow: 'hidden' }}>
+                  {drafts.map((draft, i) => {
+                    const country = draft.profile?.residencePeriods?.[0]?.country || '';
+                    const taxYear = draft.profile?.taxYear;
+                    const flag    = COUNTRY_FLAGS[country] ?? '📄';
+                    const date    = new Date(draft.updatedAt);
+                    const deadline = country && taxYear ? getDeadline(country, taxYear) : null;
+                    const dlStatus = deadline ? deadlineStatus(deadline.date) : null;
+                    const dlColor = dlStatus === 'overdue' ? '#f87171' : dlStatus === 'soon' ? '#fbbf24' : '#6ee7b7';
+                    const dlBg    = dlStatus === 'overdue' ? 'rgba(239,68,68,.1)'   : dlStatus === 'soon' ? 'rgba(245,158,11,.1)' : 'rgba(16,185,129,.08)';
+                    const dlBorder= dlStatus === 'overdue' ? 'rgba(239,68,68,.2)'   : dlStatus === 'soon' ? 'rgba(245,158,11,.2)' : 'rgba(16,185,129,.18)';
+                    return (
+                      <div key={draft.id} className="pf-draft"
+                        style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 22px', borderBottom: i < drafts.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', cursor: 'pointer', background: 'transparent' }}
+                        onClick={() => navigate(`/calculate?draft=${draft.id}`)}>
+                        <div style={{ width: 42, height: 42, borderRadius: 11, flexShrink: 0, background: country ? 'rgba(99,102,241,.15)' : 'rgba(255,255,255,0.05)', border: `1px solid ${country ? 'rgba(99,102,241,.25)' : 'rgba(255,255,255,0.08)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, color: country ? '#a5b4fc' : 'rgba(148,163,184,.4)', letterSpacing: '0.03em' }}>
+                          {country || <FileText style={{ width: 16, height: 16 }} />}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 14, fontWeight: 600, color: '#e2e8f0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{draft.name}</span>
+                            {country && (
+                              <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 100, background: 'rgba(99,102,241,.12)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,.2)', flexShrink: 0 }}>
+                                {country}{taxYear ? ` · ${taxYear}` : ''}
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 5, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 12, color: 'rgba(148,163,184,.38)' }}>
+                              {date.toLocaleDateString('uk-UA', { day: 'numeric', month: 'long' })} о {date.toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                            {deadline && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, padding: '2px 8px', borderRadius: 100, background: dlBg, color: dlColor, border: `1px solid ${dlBorder}`, flexShrink: 0 }}>
+                                <CalendarDays style={{ width: 10, height: 10 }} />
+                                Дедлайн: {formatDeadline(deadline.date)}
+                                {dlStatus === 'overdue' && ' · прострочено'}
+                                {dlStatus === 'soon'    && ' · незабаром'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
+                          <button onClick={() => navigate(`/calculate?draft=${draft.id}`)} className="pf-btn-open"
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.04)', color: '#cbd5e1', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}>
+                            <ChevronRight style={{ width: 12, height: 12 }} /> Відкрити
+                          </button>
+                          <button onClick={() => {
+                            if (!user?.id) return;
+                            const updated = drafts.filter(d => d.id !== draft.id);
+                            setDrafts(updated);
+                            localStorage.setItem(getAccountDraftsKey(user.id), JSON.stringify(updated));
+                            showSuccess("Видалено");
+                          }} className="pf-btn-del"
+                            style={{ padding: '7px 11px', borderRadius: 8, border: '1px solid rgba(239,68,68,.2)', background: 'rgba(239,68,68,.06)', color: '#f87171', cursor: 'pointer', display: 'flex', alignItems: 'center', transition: 'all .15s' }}>
+                            <Trash2 style={{ width: 13, height: 13 }} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ══ PROFILE ══ */}
+          {tab === 'profile' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#f1f5f9' }}>Профіль</h2>
+                {profileDirty && (
+                  <button onClick={saveProfile} disabled={profileSaving}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 18px', borderRadius: 9, border: 'none', background: 'linear-gradient(135deg,#1d4ed8,#3b82f6)', color: '#fff', fontSize: 13, fontWeight: 700, cursor: profileSaving ? 'not-allowed' : 'pointer', opacity: profileSaving ? 0.7 : 1, boxShadow: '0 4px 12px rgba(29,78,216,0.3)' }}>
+                    <Check style={{ width: 13, height: 13 }} />{profileSaving ? 'Збереження…' : 'Зберегти зміни'}
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+                {/* Account info */}
+                <div className="pf-card">
+                  <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Акаунт</p>
+                  <div className="pf-row">
+                    <span style={{ fontSize: 13, color: 'rgba(148,163,184,.6)' }}>Нікнейм</span>
+                    <code style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0', fontFamily: 'monospace' }}>@{user?.username}</code>
+                  </div>
+                  <div className="pf-row">
+                    <span style={{ fontSize: 13, color: 'rgba(148,163,184,.6)' }}>Email</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: user?.email ? '#e2e8f0' : 'rgba(148,163,184,.3)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {user?.email || 'Не вказано'}
+                    </span>
+                  </div>
+                  <div className="pf-row">
+                    <span style={{ fontSize: 13, color: 'rgba(148,163,184,.6)' }}>Роль</span>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>{user?.role === 'Admin' ? '⭐ Адміністратор' : '👤 Користувач'}</span>
+                  </div>
+                  <div className="pf-row">
+                    <span style={{ fontSize: 13, color: 'rgba(148,163,184,.6)' }}>Авторизація</span>
+                    {user?.hasGoogleAuth
+                      ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>
+                          <svg width="13" height="13" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+                          Google
+                        </span>
+                      : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, color: '#e2e8f0' }}>
+                          <Lock style={{ width: 12, height: 12, color: '#818cf8' }} /> Пароль
+                        </span>
+                    }
+                  </div>
+                </div>
+
+                {/* Personal data */}
+                <div className="pf-card">
+                  <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Особисті дані</p>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      {([
+                        { label: "Ім'я",    val: editFirst, set: setEditFirst, ph: "Ім'я" },
+                        { label: 'Прізвище', val: editLast,  set: setEditLast,  ph: 'Прізвище' },
+                      ] as const).map(({ label, val, set, ph }) => (
+                        <div key={label}>
+                          <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>{label}</label>
+                          <input className="pf-inp" value={val} onChange={mark(set as (v: string) => void)} placeholder={ph} style={inp()} onKeyDown={e => { if (e.key === 'Enter' && profileDirty) saveProfile(); }} />
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>Дата народження</label>
+                      <input className="pf-inp" type="date" value={editDob} onChange={mark(setEditDob)}
+                        style={{ ...inp(), colorScheme: 'dark' }} />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6 }}>Країна проживання</label>
+                      <select className="pf-inp" value={editCountry} onChange={mark(setEditCountry)} style={{ ...inp(), appearance: 'none' }}>
+                        <option value="" style={{ background: '#0f172a' }}>— не вказано —</option>
+                        {Object.entries(COUNTRY_NAMES).map(([code, name]) => (
+                          <option key={code} value={code} style={{ background: '#0f172a' }}>{COUNTRY_FLAGS[code]} {name}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-          </div>
-        </div>
+          {/* ══ SETTINGS ══ */}
+          {tab === 'settings' && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, alignItems: 'start' }}>
+
+              <div className="pf-card">
+                <p style={{ margin: '0 0 16px', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Мова інтерфейсу</p>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <Globe style={{ width: 15, height: 15, color: 'rgba(148,163,184,.4)' }} />
+                    <span style={{ fontSize: 13, color: '#e2e8f0' }}>Мова</span>
+                  </div>
+                  <div style={{ width: 160 }}>
+                    <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
+                      <SelectTrigger style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.09)', color: '#f1f5f9', borderRadius: 9, height: 37, fontSize: 13 }}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="uk">🇺🇦 Українська</SelectItem>
+                        <SelectItem value="en">🇬🇧 English</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              </div>
+
+              {!user?.hasGoogleAuth ? (
+                <div className="pf-card">
+                  <p style={{ margin: '0 0 16px', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Зміна паролю</p>
+                  <form onSubmit={handleChangePassword} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    {[
+                      { label: 'Поточний пароль', val: oldPw,     set: setOldPw,     show: showOld, toggle: () => setShowOld(p => !p) },
+                      { label: 'Новий пароль',    val: newPw,     set: setNewPw,     show: showNew, toggle: () => setShowNew(p => !p) },
+                      { label: 'Підтвердження',   val: confirmPw, set: setConfirmPw, show: showNew, toggle: () => setShowNew(p => !p) },
+                    ].map(({ label, val, set, show, toggle }, i) => (
+                      <div key={i}>
+                        <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 7 }}>{label}</label>
+                        <div style={{ position: 'relative' }}>
+                          <input className="pf-inp" type={show ? 'text' : 'password'} value={val}
+                            onChange={e => set(e.target.value)} placeholder="••••••••" required style={inp({ paddingRight: 42 })} />
+                          <button type="button" onClick={toggle} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(100,116,139,.5)', display: 'flex', padding: 2 }}>
+                            {show ? <EyeOff /> : <EyeOn />}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <button type="submit" disabled={pwLoading}
+                      style={{ marginTop: 4, padding: '10px 0', borderRadius: 10, border: 'none', cursor: pwLoading ? 'not-allowed' : 'pointer', background: pwLoading ? 'rgba(37,99,235,.4)' : 'linear-gradient(135deg,#1d4ed8,#3b82f6)', color: '#fff', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: pwLoading ? 0.7 : 1 }}>
+                      {pwLoading && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" style={{ animation: 'spin .8s linear infinite' }}><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>}
+                      {pwLoading ? 'Зберігаємо…' : 'Змінити пароль'}
+                    </button>
+                  </form>
+                </div>
+              ) : (
+                <div className="pf-card">
+                  <p style={{ margin: '0 0 16px', fontSize: 11, fontWeight: 700, color: 'rgba(148,163,184,.4)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Пароль</p>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9, color: 'rgba(148,163,184,.4)' }}>
+                    <Lock style={{ width: 14, height: 14 }} />
+                    <span style={{ fontSize: 13 }}>Вхід через Google — пароль не використовується</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>{/* end right */}
       </div>
-
     </div>
   );
 }

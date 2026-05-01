@@ -228,14 +228,19 @@ export function getTreeNodes(currentStep: StepId, profile: TaxProfile, visitedSt
         // Keep previously visited nodes visible even when they become irrelevant.
         if (!relevant && !visited) return;
 
-        const potentiallyStale = visited && currentIndex >= 0 && index > currentIndex;
-        const hasConflict = visited && (!relevant || !isStepValid(stepId, profile) || potentiallyStale);
+        const isAhead = visited && currentIndex >= 0 && index > currentIndex;
+        // Red conflict: visited but genuinely invalid or became irrelevant
+        const hasConflict = visited && (!relevant || !isStepValid(stepId, profile));
+        // Gray skipped: visited, valid, but sits ahead of current position (navigated back)
+        const isSkipped = isAhead && !hasConflict;
 
         let status: StepStatus = 'locked';
         if (stepId === currentStep) {
             status = 'current';
         } else if (hasConflict) {
             status = 'conflict';
+        } else if (isSkipped) {
+            status = 'skipped';
         } else if (visited) {
             status = 'completed';
         } else if (relevant && immediateNext === stepId) {

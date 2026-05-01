@@ -1,14 +1,10 @@
 import React, { useState } from 'react';
 import { StepProps } from '@/lib/wizard/types';
-import { Plus, Trash2, Check, ChevronsUpDown, Info } from 'lucide-react';
+import { Plus, Trash2, Check, Info, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-// Removed: Switch (unused)
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
-import { cn } from '@/lib/utils';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card } from '@/components/ui/card';
 import { useLanguage } from '@/i18n/LanguageContext';
@@ -18,15 +14,19 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 // Country-specific rules are in: src/lib/tax/countries/{countryCode}/
 import { getSupportedCountries, getCountryName } from '@/lib/tax/core/country-registry';
 
+const COUNTRY_FLAGS: Record<string, string> = {
+    BG: '🇧🇬', PL: '🇵🇱', DE: '🇩🇪', ES: '🇪🇸', FR: '🇫🇷', UA: '🇺🇦',
+};
+
 const COUNTRIES = getSupportedCountries().map(code => ({
     value: code,
-    label: getCountryName(code)
+    label: getCountryName(code),
+    flag: COUNTRY_FLAGS[code] || '🌍',
 }));
 
-export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
+export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId, visitedSteps }) => {
     const { t } = useLanguage();
-    const [open, setOpen] = useState(false);
-    const supportedCountriesText = COUNTRIES.map(c => c.label).join(', ');
+    const [pendingCountry, setPendingCountry] = useState<string | null>(null);
 
     const updateDateYear = (dateValue: string, year: number): string => {
         if (!dateValue || !dateValue.includes('-')) {
@@ -63,37 +63,38 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
     // --- STEP 1: SELECT COUNTRY (SINGLE COUNTRY ONLY) ---
     if (stepId === 'residence_country') {
         const currentCountry = profile.residencePeriods[0]?.country || '';
-        
-        const handleCountrySelect = (countryCode: string) => {
-            if (currentCountry && currentCountry !== countryCode) {
-                const confirmed = window.confirm(
-                    t('wizard.countryChangeConfirm') ||
-                    'Ви змінюєте країну. Усі відповіді після цього кроку буде скинуто. Продовжити?'
-                );
-                if (!confirmed) {
-                    return;
-                }
-            }
 
-            setProfile(prev => {
-                // Replace existing country with new one (only one country allowed)
-                return {
-                    ...prev,
-                    residencePeriods: [{ 
-                        country: countryCode, 
-                        start: `${prev.taxYear}-01-01`, 
-                        end: `${prev.taxYear}-12-31` 
-                    }]
-                };
-            });
-            setOpen(false);
+        // Show warning only if user has actually visited steps beyond the country selection
+        const hasVisitedBeyondCountry = (visitedSteps || []).some(s => s !== 'residence_country');
+
+        const applyCountry = (countryCode: string) => {
+            setProfile(prev => ({
+                ...prev,
+                residencePeriods: [{
+                    country: countryCode,
+                    start: `${prev.taxYear}-01-01`,
+                    end: `${prev.taxYear}-12-31`,
+                }],
+            }));
+            setPendingCountry(null);
         };
 
+        const handleCountryClick = (countryCode: string) => {
+            if (countryCode === currentCountry) return;
+            if (currentCountry && hasVisitedBeyondCountry) {
+                setPendingCountry(countryCode);
+            } else {
+                applyCountry(countryCode);
+            }
+        };
+
+        const pendingLabel = COUNTRIES.find(c => c.value === pendingCountry)?.label;
+
         return (
-            <div className="space-y-6 animate-in fade-in">
+            <div className="space-y-5 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2 inline-flex items-center gap-1.5">
-                        {t('wizard.residence_country.title') || "Країна податкової резидентності"}
+                    <h3 className="text-xl font-medium mb-1 inline-flex items-center gap-1.5">
+                        {t('wizard.residence_country.title') || 'Країна податкової резидентності'}
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <button type="button" className="text-slate-400 hover:text-slate-600">
@@ -101,85 +102,76 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                 </button>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-sm text-xs leading-relaxed">
-                                {t('wizard.help.taxResidenceCountry') || 'Tax residence country is the country where you usually pay personal income tax based on residence rules.'}
+                                {t('wizard.help.taxResidenceCountry') || 'Країна, де ви сплачуєте податок на доходи фізичних осіб відповідно до правил резидентності.'}
                             </TooltipContent>
                         </Tooltip>
                     </h3>
-                    <p className="text-muted-foreground">
-                        {`Оберіть країну для подання декларації. Підтримуються: ${supportedCountriesText}.`}
+                    <p className="text-sm text-muted-foreground">
+                        {t('wizard.residence_country.subtitle') || 'Оберіть країну для подання декларації'}
                     </p>
                 </div>
 
-                <Card className="p-6">
-                    <div className="space-y-4">
-                        {/* Selected Country Display */}
-                        {currentCountry && (
-                            <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
-                                <div className="flex items-center gap-2">
-                                    <Check className="w-5 h-5 text-primary" />
-                                    <span className="font-medium">
-                                        {COUNTRIES.find(c => c.value === currentCountry)?.label || currentCountry}
-                                    </span>
-                                </div>
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                        setProfile(prev => ({
-                                            ...prev,
-                                            residencePeriods: []
-                                        }));
-                                    }}
+                {/* Inline confirmation — only when user already filled subsequent steps */}
+                {pendingCountry && (
+                    <div className="animate-in fade-in slide-in-from-top-1 flex items-start gap-3 rounded-lg bg-muted/60 px-4 py-3 text-sm">
+                        <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-amber-400" />
+                        <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-2">
+                            <span className="text-muted-foreground">
+                                Відповіді після цього кроку буде скинуто. Змінити на <span className="font-medium text-foreground">{pendingLabel}</span>?
+                            </span>
+                            <div className="flex gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => applyCountry(pendingCountry)}
+                                    className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                                 >
-                                    <Trash2 className="w-4 h-4" />
-                                </Button>
+                                    Змінити
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setPendingCountry(null)}
+                                    className="rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                >
+                                    Скасувати
+                                </button>
                             </div>
-                        )}
-
-                        {/* Country Selection */}
-                        <div>
-                            <Label className="mb-2 block">
-                                {currentCountry ? (t('wizard.residence_country.changeCountry') || "Змінити країну") : (t('wizard.residence_country.selectCountry') || "Оберіть країну")}
-                            </Label>
-                            <Popover open={open} onOpenChange={setOpen}>
-                                <PopoverTrigger asChild>
-                                    <Button variant="outline" role="combobox" aria-expanded={open} className="w-full justify-between">
-                                        {currentCountry 
-                                            ? COUNTRIES.find(c => c.value === currentCountry)?.label || currentCountry
-                                            : (t('common.selectCountry') || "Оберіть країну...")
-                                        }
-                                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                                    </Button>
-                                </PopoverTrigger>
-                                <PopoverContent className="w-[400px] p-0">
-                                    <Command>
-                                        <CommandInput placeholder={t('wizard.residence_country.searchCountry') || "Пошук країни..."} />
-                                        <CommandList>
-                                            <CommandEmpty>{t('wizard.residence_country.noResults') || "Країну не знайдено."}</CommandEmpty>
-                                            <CommandGroup>
-                                                {COUNTRIES.map((country) => (
-                                                    <CommandItem
-                                                        key={country.value}
-                                                        value={country.value}
-                                                        onSelect={() => handleCountrySelect(country.value)}
-                                                    >
-                                                        <Check
-                                                            className={cn(
-                                                                "mr-2 h-4 w-4",
-                                                                currentCountry === country.value ? "opacity-100" : "opacity-0"
-                                                            )}
-                                                        />
-                                                        {country.label}
-                                                    </CommandItem>
-                                                ))}
-                                            </CommandGroup>
-                                        </CommandList>
-                                    </Command>
-                                </PopoverContent>
-                            </Popover>
                         </div>
                     </div>
-                </Card>
+                )}
+
+                <div className="rounded-xl border border-border overflow-hidden divide-y divide-border">
+                    {COUNTRIES.map(country => {
+                        const isSelected = currentCountry === country.value;
+                        const isPending = pendingCountry === country.value;
+                        return (
+                            <button
+                                key={country.value}
+                                type="button"
+                                onClick={() => handleCountryClick(country.value)}
+                                className={[
+                                    'w-full flex items-center gap-4 px-5 py-3.5 transition-colors text-left',
+                                    'focus:outline-none focus-visible:ring-inset focus-visible:ring-2 focus-visible:ring-primary',
+                                    isSelected ? 'bg-primary/10' :
+                                    isPending ? 'bg-amber-500/10' :
+                                    'hover:bg-muted/50',
+                                ].join(' ')}
+                            >
+                                <span className="text-2xl leading-none select-none w-8 text-center">{country.flag}</span>
+                                <span className={`flex-1 text-sm font-medium ${isSelected ? 'text-primary' : isPending ? 'text-amber-300' : 'text-foreground'}`}>
+                                    {country.label}
+                                </span>
+                                <span className={[
+                                    'flex h-5 w-5 items-center justify-center rounded-full transition-all',
+                                    isSelected ? 'bg-primary text-white' :
+                                    isPending ? 'border-2 border-amber-400' :
+                                    'border border-muted-foreground/30',
+                                ].join(' ')}>
+                                    {isSelected && <Check className="h-3 w-3" />}
+                                </span>
+                            </button>
+                        );
+                    })}
+                </div>
             </div>
         );
     }

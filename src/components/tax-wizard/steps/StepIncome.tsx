@@ -669,28 +669,23 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         )}
                                     </div>
                                     <div className="space-y-2">
-                                        <Label className="text-sm font-semibold text-slate-700">{t('wizard.country') || 'Source Country'}</Label>
-                                        <div className="flex items-center justify-between rounded-md border px-3 py-2 h-10 bg-slate-50">
-                                            <span className="font-medium uppercase">{(income.sourceCountry || countryCode).toUpperCase()}</span>
-                                            <span className="text-xs text-slate-500">
-                                                {tr('wizard.income.defaultSourceCountry', 'За замовчуванням з країни резидентства')}
-                                            </span>
-                                        </div>
-
-                                        <div className="flex items-center space-x-2 pt-1">
+                                        <Label className="text-sm font-semibold text-slate-700">{tr('wizard.income.foreignSourceToggle', 'Дохід з іншої країни')}</Label>
+                                        <div className="flex items-center space-x-2">
                                             <Switch
                                                 checked={(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase()}
                                                 onCheckedChange={(checked) => {
                                                     if (checked) {
-                                                        updateIncome(index, 'sourceCountry', 'US');
+                                                        updateIncome(index, 'sourceCountry', '');
                                                     } else {
                                                         updateIncome(index, 'sourceCountry', countryCode.toUpperCase());
                                                     }
                                                 }}
                                                 id={`foreign-source-${index}`}
                                             />
-                                            <Label htmlFor={`foreign-source-${index}`} className="text-sm font-normal">
-                                                {tr('wizard.income.foreignSourceToggle', 'Дохід з іншої країни')}
+                                            <Label htmlFor={`foreign-source-${index}`} className="text-sm font-normal text-slate-500">
+                                                {(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase()
+                                                    ? tr('wizard.income.foreignSourceActive', 'Вказати країну джерела')
+                                                    : tr('wizard.income.defaultSourceCountry', `За замовчуванням: ${countryCode}`)}
                                             </Label>
                                         </div>
 
@@ -698,8 +693,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             <Input
                                                 value={(income.sourceCountry || '').toUpperCase()}
                                                 onChange={(e) => updateIncome(index, 'sourceCountry', e.target.value.toUpperCase())}
-                                                placeholder="US"
-                                                className="uppercase h-10"
+                                                placeholder="US, DE, UA…"
+                                                className="uppercase h-10 max-w-[120px]"
                                                 maxLength={2}
                                             />
                                         )}

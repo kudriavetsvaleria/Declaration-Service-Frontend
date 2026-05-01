@@ -5,6 +5,8 @@ import {
   login as loginApi,
   register as registerApi,
   logoutApi,
+  googleAuth as googleAuthApi,
+  updateProfile as updateProfileApi,
   type UserDto,
   type LoginRequest,
   type RegisterRequest,
@@ -18,8 +20,10 @@ interface AuthContextType {
   isAdmin: boolean;
   login: (request: LoginRequest) => Promise<void>;
   register: (request: RegisterRequest) => Promise<void>;
+  googleLogin: (idToken: string) => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
+  updateProfile: (req: import("../api/auth").UpdateProfileRequest) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -95,14 +99,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ) {
           const apiBase = import.meta.env.VITE_API_BASE_URL || "http://localhost:5069";
           errorMessage = `Не вдалося підключитися до сервера. Перевірте, чи запущений бекенд на ${apiBase}`;
-        } else if (error.message.includes("Користувач з таким email вже існує")) {
-          errorMessage = "Користувач з таким email вже існує";
         } else if (error.message.includes("500")) {
           errorMessage = "Помилка сервера. Можливо, база даних не налаштована.";
         }
       }
 
       showError(errorMessage);
+      throw error;
+    }
+  }
+
+  async function googleLogin(accessToken: string) {
+    try {
+      const response = await googleAuthApi(accessToken);
+      storeTokens(response.token, response.refreshToken);
+      setUser(response.user);
+      showSuccess("Вхід через Google виконано");
+      navigate("/profile");
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Помилка Google авторизації");
       throw error;
     }
   }
@@ -125,6 +140,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function updateProfile(req: import("../api/auth").UpdateProfileRequest) {
+    const updated = await updateProfileApi(req);
+    setUser(updated);
+  }
+
   const value: AuthContextType = {
     user,
     loading,
@@ -132,8 +152,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAdmin: user?.role === "Admin",
     login,
     register,
+    googleLogin,
     logout,
     refreshUser,
+    updateProfile,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

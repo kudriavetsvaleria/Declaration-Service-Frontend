@@ -1,6 +1,75 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
+
+// ── Comet signal animated with rAF (avoids SMIL reliability issues in React) ──
+const SignalComet: React.FC<{
+  color: string; fromAngle: number; toAngle: number; delta: number; sigKey: number;
+}> = ({ color, fromAngle, toAngle, delta, sigKey }) => {
+  const dotRef  = useRef<SVGCircleElement>(null);
+  const tailRef = useRef<SVGLineElement>(null);
+  const haloRef = useRef<SVGCircleElement>(null);
+
+  useEffect(() => {
+    const DUR = 620;
+    const start = performance.now();
+    let raf: number;
+
+    const tick = (now: number) => {
+      const t    = Math.min((now - start) / DUR, 1);
+      // ease-in-out quad
+      const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+
+      // Position on the circle (disc-space: cx=200, cy=200, r=160)
+      const angle = (fromAngle + delta * ease) * (Math.PI / 180);
+      const cx = 200 + 160 * Math.cos(angle);
+      const cy = 200 + 160 * Math.sin(angle);
+
+      // Tangent in the direction of motion
+      const dir = delta >= 0 ? 1 : -1;
+      const tx  = -Math.sin(angle) * dir;
+      const ty  =  Math.cos(angle) * dir;
+
+      // Opacity envelope: fade in first 8%, hold, fade out last 15%
+      const opacity = t < 0.08 ? t / 0.08
+                    : t > 0.85 ? (1 - t) / 0.15
+                    : 1;
+
+      if (dotRef.current) {
+        dotRef.current.setAttribute('cx', String(cx));
+        dotRef.current.setAttribute('cy', String(cy));
+        dotRef.current.setAttribute('opacity', String(opacity));
+      }
+      if (tailRef.current) {
+        const len = 26 * Math.min(t / 0.1, 1); // tail grows in at start
+        tailRef.current.setAttribute('x1', String(cx - tx * len));
+        tailRef.current.setAttribute('y1', String(cy - ty * len));
+        tailRef.current.setAttribute('x2', String(cx - tx * 2));
+        tailRef.current.setAttribute('y2', String(cy - ty * 2));
+        tailRef.current.setAttribute('opacity', String(opacity * 0.78));
+      }
+      if (haloRef.current) {
+        haloRef.current.setAttribute('cx', String(cx));
+        haloRef.current.setAttribute('cy', String(cy));
+        haloRef.current.setAttribute('opacity', String(opacity * 0.24));
+      }
+
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [sigKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <g>
+      <circle ref={haloRef} r="10"  fill={color} filter="url(#sig-glow)" opacity="0" />
+      <line   ref={tailRef} stroke={color} strokeWidth="2.8" strokeLinecap="round"
+              opacity="0" x1="200" y1="200" x2="200" y2="200" />
+      <circle ref={dotRef}  r="4.2" fill={color} filter="url(#sig-glow)" opacity="0" />
+    </g>
+  );
+};
 
 const COUNTRIES = [
   {
@@ -41,6 +110,23 @@ const COUNTRIES = [
   },
 ];
 
+const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
+
+const HERO_CARDS = [
+  { flag: '🇵🇱', country: 'Poland',   tax: 'PIT',  currency: 'PLN', eurRate: 0.232,
+    refund: 4820,  income: 62400,  withheld: 11232, due: 6412  },
+  { flag: '🇩🇪', country: 'Germany',  tax: 'ESt',  currency: 'EUR', eurRate: 1,
+    refund: 1740,  income: 48000,  withheld: 13200, due: 11460 },
+  { flag: '🇫🇷', country: 'France',   tax: 'IR',   currency: 'EUR', eurRate: 1,
+    refund: 850,   income: 43000,  withheld: 9460,  due: 8610  },
+  { flag: '🇪🇸', country: 'Spain',    tax: 'IRPF', currency: 'EUR', eurRate: 1,
+    refund: 540,   income: 36000,  withheld: 7560,  due: 7020  },
+  { flag: '🇧🇬', country: 'Bulgaria', tax: 'DDFL', currency: 'BGN', eurRate: 0.511,
+    refund: 220,   income: 22000,  withheld: 2420,  due: 2200  },
+  { flag: '🇺🇦', country: 'Ukraine',  tax: 'ПДФО', currency: 'UAH', eurRate: 0.022,
+    refund: 5040,  income: 280000, withheld: 55440, due: 50400 },
+];
+
 // Node positions — derived from SVG: center=(200,200) radius=160, viewBox=400x400
 // angle = -90 + i*60 deg → pos% = coord/400*100
 const NODE_POS = [
@@ -62,13 +148,33 @@ export function HomePage() {
   const selectedCodeRef = React.useRef('PL');
   selectedCodeRef.current = selectedCode;
 
-  // Signal: comet travels along outer ring arc from current top node to clicked node
-  const [signal, setSignal] = useState<{ color: string; delta: number; key: number } | null>(null);
+  // Signal: dashed arc travels in disc-space from old node to new node (rotates with disc → lands exactly on target)
+  const [signal, setSignal] = useState<{ color: string; fromAngle: number; toAngle: number; delta: number; key: number } | null>(null);
+  // Glow: newly-selected node pulses its country colour for ~1 s
+  const [glowCode, setGlowCode] = useState<string | null>(null);
+  // Pending: code being navigated TO — used to animate spoke fade-in/out
+  const [pendingCode, setPendingCode] = useState<string | null>(null);
 
   const selected = COUNTRIES.find(c => c.code === selectedCode)!;
 
+  const [cardIdx,     setCardIdx]     = useState(0);
+  const [cardVisible, setCardVisible] = useState(true);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCardVisible(false);
+      setTimeout(() => {
+        setCardIdx(i => (i + 1) % HERO_CARDS.length);
+        setCardVisible(true);
+      }, 320);
+    }, 3800);
+    return () => clearInterval(id);
+  }, []);
+
+  const card = HERO_CARDS[cardIdx];
+
   const handleSelect = (code: string) => {
-    if (code === selectedCode) return;
+    if (code === selectedCode || animating) return;
     const oldIdx = COUNTRIES.findIndex(c => c.code === selectedCode);
     const newIdx = COUNTRIES.findIndex(c => c.code === code);
     let delta = (newIdx - oldIdx) * 60;
@@ -76,12 +182,22 @@ export function HomePage() {
     if (delta < -180) delta += 360;
     setRotation(r => r - delta);
     setAnimating(true);
-    setSignal({ color: COUNTRIES[newIdx].color, delta, key: Date.now() });
+    setGlowCode(code);
+    setPendingCode(code);
+    setSignal({
+      color: COUNTRIES[newIdx].color,
+      fromAngle: -90 + oldIdx * 60,   // disc-angle of currently-selected node
+      toAngle:   -90 + newIdx * 60,   // disc-angle of destination node
+      delta,
+      key: Date.now(),
+    });
     setTimeout(() => {
       setSelectedCode(code);
       setAnimating(false);
       setSignal(null);
+      setPendingCode(null);
     }, 680);
+    setTimeout(() => setGlowCode(null), 2200);
   };
 
   // no auto-rotation
@@ -114,13 +230,13 @@ export function HomePage() {
             </div>
           </div>
 
-          {/* Right — calculation card */}
+          {/* Right — calculation card (auto-cycles through all countries) */}
           <div className="ds-hero-right">
-            <div className="ds-calc-card">
+            <div className="ds-calc-card" style={{ opacity: cardVisible ? 1 : 0, transition: 'opacity 0.32s ease' }}>
               <div className="ds-calc-card-top">
-                <div className="ds-calc-flag">🇵🇱</div>
+                <div className="ds-calc-flag">{card.flag}</div>
                 <div>
-                  <div className="ds-calc-country">Poland · PIT · 2024</div>
+                  <div className="ds-calc-country">{card.country} · {card.tax} · 2024</div>
                   <div className="ds-calc-status">
                     <span className="ds-status-dot" />
                     Calculation complete
@@ -131,25 +247,37 @@ export function HomePage() {
               <div className="ds-calc-result">
                 <div className="ds-calc-result-label">Estimated refund</div>
                 <div className="ds-calc-result-amount">
-                  <span className="ds-amount-num">4 820</span>
-                  <span className="ds-amount-cur">PLN</span>
+                  <span className="ds-amount-num">{fmt(card.refund)}</span>
+                  <span className="ds-amount-cur">{card.currency}</span>
                 </div>
-                <div className="ds-calc-result-sub">≈ €1 120 at current rate</div>
+                <div className="ds-calc-result-sub">
+                  ≈ €{fmt(Math.round(card.refund * card.eurRate))} at current rate
+                </div>
               </div>
 
               <div className="ds-calc-rows">
                 <div className="ds-calc-row">
                   <span>Annual income</span>
-                  <span>62 400 PLN</span>
+                  <span>{fmt(card.income)} {card.currency}</span>
                 </div>
                 <div className="ds-calc-row">
                   <span>Tax withheld</span>
-                  <span>11 232 PLN</span>
+                  <span>{fmt(card.withheld)} {card.currency}</span>
                 </div>
                 <div className="ds-calc-row ds-calc-row--highlight">
                   <span>Tax due</span>
-                  <span>6 412 PLN</span>
+                  <span>{fmt(card.due)} {card.currency}</span>
                 </div>
+              </div>
+
+              {/* Country indicator dots */}
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginBottom: 20 }}>
+                {HERO_CARDS.map((_, i) => (
+                  <button key={i} onClick={() => { setCardVisible(false); setTimeout(() => { setCardIdx(i); setCardVisible(true); }, 320); }}
+                    style={{ width: i === cardIdx ? 20 : 7, height: 7, borderRadius: 4, border: 'none', cursor: 'pointer',
+                      background: i === cardIdx ? '#3b82f6' : 'rgba(255,255,255,0.18)',
+                      padding: 0, transition: 'all 0.3s ease' }} />
+                ))}
               </div>
 
               <button className="ds-calc-cta" onClick={onStart}>
@@ -228,6 +356,12 @@ export function HomePage() {
               {/* Rotating disc */}
               <div className="ds-orbit-wrap" style={{ transform: `rotate(${rotation}deg)`, position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
                 <svg className="ds-orbit-svg" viewBox="0 0 400 400" fill="none">
+                  <defs>
+                    <filter id="sig-glow" x="-150%" y="-150%" width="400%" height="400%">
+                      <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="blur"/>
+                      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                    </filter>
+                  </defs>
 
                   {/* Outer decorative ring */}
                   <circle cx="200" cy="200" r="176" stroke="rgba(255,255,255,0.05)" strokeWidth="0.6"/>
@@ -262,13 +396,23 @@ export function HomePage() {
                   {/* Radial spokes — from hub edge (r=52) to outer ring */}
                   {COUNTRIES.map((c, i) => {
                     const a = (-90 + i * 60) * (Math.PI / 180);
-                    const isActive = c.code === selectedCode;
+                    // During animation: incoming spoke lights up, outgoing fades down
+                    const spokeOpacity = pendingCode
+                      ? (c.code === pendingCode ? 0.60 : c.code === selectedCode ? 0.09 : 0.09)
+                      : (c.code === selectedCode ? 0.60 : 0.09);
+                    const spokeWidth = pendingCode
+                      ? (c.code === pendingCode ? 1.2 : c.code === selectedCode ? 0.6 : 0.6)
+                      : (c.code === selectedCode ? 1.2 : 0.6);
                     return (
                       <line key={c.code}
-                        x1={200 + 52 * Math.cos(a)} y1={200 + 52 * Math.sin(a)}
+                        x1={200 + 52  * Math.cos(a)} y1={200 + 52  * Math.sin(a)}
                         x2={200 + 160 * Math.cos(a)} y2={200 + 160 * Math.sin(a)}
-                        stroke={isActive ? 'rgba(255,255,255,0.60)' : 'rgba(255,255,255,0.09)'}
-                        strokeWidth={isActive ? 1.2 : 0.6}
+                        stroke="#ffffff"
+                        style={{
+                          strokeOpacity: spokeOpacity,
+                          strokeWidth:   spokeWidth,
+                          transition: 'stroke-opacity 0.65s cubic-bezier(0.4,0,0.2,1), stroke-width 0.65s cubic-bezier(0.4,0,0.2,1)',
+                        }}
                       />
                     );
                   })}
@@ -276,12 +420,18 @@ export function HomePage() {
                   {/* Dots on outer ring */}
                   {COUNTRIES.map((c, i) => {
                     const a = (-90 + i * 60) * (Math.PI / 180);
-                    const isActive = c.code === selectedCode;
+                    const lit = pendingCode
+                      ? c.code === pendingCode
+                      : c.code === selectedCode;
                     return (
                       <circle key={c.code + '-ring'}
                         cx={200 + 160 * Math.cos(a)} cy={200 + 160 * Math.sin(a)}
-                        r={isActive ? 4 : 2.2}
-                        fill={isActive ? '#ffffff' : 'rgba(255,255,255,0.30)'}
+                        r={lit ? 4 : 2.2}
+                        fill="#ffffff"
+                        style={{
+                          fillOpacity: lit ? 1 : 0.30,
+                          transition: 'fill-opacity 0.65s cubic-bezier(0.4,0,0.2,1)',
+                        }}
                       />
                     );
                   })}
@@ -289,15 +439,31 @@ export function HomePage() {
                   {/* Dots on mid ring */}
                   {COUNTRIES.map((c, i) => {
                     const a = (-90 + i * 60) * (Math.PI / 180);
-                    const isActive = c.code === selectedCode;
+                    const lit = pendingCode ? c.code === pendingCode : c.code === selectedCode;
                     return (
                       <circle key={c.code + '-mid'}
                         cx={200 + 108 * Math.cos(a)} cy={200 + 108 * Math.sin(a)}
-                        r={isActive ? 1.8 : 1.2}
-                        fill={isActive ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.15)'}
+                        r={lit ? 1.8 : 1.2}
+                        fill="#ffffff"
+                        style={{
+                          fillOpacity: lit ? 0.55 : 0.15,
+                          transition: 'fill-opacity 0.65s cubic-bezier(0.4,0,0.2,1)',
+                        }}
                       />
                     );
                   })}
+
+                  {/* Signal comet — rAF-animated, disc-space coords → lands exactly on target */}
+                  {signal && (
+                    <SignalComet
+                      key={signal.key}
+                      color={signal.color}
+                      fromAngle={signal.fromAngle}
+                      toAngle={signal.toAngle}
+                      delta={signal.delta}
+                      sigKey={signal.key}
+                    />
+                  )}
 
                 </svg>
 
@@ -308,7 +474,7 @@ export function HomePage() {
                   return (
                     <button
                       key={c.code}
-                      className={`ds-orbit-node ${isActive ? 'ds-orbit-node--active' : ''}`}
+                      className={`ds-orbit-node ${isActive ? 'ds-orbit-node--active' : ''} ${c.code === glowCode ? 'ds-orbit-node--glow' : ''}`}
                       style={{
                         left: `${lp}%`, top: `${tp}%`,
                         '--ncolor': c.color,
@@ -322,51 +488,6 @@ export function HomePage() {
                   );
                 })}
               </div>
-
-              {/* Signal arc overlay — static, not rotating */}
-              {signal && (() => {
-                const R = 228; // 160 * (570/400)
-                const cx = 285, cy = 285;
-                const fromRad = -Math.PI / 2;
-                const toRad = (-90 + signal.delta) * Math.PI / 180;
-                const x1 = cx + R * Math.cos(fromRad);
-                const y1 = cy + R * Math.sin(fromRad);
-                const x2 = cx + R * Math.cos(toRad);
-                const y2 = cy + R * Math.sin(toRad);
-                const largeArc = Math.abs(signal.delta) >= 180 ? 1 : 0;
-                const sweep = signal.delta > 0 ? 1 : 0;
-                const arcPath = `M ${x1},${y1} A ${R},${R},0,${largeArc},${sweep},${x2},${y2}`;
-                return (
-                  <svg key={signal.key}
-                       style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none', zIndex: 4 }}
-                       viewBox="0 0 570 570" fill="none">
-                    <defs>
-                      <filter id="comet-glow" x="-200%" y="-200%" width="500%" height="500%">
-                        <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur"/>
-                        <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-                      </filter>
-                    </defs>
-                    <g filter="url(#comet-glow)">
-                      {/* Outer soft glow orb — slightly behind */}
-                      <circle r="7" fill={signal.color}>
-                        <animateMotion dur="0.55s" rotate="auto" path={arcPath} begin="0.03s"/>
-                        <animate attributeName="opacity" values="0;0.28;0.18;0" keyTimes="0;0.08;0.8;1" dur="0.55s" begin="0.03s"/>
-                      </circle>
-                      {/* Tail streak */}
-                      <line x1="-22" y1="0" x2="-2" y2="0"
-                            stroke={signal.color} strokeWidth="2.5" strokeLinecap="round">
-                        <animateMotion dur="0.55s" rotate="auto" path={arcPath}/>
-                        <animate attributeName="opacity" values="0;0.75;0.5;0" keyTimes="0;0.08;0.8;1" dur="0.55s"/>
-                      </line>
-                      {/* Main comet head */}
-                      <circle r="4" fill={signal.color}>
-                        <animateMotion dur="0.55s" rotate="auto" path={arcPath}/>
-                        <animate attributeName="opacity" values="0;1;0.85;0" keyTimes="0;0.08;0.8;1" dur="0.55s"/>
-                      </circle>
-                    </g>
-                  </svg>
-                );
-              })()}
 
               {/* Static center hub — lives OUTSIDE the rotating div, never moves */}
               <div style={{
@@ -441,23 +562,72 @@ export function HomePage() {
       {/* ══ HOW IT WORKS ══ */}
       <section className="ds-how" id="how">
         <div className="ds-container">
-          <p className="ds-label">{t('home.stepsLabel')}</p>
-          <h2 className="ds-section-title">{t('home.stepsTitle')}</h2>
+          <div style={{ textAlign: 'center', marginBottom: 60 }}>
+            <p className="ds-label" style={{ color: 'rgba(96,165,250,0.65)', marginBottom: 16 }}>ЯК ЦЕ ПРАЦЮЄ</p>
+            <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.2vw,46px)', color: '#f1f5f9', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
+              Від нуля до результату<br />
+              <span style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>за 10 хвилин</span>
+            </h2>
+          </div>
+
           <div className="ds-steps">
-            {[
-              { n: '01', time: '~2 min', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>, title: t('home.step1Title'), desc: t('home.step1Description') },
-              { n: '02', time: '~5 min', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>, title: t('home.step2Title'), desc: t('home.step2Description') },
-              { n: '03', time: '~1 min', icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>, title: t('home.step3Title'), desc: t('home.step3Description') },
-            ].map(s => (
-              <div key={s.n} className="ds-step">
-                <div className="ds-step-header">
-                  <div className="ds-step-num">{s.n}</div>
-                  <span className="ds-step-time">{s.time}</span>
+            {([
+              {
+                variant: 1,
+                badge: 'Крок 1',
+                icon: (
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+                  </svg>
+                ),
+                title: 'Оберіть країну та рік',
+                desc: 'Вкажіть, де ви проживали у звітному році. Сервіс підтримує 6 країн з актуальними ставками.',
+                bullets: ['Польща, Болгарія, Німеччина, Іспанія, Франція, Україна', 'Статус резидента або нерезидента', 'Оберіть рік, за який подається декларація'],
+              },
+              {
+                variant: 2,
+                badge: 'Крок 2',
+                icon: (
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+                    <line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>
+                  </svg>
+                ),
+                title: 'Введіть доходи та витрати',
+                desc: 'Покрокові запитання відображають лише ті поля, що стосуються саме вашої ситуації.',
+                bullets: ['Зарплата, підприємництво, оренда та інші доходи', 'Соціальні внески, вирахування та пільги', 'Закордонні доходи та угоди про уникнення подвійного оподаткування'],
+              },
+              {
+                variant: 3,
+                badge: 'Крок 3',
+                icon: (
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="22 11.08 22 12 12 22 2 12 2.12 11.08"/><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/>
+                  </svg>
+                ),
+                title: 'Отримайте точний результат',
+                desc: 'Сервіс автоматично розрахує суму та покаже покроковий план подання декларації.',
+                bullets: ['Точна сума до сплати або розмір повернення', 'Пояснення кожної складової розрахунку', 'Посилання на офіційні форми та портали подачі'],
+              },
+            ] as const).map((s, i, arr) => (
+              <React.Fragment key={s.badge}>
+                <div className={`ds-step ds-step--${s.variant}`}>
+                  <span className="ds-step-badge">{s.badge}</span>
+                  <div className="ds-step-icon">{s.icon}</div>
+                  <h3 className="ds-step-title">{s.title}</h3>
+                  <p className="ds-step-desc">{s.desc}</p>
+                  <ul className="ds-step-list">
+                    {s.bullets.map(b => <li key={b}>{b}</li>)}
+                  </ul>
                 </div>
-                <div className="ds-step-icon-wrap">{s.icon}</div>
-                <h3 className="ds-step-title">{s.title}</h3>
-                <p className="ds-step-desc">{s.desc}</p>
-              </div>
+                {i < arr.length - 1 && (
+                  <div className="ds-step-arrow">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                  </div>
+                )}
+              </React.Fragment>
             ))}
           </div>
         </div>

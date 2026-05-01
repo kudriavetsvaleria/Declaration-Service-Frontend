@@ -2,11 +2,16 @@ import { api } from "./http";
 
 export type UserDto = {
   id: string;
-  email: string;
+  username: string;
+  email: string | null;
   firstName: string;
   lastName: string;
   role: string;
   emailConfirmed: boolean;
+  hasGoogleAuth: boolean;
+  countryCode: string | null;
+  dateOfBirth: string | null;    // "yyyy-MM-dd"
+  lastLoginAtUtc: string | null; // ISO 8601
 };
 
 export type AuthResponse = {
@@ -16,20 +21,25 @@ export type AuthResponse = {
 };
 
 export type RegisterRequest = {
-  email: string;
+  username: string;
   password: string;
-  firstName: string;
-  lastName: string;
 };
 
 export type LoginRequest = {
-  email: string;
+  username: string;
   password: string;
 };
 
 export type ChangePasswordRequest = {
   oldPassword: string;
   newPassword: string;
+};
+
+export type UpdateProfileRequest = {
+  firstName: string;
+  lastName: string;
+  countryCode?: string | null;
+  dateOfBirth?: string | null; // "yyyy-MM-dd"
 };
 
 export function register(request: RegisterRequest) {
@@ -44,6 +54,13 @@ export function login(request: LoginRequest) {
     method: "POST",
     body: JSON.stringify(request),
   });
+}
+
+export function googleAuth(accessToken: string) {
+  return api<AuthResponse>("/api/v1/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ accessToken }),
+  }, { skipRefresh: true });
 }
 
 export function refreshToken(refreshToken: string) {
@@ -75,5 +92,36 @@ export function changePassword(request: ChangePasswordRequest) {
   return api<{ message: string }>("/api/v1/auth/change-password", {
     method: "POST",
     body: JSON.stringify(request),
+  });
+}
+
+export function verifyEmailByToken(token: string) {
+  return api<{ message: string }>(`/api/v1/auth/verify-email/${token}`);
+}
+
+export function resendVerificationEmail() {
+  return api<{ message: string }>("/api/v1/auth/resend-verification", {
+    method: "POST",
+  });
+}
+
+export function forgotPassword(email: string) {
+  return api<{ message: string }>("/api/v1/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  }, { skipRefresh: true });
+}
+
+export function resetPassword(token: string, newPassword: string) {
+  return api<{ message: string }>(`/api/v1/auth/reset-password/${token}`, {
+    method: "POST",
+    body: JSON.stringify({ newPassword }),
+  }, { skipRefresh: true });
+}
+
+export function updateProfile(req: UpdateProfileRequest) {
+  return api<UserDto>("/api/v1/auth/profile", {
+    method: "PUT",
+    body: JSON.stringify(req),
   });
 }

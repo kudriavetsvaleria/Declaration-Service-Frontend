@@ -11,6 +11,9 @@ const COUNTRY_COLORS: Record<string, { accent: string; glow: string }> = {
   ua:       { accent: '#38bdf8', glow: 'rgba(56,189,248,0.15)' },
   euCtz:    { accent: '#a78bfa', glow: 'rgba(167,139,250,0.15)' },
   vies:     { accent: '#67e8f9', glow: 'rgba(103,232,249,0.15)' },
+  cz:       { accent: '#34d399', glow: 'rgba(52,211,153,0.15)' },
+  oecd:     { accent: '#c084fc', glow: 'rgba(192,132,252,0.15)' },
+  it:       { accent: '#f472b6', glow: 'rgba(244,114,182,0.15)' },
 };
 
 const ARTICLE_GRADIENTS = [
@@ -20,6 +23,8 @@ const ARTICLE_GRADIENTS = [
   'linear-gradient(135deg, #0284c7 0%, #4f46e5 100%)',
   'linear-gradient(135deg, #65a30d 0%, #059669 100%)',
   'linear-gradient(135deg, #0369a1 0%, #4338ca 100%)',
+  'linear-gradient(135deg, #b45309 0%, #92400e 100%)',
+  'linear-gradient(135deg, #1d4ed8 0%, #0e7490 100%)',
 ];
 
 export function SupportPage() {
@@ -35,6 +40,9 @@ export function SupportPage() {
     { key: 'ua',    title: t('resources.linkUA'),        description: t('resources.linkUADesc'),        icon: Landmark, url: 'https://tax.gov.ua/',                                                             colorKey: 'ua' },
     { key: 'euCtz', title: t('resources.linkEUCitizen'), description: t('resources.linkEUCitizenDesc'), icon: Globe,    url: 'https://europa.eu/youreurope/citizens/work/taxes/income-taxes-abroad/index_en.htm', colorKey: 'euCtz' },
     { key: 'vies',  title: t('resources.linkVIES'),      description: t('resources.linkVIESDesc'),      icon: Globe,    url: 'https://ec.europa.eu/taxation_customs/vies/',                                     colorKey: 'vies' },
+    { key: 'cz',    title: t('resources.linkCZ'),         description: t('resources.linkCZDesc'),         icon: Landmark, url: 'https://www.financnisprava.cz/en',                                                  colorKey: 'cz' },
+    { key: 'oecd',  title: t('resources.linkOECD'),       description: t('resources.linkOECDDesc'),       icon: Globe,    url: 'https://www.oecd.org/tax/',                                                         colorKey: 'oecd' },
+    { key: 'it',    title: t('resources.linkIT'),         description: t('resources.linkITDesc'),         icon: Landmark, url: 'https://www.agenziaentrate.gov.it/portale/web/english',                             colorKey: 'it' },
   ];
 
   const articles = [
@@ -44,6 +52,8 @@ export function SupportPage() {
     { title: t('resources.guide4'), description: t('resources.guide4Desc'), readTime: 9,  category: t('resources.catForms'),       gradient: ARTICLE_GRADIENTS[3], url: 'https://www.impots.gouv.fr/international-en' },
     { title: t('resources.guide5'), description: t('resources.guide5Desc'), readTime: 7,  category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[4], url: 'https://sede.agenciatributaria.gob.es/' },
     { title: t('resources.guide6'), description: t('resources.guide6Desc'), readTime: 11, category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[5], url: 'https://nra.bg/' },
+    { title: t('resources.guide7'), description: t('resources.guide7Desc'), readTime: 8,  category: t('resources.catTax'),         gradient: ARTICLE_GRADIENTS[6], url: 'https://www.elster.de/eportal/start' },
+    { title: t('resources.guide8'), description: t('resources.guide8Desc'), readTime: 6,  category: t('resources.catTreaties'),    gradient: ARTICLE_GRADIENTS[7], url: 'https://tax.gov.ua/diyalnist-/mizhnarodna-diyalnist/mizhnarodne-opodatkuvannya/' },
   ];
 
   return (
@@ -103,7 +113,7 @@ export function SupportPage() {
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ textDecoration: 'none' }}
+                  style={{ textDecoration: 'none', display: 'flex', height: '100%' }}
                   className="group"
                 >
                   <div style={{
@@ -118,6 +128,7 @@ export function SupportPage() {
                     gap: 14,
                     position: 'relative',
                     overflow: 'hidden',
+                    flex: 1,
                   }}
                     onMouseEnter={e => {
                       (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-3px)';
@@ -143,12 +154,18 @@ export function SupportPage() {
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                        <h3 style={{ color: '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0, lineHeight: 1.3 }}>
+                        <h3 style={{
+                          color: '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0, lineHeight: 1.3,
+                          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                        }}>
                           {link.title}
                         </h3>
                         <ExternalLink style={{ width: 14, height: 14, color: 'rgba(148,163,184,0.40)', flexShrink: 0, marginTop: 2 }} />
                       </div>
-                      <p style={{ color: 'rgba(148,163,184,0.65)', fontSize: 13, margin: 0, lineHeight: 1.55 }}>
+                      <p style={{
+                        color: 'rgba(148,163,184,0.65)', fontSize: 13, margin: 0, lineHeight: 1.55,
+                        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+                      }}>
                         {link.description}
                       </p>
                     </div>
@@ -175,7 +192,7 @@ export function SupportPage() {
                 href={article.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                style={{ textDecoration: 'none' }}
+                style={{ textDecoration: 'none', display: 'flex', height: '100%' }}
               >
                 <div
                   style={{

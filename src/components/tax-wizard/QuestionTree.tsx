@@ -41,7 +41,8 @@ export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick, 
                 const isClickable =
                     node.status === 'completed' ||
                     node.status === 'current' ||
-                    node.status === 'conflict';
+                    node.status === 'conflict' ||
+                    node.status === 'skipped';
 
                 // Determine group header
                 const nodeGroup = groups ? (stepGroupMap[node.id] || '') : '';
@@ -52,6 +53,7 @@ export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick, 
                 const bulletContent =
                     node.status === 'completed' ? '✓' :
                     node.status === 'conflict'  ? '!' :
+                    node.status === 'skipped'   ? '✓' :
                     node.status === 'locked'    ? '·' :
                     String(idx + 1);
 

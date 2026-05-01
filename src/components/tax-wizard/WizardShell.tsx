@@ -13,7 +13,7 @@ import { StepId, StepProps } from '@/lib/wizard/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Calculator, ArrowLeft } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 type WizardDraft = {
     id: string;
@@ -80,6 +80,7 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
 export function WizardShell() {
     const { t } = useLanguage();
     const { isAuthenticated, user } = useAuth();
+    const [searchParams, setSearchParams] = useSearchParams();
     const [currentStepId, setCurrentStepId] = useState<StepId>('residence_country');
     const [profile, setProfile] = useState<TaxProfile>(DEFAULT_PROFILE);
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -90,6 +91,7 @@ export function WizardShell() {
     const [sessionHydrated, setSessionHydrated] = useState(false);
     const previousCountryRef = useRef<string>('');
     const skipCountryResetRef = useRef(false);
+    const initialLoadRef = useRef(true); // true = need to load from storage, false = persist mode
 
     const hasProgress =
         currentStepId !== 'residence_country' ||
@@ -116,32 +118,38 @@ export function WizardShell() {
         }
     }, []);
 
-    // Load account drafts when authenticated.
+    // Combined load-then-persist effect.
+    // First run per user: reads from localStorage (never wipes).
+    // Every subsequent run: persists current drafts state.
     useEffect(() => {
         if (!isAuthenticated || !user?.id) {
-            setDrafts([]);
-            setActiveDraftId(null);
-            setAutosaveToAccount(true);
+            // Use functional updates so React bails out if value is already equal.
+            // setDrafts([]) would create a NEW [] each time → changes drafts dep → re-triggers this effect → infinite loop!
+            setDrafts((prev) => (prev.length === 0 ? prev : []));
+            setActiveDraftId((prev) => (prev === null ? prev : null));
+            setAutosaveToAccount((prev) => (prev === true ? prev : true));
+            initialLoadRef.current = true; // reset so next login reloads
             return;
         }
 
-        try {
-            const raw = localStorage.getItem(getAccountDraftsKey(user.id));
-            const parsed = raw ? (JSON.parse(raw) as WizardDraft[]) : [];
-            const migrated = parsed.map((draft) => ({
-                ...draft,
-                profile: migrateLegacyProfile(draft.profile)
-            }));
-            const sorted = [...migrated].sort((a, b) => b.updatedAt - a.updatedAt);
-            setDrafts(sorted.slice(0, DRAFTS_LIMIT));
-        } catch {
-            setDrafts([]);
+        if (initialLoadRef.current) {
+            initialLoadRef.current = false;
+            try {
+                const raw = localStorage.getItem(getAccountDraftsKey(user.id));
+                const parsed = raw ? (JSON.parse(raw) as WizardDraft[]) : [];
+                const migrated = parsed.map((draft) => ({
+                    ...draft,
+                    profile: migrateLegacyProfile(draft.profile)
+                }));
+                const sorted = [...migrated].sort((a, b) => b.updatedAt - a.updatedAt);
+                setDrafts(sorted.slice(0, DRAFTS_LIMIT));
+            } catch {
+                setDrafts((prev) => (prev.length === 0 ? prev : []));
+            }
+            return; // don't persist on initial load — only read
         }
-    }, [isAuthenticated, user?.id]);
 
-    // Persist account drafts.
-    useEffect(() => {
-        if (!isAuthenticated || !user?.id) return;
+        // Persist on every subsequent drafts change
         localStorage.setItem(getAccountDraftsKey(user.id), JSON.stringify(drafts.slice(0, DRAFTS_LIMIT)));
     }, [drafts, isAuthenticated, user?.id]);
 
@@ -182,14 +190,43 @@ export function WizardShell() {
         previousCountryRef.current = selectedCountry;
     }, [selectedCountry, sessionHydrated, t]);
 
+    // Auto-load draft from URL param ?draft=<id> (when navigating from profile cabinet).
+    const draftParamLoadedRef = useRef(false);
+    useEffect(() => {
+        if (draftParamLoadedRef.current) return;
+        const draftId = searchParams.get('draft');
+        if (!draftId || drafts.length === 0) return;
+
+        const draft = drafts.find((d) => d.id === draftId);
+        if (!draft) return;
+
+        draftParamLoadedRef.current = true;
+        skipCountryResetRef.current = true;
+        setProfile(draft.profile);
+        setCurrentStepId(migrateLegacyStepId(draft.currentStepId));
+        setVisitedSteps(
+            Array.isArray(draft.visitedSteps) && draft.visitedSteps.length > 0
+                ? draft.visitedSteps.map((s) => migrateLegacyStepId(s))
+                : ['residence_country', migrateLegacyStepId(draft.currentStepId)]
+        );
+        setActiveDraftId(draft.id);
+        setAutosaveToAccount(true);
+        // Remove param from URL so refresh doesn't re-trigger
+        setSearchParams({}, { replace: true });
+        toast.success(t('wizard.drafts.loaded') || 'Чернетку завантажено');
+    }, [drafts, searchParams]);
+
     // Autosave session + account draft.
     useEffect(() => {
         if (!sessionHydrated) return;
 
         try {
+            const activeDraftName = activeDraftId
+                ? (drafts.find((d) => d.id === activeDraftId)?.name ?? null)
+                : null;
             sessionStorage.setItem(
                 SESSION_DRAFT_KEY,
-                JSON.stringify({ profile, currentStepId, visitedSteps, updatedAt: Date.now() })
+                JSON.stringify({ id: activeDraftId, name: activeDraftName, profile, currentStepId, visitedSteps, updatedAt: Date.now() })
             );
         } catch {
             // ignore
@@ -197,36 +234,35 @@ export function WizardShell() {
 
         if (!isAuthenticated || !user?.id || !hasProgress || !autosaveToAccount) return;
 
-        setDrafts((prev) => {
-            const now = Date.now();
-            let next = [...prev];
+        const now = Date.now();
 
-            if (activeDraftId) {
+        if (activeDraftId) {
+            // Update existing draft — setState inside updater is fine here because we call no other setState
+            setDrafts((prev) => {
+                const next = [...prev];
                 const idx = next.findIndex((d) => d.id === activeDraftId);
                 if (idx >= 0) {
                     next[idx] = { ...next[idx], profile, currentStepId, visitedSteps, updatedAt: now };
                     return [...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
                 }
-            }
+                return prev;
+            });
+            return;
+        }
 
-            if (next.length >= DRAFTS_LIMIT) {
-                return next;
-            }
-
-            const id = createDraftId();
-            const autoName = `${t('wizard.drafts.autoName') || 'Чернетка'} ${new Date().toLocaleDateString()}`;
-            const created: WizardDraft = {
-                id,
-                name: autoName,
-                profile,
-                currentStepId,
-                visitedSteps,
-                updatedAt: now
-            };
-            setActiveDraftId(id);
-            return [created, ...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
+        // No active draft yet: create one.
+        // IMPORTANT: setActiveDraftId is called OUTSIDE the setDrafts updater to avoid
+        // "setState inside setState updater" which crashes React 19 with "Maximum update depth exceeded".
+        if (drafts.length >= DRAFTS_LIMIT) return;
+        const newId = createDraftId();
+        const autoName = `Чернетка ${new Date().toLocaleDateString()}`;
+        const newDraft: WizardDraft = { id: newId, name: autoName, profile, currentStepId, visitedSteps, updatedAt: now };
+        setActiveDraftId(newId);
+        setDrafts((prev) => {
+            if (prev.length >= DRAFTS_LIMIT) return prev;
+            return [newDraft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
         });
-    }, [profile, currentStepId, visitedSteps, sessionHydrated, isAuthenticated, user?.id, activeDraftId, hasProgress, autosaveToAccount, t]);
+    }, [profile, currentStepId, visitedSteps, sessionHydrated, isAuthenticated, user?.id, activeDraftId, hasProgress, autosaveToAccount]);
 
     const handleLoadDraft = (draftId: string) => {
         if (draftId === '__none') {
@@ -529,6 +565,7 @@ export function WizardShell() {
                                 onBack={handleBack}
                                 onJump={handleJump}
                                 stepId={currentStepId}
+                                visitedSteps={visitedSteps}
                             />
                         ) : (
                             <div style={{ color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>

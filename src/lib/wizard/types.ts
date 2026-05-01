@@ -46,7 +46,7 @@ export interface WizardState {
     history: StepId[];
 }
 
-export type StepStatus = 'completed' | 'current' | 'next' | 'locked' | 'conflict';
+export type StepStatus = 'completed' | 'current' | 'next' | 'locked' | 'conflict' | 'skipped';
 
 export interface WizardNodeDisplay {
     id: StepId;
@@ -64,4 +64,5 @@ export interface StepProps {
     onBack: () => void;
     onJump?: (stepId: StepId) => void;
     stepId?: StepId;
+    visitedSteps?: StepId[];
 }
