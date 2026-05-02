@@ -21,43 +21,46 @@ export interface ApiOptions {
   skipRefresh?: boolean;
 }
 
+// ── In-memory access token store ────────────────────────────────────────────
+//
+// The access token lives only in this module's closure — not in localStorage,
+// not in sessionStorage, not in any DOM-accessible storage.
+//
+// XSS code running in the page can still read this variable (it runs in the
+// same JS environment), but it cannot obtain the refresh token, which is in
+// an HttpOnly cookie and is therefore invisible to JavaScript.
+//
+// When the page is refreshed or a new tab is opened, this variable resets to
+// null. AuthContext restores the session by calling POST /api/v1/auth/refresh
+// on mount, which reads the HttpOnly cookie automatically.
+//
+let _accessToken: string | null = null;
+
+export function setAccessToken(token: string | null): void {
+  _accessToken = token;
+}
+
 function getAccessToken(): string | null {
-  return localStorage.getItem("authToken");
+  return _accessToken;
 }
 
-function getRefreshToken(): string | null {
-  return localStorage.getItem("refreshToken");
-}
-
-function storeTokens(accessToken: string, refreshToken: string) {
-  localStorage.setItem("authToken", accessToken);
-  localStorage.setItem("refreshToken", refreshToken);
-}
-
-function clearTokens() {
-  localStorage.removeItem("authToken");
-  localStorage.removeItem("refreshToken");
-}
-
-// Mutex: if a refresh is already in-flight, queue subsequent 401s behind it
+// Mutex: if a refresh is already in-flight, queue subsequent 401s behind it.
 let refreshPromise: Promise<string | null> | null = null;
 
 async function attemptRefresh(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
 
   refreshPromise = (async () => {
-    const rt = getRefreshToken();
-    if (!rt) return null;
-
     try {
-      // Import lazily to avoid circular dependency
+      // Import lazily to avoid circular dependency.
+      // The refresh token is sent automatically via the HttpOnly cookie;
+      // no body is required.
       const { refreshToken } = await import("./auth");
-      const data = await refreshToken(rt);
-      storeTokens(data.token, data.refreshToken);
+      const data = await refreshToken();
+      setAccessToken(data.token);
       return data.token;
     } catch {
-      clearTokens();
-      // Redirect to login on any error
+      setAccessToken(null);
       window.location.href = "/login";
       return null;
     } finally {
@@ -74,8 +77,7 @@ export async function api<T>(
   options?: ApiOptions
 ): Promise<T> {
   try {
-    const result = await doRequest<T>(path, init);
-    return result;
+    return await doRequest<T>(path, init);
   } catch (error) {
     if (
       error instanceof ApiException &&
@@ -106,6 +108,8 @@ async function doRequest<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${baseUrl}${path}`, {
       ...init,
       headers,
+      // Required so the browser sends the HttpOnly refresh-token cookie
+      // and accepts Set-Cookie responses from the backend.
       credentials: "include",
     });
 

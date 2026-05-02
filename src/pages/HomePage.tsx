@@ -562,74 +562,131 @@ export function HomePage() {
       {/* ══ HOW IT WORKS ══ */}
       <section className="ds-how" id="how">
         <div className="ds-container">
-          <div style={{ textAlign: 'center', marginBottom: 60 }}>
-            <p className="ds-label" style={{ color: 'rgba(96,165,250,0.65)', marginBottom: 16 }}>ЯК ЦЕ ПРАЦЮЄ</p>
+
+          {/* heading */}
+          <div style={{ textAlign: 'center', marginBottom: 80 }}>
+            <p className="ds-label" style={{ color: 'rgba(96,165,250,0.55)', marginBottom: 14, letterSpacing: '0.14em' }}>ЯК ЦЕ ПРАЦЮЄ</p>
             <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.2vw,46px)', color: '#f1f5f9', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
-              Від нуля до результату<br />
+              Від нуля до результату&nbsp;
               <span style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>за 10 хвилин</span>
             </h2>
           </div>
 
-          <div className="ds-steps">
-            {([
-              {
-                variant: 1,
-                badge: 'Крок 1',
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+          {/* step cards */}
+          <div className="ds-steps-grid">
+
+            {/* ── CARD 1 ── */}
+            <div className="ds-step-card ds-step-card--blue">
+              <div className="ds-step-card-art">
+                <div className="ds-step-art-ring ds-step-art-ring--1" />
+                <div className="ds-step-art-ring ds-step-art-ring--2" />
+                <div className="ds-step-art-icon">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="2" y1="12" x2="22" y2="12"/>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
                   </svg>
-                ),
-                title: 'Оберіть країну та рік',
-                desc: 'Вкажіть, де ви проживали у звітному році. Сервіс підтримує 6 країн з актуальними ставками.',
-                bullets: ['Польща, Болгарія, Німеччина, Іспанія, Франція, Україна', 'Статус резидента або нерезидента', 'Оберіть рік, за який подається декларація'],
-              },
-              {
-                variant: 2,
-                badge: 'Крок 2',
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
-                    <line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/>
-                  </svg>
-                ),
-                title: 'Введіть доходи та витрати',
-                desc: 'Покрокові запитання відображають лише ті поля, що стосуються саме вашої ситуації.',
-                bullets: ['Зарплата, підприємництво, оренда та інші доходи', 'Соціальні внески, вирахування та пільги', 'Закордонні доходи та угоди про уникнення подвійного оподаткування'],
-              },
-              {
-                variant: 3,
-                badge: 'Крок 3',
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="22 11.08 22 12 12 22 2 12 2.12 11.08"/><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/>
-                  </svg>
-                ),
-                title: 'Отримайте точний результат',
-                desc: 'Сервіс автоматично розрахує суму та покаже покроковий план подання декларації.',
-                bullets: ['Точна сума до сплати або розмір повернення', 'Пояснення кожної складової розрахунку', 'Посилання на офіційні форми та портали подачі'],
-              },
-            ] as const).map((s, i, arr) => (
-              <React.Fragment key={s.badge}>
-                <div className={`ds-step ds-step--${s.variant}`}>
-                  <span className="ds-step-badge">{s.badge}</span>
-                  <div className="ds-step-icon">{s.icon}</div>
-                  <h3 className="ds-step-title">{s.title}</h3>
-                  <p className="ds-step-desc">{s.desc}</p>
-                  <ul className="ds-step-list">
-                    {s.bullets.map(b => <li key={b}>{b}</li>)}
-                  </ul>
                 </div>
-                {i < arr.length - 1 && (
-                  <div className="ds-step-arrow">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6"/>
-                    </svg>
+                <span className="ds-step-art-num">01</span>
+              </div>
+              <div className="ds-step-card-body">
+                <h3 className="ds-step-card-title">Оберіть країну та рік</h3>
+                <p className="ds-step-card-desc">Вкажіть, де ви проживали у звітному році. Сервіс підтримує 6 країн з актуальними ставками.</p>
+                <ul className="ds-step-tags">
+                  <li>🇵🇱 Польща</li>
+                  <li>🇧🇬 Болгарія</li>
+                  <li>🇩🇪 Німеччина</li>
+                  <li>🇪🇸 Іспанія</li>
+                  <li>🇫🇷 Франція</li>
+                  <li>🇺🇦 Україна</li>
+                </ul>
+                <div className="ds-step-card-footer">
+                  <span className="ds-step-pill ds-step-pill--blue">Резидент / нерезидент</span>
+                  <span className="ds-step-pill ds-step-pill--blue">Вибір року</span>
+                </div>
+              </div>
+            </div>
+
+            {/* ── connector ── */}
+            <div className="ds-steps-connector">
+              <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                <circle cx="20" cy="20" r="19" stroke="rgba(99,102,241,0.2)" strokeWidth="1"/>
+                <path d="M13 20 H27 M22 14 L28 20 L22 26" stroke="rgba(99,102,241,0.7)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+
+            {/* ── CARD 2 ── */}
+            <div className="ds-step-card ds-step-card--indigo">
+              <div className="ds-step-card-art">
+                <div className="ds-step-art-ring ds-step-art-ring--1" />
+                <div className="ds-step-art-ring ds-step-art-ring--2" />
+                <div className="ds-step-art-icon">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                    <polyline points="14 2 14 8 20 8"/>
+                    <line x1="8" y1="13" x2="16" y2="13"/>
+                    <line x1="8" y1="17" x2="13" y2="17"/>
+                  </svg>
+                </div>
+                <span className="ds-step-art-num">02</span>
+              </div>
+              <div className="ds-step-card-body">
+                <h3 className="ds-step-card-title">Введіть доходи та витрати</h3>
+                <p className="ds-step-card-desc">Покрокові запитання відображають лише ті поля, що стосуються саме вашої ситуації.</p>
+                <ul className="ds-step-card-list">
+                  <li>Зарплата, підприємництво, оренда</li>
+                  <li>Соціальні внески та пільги</li>
+                  <li>Угоди про уникнення подвійного оподаткування</li>
+                </ul>
+                <div className="ds-step-card-footer">
+                  <span className="ds-step-pill ds-step-pill--indigo">Автозаповнення</span>
+                  <span className="ds-step-pill ds-step-pill--indigo">Підказки</span>
+                </div>
+              </div>
+            </div>
+
+            {/* ── connector ── */}
+            <div className="ds-steps-connector">
+              <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+                <circle cx="20" cy="20" r="19" stroke="rgba(52,211,153,0.2)" strokeWidth="1"/>
+                <path d="M13 20 H27 M22 14 L28 20 L22 26" stroke="rgba(52,211,153,0.7)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+            </div>
+
+            {/* ── CARD 3 ── */}
+            <div className="ds-step-card ds-step-card--green">
+              <div className="ds-step-card-art">
+                <div className="ds-step-art-ring ds-step-art-ring--1" />
+                <div className="ds-step-art-ring ds-step-art-ring--2" />
+                <div className="ds-step-art-icon">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                    <polyline points="22 4 12 14.01 9 11.01"/>
+                  </svg>
+                </div>
+                <span className="ds-step-art-num">03</span>
+              </div>
+              <div className="ds-step-card-body">
+                <h3 className="ds-step-card-title">Отримайте точний результат</h3>
+                <p className="ds-step-card-desc">Сервіс автоматично розрахує суму та покаже покроковий план подання декларації.</p>
+                <div className="ds-step-result-preview">
+                  <div className="ds-step-result-row">
+                    <span>Сума до повернення</span>
+                    <span className="ds-step-result-value">€ 1 240</span>
                   </div>
-                )}
-              </React.Fragment>
-            ))}
-          </div>
+                  <div className="ds-step-result-row ds-step-result-row--sub">
+                    <span>Офіційні форми та портали</span>
+                    <span>→</span>
+                  </div>
+                </div>
+                <div className="ds-step-card-footer">
+                  <span className="ds-step-pill ds-step-pill--green">PDF-звіт</span>
+                  <span className="ds-step-pill ds-step-pill--green">Покрокова інструкція</span>
+                </div>
+              </div>
+            </div>
+
+          </div>{/* /ds-steps-grid */}
         </div>
       </section>
 

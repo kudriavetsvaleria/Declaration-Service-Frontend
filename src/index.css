@@ -1046,50 +1046,121 @@
   padding: 100px 0;
   border-top: 1px solid rgba(255,255,255,0.06);
 }
-.ds-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
-.ds-step {
-  position: relative;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 20px; padding: 36px 32px;
-  overflow: hidden; transition: all 0.25s;
+/* ── step cards grid ── */
+.ds-steps-grid {
+  display: grid;
+  grid-template-columns: 1fr 56px 1fr 56px 1fr;
+  align-items: center;
 }
-.ds-step::after {
-  content: ''; position: absolute; top: 0; left: 0; right: 0;
-  height: 2px; background: linear-gradient(90deg, #2563eb, #818cf8);
-  opacity: 0; transition: opacity 0.25s;
+.ds-steps-connector {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.ds-step:hover {
-  border-color: rgba(59,130,246,0.35);
-  background: rgba(59,130,246,0.05);
-  transform: translateY(-5px);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.30);
+
+/* card base */
+.ds-step-card {
+  border-radius: 20px;
+  border: 1px solid rgba(255,255,255,0.09);
+  background: rgba(10, 20, 38, 0.65);
+  backdrop-filter: blur(16px);
+  overflow: hidden;
+  transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+  display: flex; flex-direction: column;
 }
-.ds-step:hover::after { opacity: 1; }
-.ds-step-header {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  margin-bottom: 16px;
+.ds-step-card:hover { transform: translateY(-8px); }
+.ds-step-card--blue:hover   { border-color: rgba(59,130,246,0.45);   box-shadow: 0 24px 60px rgba(59,130,246,0.14); }
+.ds-step-card--indigo:hover { border-color: rgba(129,140,248,0.45);  box-shadow: 0 24px 60px rgba(129,140,248,0.14); }
+.ds-step-card--green:hover  { border-color: rgba(52,211,153,0.40);   box-shadow: 0 24px 60px rgba(52,211,153,0.12); }
+
+/* art panel */
+.ds-step-card-art {
+  position: relative; height: 140px;
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
-.ds-step-num {
-  font-family: 'Inter', sans-serif; font-size: 52px; font-weight: 900;
-  background: linear-gradient(135deg, rgba(96,165,250,0.35), rgba(129,140,248,0.20));
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text;
-  letter-spacing: -0.04em; line-height: 1;
+.ds-step-card--blue   .ds-step-card-art { background: linear-gradient(145deg, rgba(37,99,235,0.18) 0%, rgba(99,102,241,0.10) 100%); border-bottom: 1px solid rgba(59,130,246,0.18); }
+.ds-step-card--indigo .ds-step-card-art { background: linear-gradient(145deg, rgba(99,102,241,0.18) 0%, rgba(168,85,247,0.08) 100%); border-bottom: 1px solid rgba(129,140,248,0.18); }
+.ds-step-card--green  .ds-step-card-art { background: linear-gradient(145deg, rgba(16,185,129,0.16) 0%, rgba(6,182,212,0.08) 100%);  border-bottom: 1px solid rgba(52,211,153,0.16); }
+
+/* decorative rings */
+.ds-step-art-ring {
+  position: absolute; border-radius: 50%; border: 1px solid; pointer-events: none;
 }
-.ds-step-time {
-  font-size: 11px; font-weight: 700; padding: 5px 11px; border-radius: 100px;
-  background: rgba(96,165,250,0.12); color: #60a5fa;
-  border: 1px solid rgba(96,165,250,0.22); letter-spacing: 0.04em;
-  margin-top: 6px;
-}
-.ds-step-icon-wrap {
-  width: 36px; height: 36px; border-radius: 10px; margin-bottom: 18px;
+.ds-step-art-ring--1 { width: 90px; height: 90px; }
+.ds-step-art-ring--2 { width: 130px; height: 130px; }
+.ds-step-card--blue   .ds-step-art-ring { border-color: rgba(59,130,246,0.18); }
+.ds-step-card--indigo .ds-step-art-ring { border-color: rgba(129,140,248,0.18); }
+.ds-step-card--green  .ds-step-art-ring { border-color: rgba(52,211,153,0.15); }
+
+/* icon */
+.ds-step-art-icon {
+  position: relative; z-index: 1;
+  width: 60px; height: 60px; border-radius: 16px;
   display: flex; align-items: center; justify-content: center;
-  background: rgba(255,255,255,0.05); color: rgba(241,245,249,0.50);
+  transition: box-shadow 0.3s ease;
 }
-.ds-step-title { font-size: 18px; font-weight: 800; color: #f1f5f9; letter-spacing: -0.02em; margin-bottom: 10px; }
-.ds-step-desc  { font-size: 15px; color: rgba(241,245,249,0.50); line-height: 1.75; }
+.ds-step-card--blue   .ds-step-art-icon { background: rgba(59,130,246,0.14);  border: 1px solid rgba(59,130,246,0.35);  color: #93c5fd; }
+.ds-step-card--indigo .ds-step-art-icon { background: rgba(129,140,248,0.14); border: 1px solid rgba(129,140,248,0.35); color: #c4b5fd; }
+.ds-step-card--green  .ds-step-art-icon { background: rgba(52,211,153,0.12);  border: 1px solid rgba(52,211,153,0.32);  color: #6ee7b7; }
+.ds-step-card:hover .ds-step-art-icon { box-shadow: 0 0 28px 4px currentColor; }
+
+/* step number watermark */
+.ds-step-art-num {
+  position: absolute; bottom: 8px; right: 14px;
+  font-family: 'Inter', sans-serif; font-size: 52px; font-weight: 900;
+  letter-spacing: -0.06em; line-height: 1; user-select: none;
+}
+.ds-step-card--blue   .ds-step-art-num { color: rgba(59,130,246,0.15); }
+.ds-step-card--indigo .ds-step-art-num { color: rgba(129,140,248,0.15); }
+.ds-step-card--green  .ds-step-art-num { color: rgba(52,211,153,0.13); }
+
+/* card body */
+.ds-step-card-body { padding: 24px 24px 26px; display: flex; flex-direction: column; flex: 1; }
+.ds-step-card-title {
+  font-family: 'Inter', sans-serif; font-size: 17px; font-weight: 800;
+  color: #f1f5f9; letter-spacing: -0.02em; margin: 0 0 10px; line-height: 1.3;
+}
+.ds-step-card-desc {
+  font-size: 13.5px; color: rgba(148,163,184,0.85); line-height: 1.7; margin: 0 0 18px;
+}
+
+/* country tags (card 1) */
+.ds-step-tags {
+  list-style: none; padding: 0; margin: 0 0 18px;
+  display: flex; flex-wrap: wrap; gap: 6px;
+}
+.ds-step-tags li {
+  font-size: 12px; color: rgba(148,163,184,0.9);
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 6px; padding: 3px 9px; line-height: 1.5;
+}
+
+/* bullet list (card 2) */
+.ds-step-card-list {
+  list-style: none; padding: 0; margin: 0 0 18px; display: flex; flex-direction: column; gap: 9px;
+}
+.ds-step-card-list li {
+  font-size: 13px; color: rgba(148,163,184,0.85);
+  display: flex; align-items: flex-start; gap: 9px; line-height: 1.55;
+}
+.ds-step-card-list li::before { content: '→'; color: #a5b4fc; font-size: 12px; font-weight: 700; flex-shrink: 0; margin-top: 1px; }
+
+/* result preview (card 3) */
+.ds-step-result-preview {
+  border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(52,211,153,0.18);
+  padding: 12px 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 8px;
+}
+.ds-step-result-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: rgba(148,163,184,0.85); }
+.ds-step-result-row--sub { font-size: 12px; color: rgba(148,163,184,0.55); }
+.ds-step-result-value { font-family: 'Inter', sans-serif; font-size: 18px; font-weight: 900; color: #34d399; letter-spacing: -0.03em; }
+
+/* pill footer */
+.ds-step-card-footer {
+  margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.07);
+  display: flex; flex-wrap: wrap; gap: 7px;
+}
+.ds-step-pill { font-size: 11.5px; font-weight: 600; border-radius: 20px; padding: 4px 11px; letter-spacing: 0.01em; }
+.ds-step-pill--blue   { background: rgba(59,130,246,0.12);  border: 1px solid rgba(59,130,246,0.30);  color: #93c5fd; }
+.ds-step-pill--indigo { background: rgba(129,140,248,0.12); border: 1px solid rgba(129,140,248,0.30); color: #c4b5fd; }
+.ds-step-pill--green  { background: rgba(52,211,153,0.10);  border: 1px solid rgba(52,211,153,0.28);  color: #6ee7b7; }
 
 /* ─── CTA ────────────────────────────────────────── */
 .ds-cta { position: relative; background: #06101f; padding: 100px 48px; text-align: center; overflow: hidden; border-top: 1px solid rgba(255,255,255,0.06); }
@@ -1110,7 +1181,8 @@
   .ds-features .ds-container { grid-template-columns: 1fr; }
   .ds-feat { border-right: none; }
   .ds-countries-grid { grid-template-columns: repeat(2, 1fr); }
-  .ds-steps { grid-template-columns: 1fr; }
+  .ds-steps-grid { grid-template-columns: 1fr; }
+  .ds-steps-connector { transform: rotate(90deg); margin: 4px 0; }
 }
 
 @media (max-width: 768px) {

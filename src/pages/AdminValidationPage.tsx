@@ -328,7 +328,7 @@ export function AdminValidationPage() {
                   <p className="font-medium">Офіційні джерела:</p>
                   <div className="space-y-1 mt-1">
                     {item.manual.references.map((ref) => (
-                      <a key={ref.url} href={ref.url} target="_blank" rel="noreferrer" className="block text-primary underline">
+                      <a key={ref.url} href={ref.url} target="_blank" rel="noopener noreferrer" className="block text-primary underline">
                         {ref.label}
                       </a>
                     ))}

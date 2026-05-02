@@ -1,16 +1,17 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useRef, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  getCurrentUser,
   login as loginApi,
   register as registerApi,
   logoutApi,
   googleAuth as googleAuthApi,
   updateProfile as updateProfileApi,
+  refreshToken as refreshTokenApi,
   type UserDto,
   type LoginRequest,
   type RegisterRequest,
 } from "../api/auth";
+import { setAccessToken } from "../api/http";
 import { useToastContext } from "../components/ToastProvider";
 
 interface AuthContextType {
@@ -21,22 +22,12 @@ interface AuthContextType {
   login: (request: LoginRequest) => Promise<void>;
   register: (request: RegisterRequest) => Promise<void>;
   googleLogin: (idToken: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   updateProfile: (req: import("../api/auth").UpdateProfileRequest) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-function storeTokens(token: string, refreshToken: string) {
-  localStorage.setItem("authToken", token);
-  localStorage.setItem("refreshToken", refreshToken);
-}
-
-function clearTokens() {
-  localStorage.removeItem("authToken");
-  localStorage.removeItem("refreshToken");
-}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null);
@@ -44,22 +35,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { showError, showSuccess } = useToastContext();
 
-  const hasToken = !!localStorage.getItem("authToken");
+  // Prevent the initial session restore from running more than once per mount.
+  const didRestore = useRef(false);
 
   useEffect(() => {
-    if (hasToken) {
-      loadUser();
-    } else {
-      setLoading(false);
-    }
-  }, [hasToken]);
+    if (didRestore.current) return;
+    didRestore.current = true;
+    restoreSession();
+  }, []);
 
-  async function loadUser() {
+  // On every page load / tab open: silently call /refresh.
+  // The HttpOnly cookie is sent automatically by the browser.
+  // If valid → we get a fresh access token + user; otherwise the user
+  // stays logged out without any error shown.
+  async function restoreSession() {
     try {
-      const userData = await getCurrentUser();
-      setUser(userData);
+      const data = await refreshTokenApi();
+      setAccessToken(data.token);
+      setUser(data.user);
     } catch {
-      clearTokens();
+      // No valid session cookie — this is the normal unauthenticated state.
+      setAccessToken(null);
       setUser(null);
     } finally {
       setLoading(false);
@@ -69,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(request: LoginRequest) {
     try {
       const response = await loginApi(request);
-      storeTokens(response.token, response.refreshToken);
+      setAccessToken(response.token);
       setUser(response.user);
       showSuccess("Вхід виконано успішно");
       navigate("/profile");
@@ -82,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function register(request: RegisterRequest) {
     try {
       const response = await registerApi(request);
-      storeTokens(response.token, response.refreshToken);
+      setAccessToken(response.token);
       setUser(response.user);
       showSuccess("Реєстрацію виконано успішно");
       navigate("/profile");
@@ -112,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function googleLogin(accessToken: string) {
     try {
       const response = await googleAuthApi(accessToken);
-      storeTokens(response.token, response.refreshToken);
+      setAccessToken(response.token);
       setUser(response.user);
       showSuccess("Вхід через Google виконано");
       navigate("/profile");
@@ -122,21 +118,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  function logout() {
-    const rt = localStorage.getItem("refreshToken");
-    clearTokens();
-    setUser(null);
-    navigate("/login");
-    showSuccess("Вихід виконано");
-
-    if (rt) {
-      logoutApi(rt).catch(() => {/* best-effort server-side revocation */});
+  async function logout() {
+    // Call the server first so it can revoke the refresh-token cookie.
+    // Then clear the in-memory access token regardless of whether the call succeeded.
+    try {
+      await logoutApi();
+    } catch {
+      // best-effort — we always clear local state
+    } finally {
+      setAccessToken(null);
+      setUser(null);
+      navigate("/login");
+      showSuccess("Вихід виконано");
     }
   }
 
   async function refreshUser() {
-    if (localStorage.getItem("authToken")) {
-      await loadUser();
+    try {
+      const data = await refreshTokenApi();
+      setAccessToken(data.token);
+      setUser(data.user);
+    } catch {
+      setAccessToken(null);
+      setUser(null);
     }
   }
 
