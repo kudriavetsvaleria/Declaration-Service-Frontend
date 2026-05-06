@@ -7,28 +7,24 @@ const SignalComet: React.FC<{
   color: string; fromAngle: number; toAngle: number; delta: number; sigKey: number;
 }> = ({ color, fromAngle, toAngle, delta, sigKey }) => {
   const dotRef  = useRef<SVGCircleElement>(null);
-  const tailRef = useRef<SVGLineElement>(null);
+  const tailRef = useRef<SVGPathElement>(null);
   const haloRef = useRef<SVGCircleElement>(null);
 
   useEffect(() => {
-    const DUR = 620;
+    const DUR = 720;
+    const R = 160, CX = 200, CY = 200;
+    const MAX_TAIL_DEG = 16;
     const start = performance.now();
     let raf: number;
 
     const tick = (now: number) => {
       const t    = Math.min((now - start) / DUR, 1);
-      // ease-in-out quad
       const ease = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
 
-      // Position on the circle (disc-space: cx=200, cy=200, r=160)
-      const angle = (fromAngle + delta * ease) * (Math.PI / 180);
-      const cx = 200 + 160 * Math.cos(angle);
-      const cy = 200 + 160 * Math.sin(angle);
-
-      // Tangent in the direction of motion
-      const dir = delta >= 0 ? 1 : -1;
-      const tx  = -Math.sin(angle) * dir;
-      const ty  =  Math.cos(angle) * dir;
+      const curDeg = fromAngle + delta * ease;
+      const curRad = curDeg * (Math.PI / 180);
+      const cx = CX + R * Math.cos(curRad);
+      const cy = CY + R * Math.sin(curRad);
 
       // Opacity envelope: fade in first 8%, hold, fade out last 15%
       const opacity = t < 0.08 ? t / 0.08
@@ -40,14 +36,31 @@ const SignalComet: React.FC<{
         dotRef.current.setAttribute('cy', String(cy));
         dotRef.current.setAttribute('opacity', String(opacity));
       }
+
       if (tailRef.current) {
-        const len = 26 * Math.min(t / 0.1, 1); // tail grows in at start
-        tailRef.current.setAttribute('x1', String(cx - tx * len));
-        tailRef.current.setAttribute('y1', String(cy - ty * len));
-        tailRef.current.setAttribute('x2', String(cx - tx * 2));
-        tailRef.current.setAttribute('y2', String(cy - ty * 2));
-        tailRef.current.setAttribute('opacity', String(opacity * 0.78));
+        // Tail grows in first 18% and shrinks in last 18% — follows the arc exactly
+        const tailFactor = Math.min(t / 0.18, 1) * Math.min((1 - t) / 0.18, 1);
+        const tailDeg = MAX_TAIL_DEG * tailFactor;
+
+        if (tailDeg < 0.3) {
+          tailRef.current.setAttribute('opacity', '0');
+        } else {
+          const sign = delta >= 0 ? 1 : -1;
+          // Clamp tail start to fromAngle so it never extends beyond the source node
+          const rawTailDeg = curDeg - sign * tailDeg;
+          const tailStartDeg = delta >= 0
+            ? Math.max(rawTailDeg, fromAngle)
+            : Math.min(rawTailDeg, fromAngle);
+          const tailStartRad = tailStartDeg * (Math.PI / 180);
+          const tx = CX + R * Math.cos(tailStartRad);
+          const ty = CY + R * Math.sin(tailStartRad);
+          const sweepFlag = delta >= 0 ? 1 : 0;
+          const d = `M ${tx.toFixed(2)} ${ty.toFixed(2)} A ${R} ${R} 0 0 ${sweepFlag} ${cx.toFixed(2)} ${cy.toFixed(2)}`;
+          tailRef.current.setAttribute('d', d);
+          tailRef.current.setAttribute('opacity', String(opacity * 0.75));
+        }
       }
+
       if (haloRef.current) {
         haloRef.current.setAttribute('cx', String(cx));
         haloRef.current.setAttribute('cy', String(cy));
@@ -64,66 +77,37 @@ const SignalComet: React.FC<{
   return (
     <g>
       <circle ref={haloRef} r="10"  fill={color} filter="url(#sig-glow)" opacity="0" />
-      <line   ref={tailRef} stroke={color} strokeWidth="2.8" strokeLinecap="round"
-              opacity="0" x1="200" y1="200" x2="200" y2="200" />
+      <path   ref={tailRef} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round"
+              opacity="0" d="M 200 200" />
       <circle ref={dotRef}  r="4.2" fill={color} filter="url(#sig-glow)" opacity="0" />
     </g>
   );
 };
 
-const COUNTRIES = [
-  {
-    code: 'PL', flag: '🇵🇱', name: 'Польща', tax: 'PIT', rate: '12% / 32%',
-    color: '#f87171', rgb: '248,113,113',
-    desc: 'Прогресивне оподаткування з можливістю спільної декларації з подружжям та широкими вирахуваннями.',
-    facts: ['Вирахування на дітей до 1112 PLN/рік', 'Повернення через 45 днів після подачі', 'Подача онлайн через e-PIT до 30 квітня'],
-  },
-  {
-    code: 'BG', flag: '🇧🇬', name: 'Болгарія', tax: 'DDFL', rate: 'Flat 10%',
-    color: '#4ade80', rgb: '74,222,128',
-    desc: 'Найнижча фіксована ставка в ЄС. Проста система без прогресивних шкал.',
-    facts: ['Єдина ставка 10% на всі доходи', 'Перехід на EUR у 2026 році', 'Подача до 30 квітня'],
-  },
-  {
-    code: 'DE', flag: '🇩🇪', name: 'Німеччина', tax: 'ESt', rate: '0 – 45%',
-    color: '#fbbf24', rgb: '251,191,36',
-    desc: 'Розгалужена система 6 податкових класів з урахуванням сімейного стану та кількості дітей.',
-    facts: ['6 класів Steuerklasse', 'Солідарний збір 5.5% для вищих доходів', 'Подача до 31 липня'],
-  },
-  {
-    code: 'ES', flag: '🇪🇸', name: 'Іспанія', tax: 'IRPF', rate: '19 – 47%',
-    color: '#fb923c', rgb: '251,146,60',
-    desc: 'Прогресивна шкала з регіональними відмінностями та широкими вирахуваннями для сімей.',
-    facts: ['Ставки залежать від автономної громади', 'Режим Бекхема для нових резидентів', 'Подача квітень–червень'],
-  },
-  {
-    code: 'FR', flag: '🇫🇷', name: 'Франція', tax: 'IR', rate: '0 – 45%',
-    color: '#60a5fa', rgb: '96,165,250',
-    desc: 'Сімейне оподаткування з quotient familial, що знижує ставку залежно від кількості членів сімʼї.',
-    facts: ['Quotient familial для сімей з дітьми', '5 прогресивних ставок від 0% до 45%', 'Подача онлайн травень–червень'],
-  },
-  {
-    code: 'UA', flag: '🇺🇦', name: 'Україна', tax: 'ПДФО', rate: 'Flat 18%',
-    color: '#38bdf8', rgb: '56,189,248',
-    desc: 'Фіксована ставка 18% + військовий збір 1.5%. Декларація обовʼязкова при доходах за кордоном.',
-    facts: ['Додатково військовий збір 1.5%', 'Обовʼязково при закордонних доходах', 'Подача до 1 травня'],
-  },
+// Static data (colors/codes only) — names/descs/facts resolved via t() inside the component
+const COUNTRIES_STATIC = [
+  { code: 'PL', flag: '🇵🇱', tax: 'PIT',  rate: '12% / 32%', color: '#f87171', rgb: '248,113,113' },
+  { code: 'BG', flag: '🇧🇬', tax: 'DDFL', rate: 'Flat 10%',  color: '#4ade80', rgb: '74,222,128'  },
+  { code: 'DE', flag: '🇩🇪', tax: 'ESt',  rate: '0 – 45%',   color: '#fbbf24', rgb: '251,191,36'  },
+  { code: 'ES', flag: '🇪🇸', tax: 'IRPF', rate: '19 – 47%',  color: '#fb923c', rgb: '251,146,60'  },
+  { code: 'FR', flag: '🇫🇷', tax: 'IR',   rate: '0 – 45%',   color: '#60a5fa', rgb: '96,165,250'  },
+  { code: 'UA', flag: '🇺🇦', tax: 'ПДФО', rate: 'Flat 18%',  color: '#38bdf8', rgb: '56,189,248'  },
 ];
 
 const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
 
 const HERO_CARDS = [
-  { flag: '🇵🇱', country: 'Poland',   tax: 'PIT',  currency: 'PLN', eurRate: 0.232,
+  { flag: '🇵🇱', country: 'Польща',   tax: 'PIT',  currency: 'PLN', eurRate: 0.232,
     refund: 4820,  income: 62400,  withheld: 11232, due: 6412  },
-  { flag: '🇩🇪', country: 'Germany',  tax: 'ESt',  currency: 'EUR', eurRate: 1,
+  { flag: '🇩🇪', country: 'Німеччина',  tax: 'ESt',  currency: 'EUR', eurRate: 1,
     refund: 1740,  income: 48000,  withheld: 13200, due: 11460 },
-  { flag: '🇫🇷', country: 'France',   tax: 'IR',   currency: 'EUR', eurRate: 1,
+  { flag: '🇫🇷', country: 'Франція',   tax: 'IR',   currency: 'EUR', eurRate: 1,
     refund: 850,   income: 43000,  withheld: 9460,  due: 8610  },
-  { flag: '🇪🇸', country: 'Spain',    tax: 'IRPF', currency: 'EUR', eurRate: 1,
+  { flag: '🇪🇸', country: 'Іспанія',    tax: 'IRPF', currency: 'EUR', eurRate: 1,
     refund: 540,   income: 36000,  withheld: 7560,  due: 7020  },
-  { flag: '🇧🇬', country: 'Bulgaria', tax: 'DDFL', currency: 'BGN', eurRate: 0.511,
+  { flag: '🇧🇬', country: 'Болгарія', tax: 'DDFL', currency: 'BGN', eurRate: 0.511,
     refund: 220,   income: 22000,  withheld: 2420,  due: 2200  },
-  { flag: '🇺🇦', country: 'Ukraine',  tax: 'ПДФО', currency: 'UAH', eurRate: 0.022,
+  { flag: '🇺🇦', country: 'Україна',  tax: 'ПДФО', currency: 'UAH', eurRate: 0.022,
     refund: 5040,  income: 280000, withheld: 55440, due: 50400 },
 ];
 
@@ -142,6 +126,34 @@ export function HomePage() {
   const { t } = useLanguage();
   const navigate = useNavigate();
   const onStart = () => navigate('/calculate');
+
+  // Translated country data — computed inside component so t() is available
+  const COUNTRIES = React.useMemo(() => COUNTRIES_STATIC.map(c => ({
+    ...c,
+    name:  t(`countryNames.${c.code}`) || c.code,
+    desc:  t(`home.country${c.code}_desc`) || '',
+    facts: [
+      t(`home.country${c.code}_fact1`) || '',
+      t(`home.country${c.code}_fact2`) || '',
+      t(`home.country${c.code}_fact3`) || '',
+    ],
+  })), [t]);
+
+  const HERO_CARDS = React.useMemo(() => [
+    { flag: '🇵🇱', country: t('countryNames.PL') || 'Poland',   tax: 'PIT',  currency: 'PLN', eurRate: 0.232,
+      refund: 4820,  income: 62400,  withheld: 11232, due: 6412  },
+    { flag: '🇩🇪', country: t('countryNames.DE') || 'Germany',  tax: 'ESt',  currency: 'EUR', eurRate: 1,
+      refund: 1740,  income: 48000,  withheld: 13200, due: 11460 },
+    { flag: '🇫🇷', country: t('countryNames.FR') || 'France',   tax: 'IR',   currency: 'EUR', eurRate: 1,
+      refund: 850,   income: 43000,  withheld: 9460,  due: 8610  },
+    { flag: '🇪🇸', country: t('countryNames.ES') || 'Spain',    tax: 'IRPF', currency: 'EUR', eurRate: 1,
+      refund: 540,   income: 36000,  withheld: 7560,  due: 7020  },
+    { flag: '🇧🇬', country: t('countryNames.BG') || 'Bulgaria', tax: 'DDFL', currency: 'BGN', eurRate: 0.511,
+      refund: 220,   income: 22000,  withheld: 2420,  due: 2200  },
+    { flag: '🇺🇦', country: t('countryNames.UA') || 'Ukraine',  tax: 'ПДФО', currency: 'UAH', eurRate: 0.022,
+      refund: 5040,  income: 280000, withheld: 55440, due: 50400 },
+  ], [t]);
+
   const [selectedCode, setSelectedCode] = useState('PL');
   const [animating, setAnimating] = useState(false);
   const [rotation, setRotation] = useState(0);
@@ -221,8 +233,8 @@ export function HomePage() {
             <p className="ds-hero-sub">{t('home.heroDescription')}</p>
 
             <div className="ds-hero-ctas">
-              <button className="ds-btn-primary" onClick={onStart}>
-                {t('home.startButton')}
+              <button className="ds-btn-primary" onClick={() => navigate('/register')}>
+                {t('auth.registerTitle') || 'Створити акаунт'} →
               </button>
               <button className="ds-btn-ghost" onClick={() => document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' })}>
                 {t('home.howItWorks')}
@@ -239,36 +251,38 @@ export function HomePage() {
                   <div className="ds-calc-country">{card.country} · {card.tax} · 2024</div>
                   <div className="ds-calc-status">
                     <span className="ds-status-dot" />
-                    Calculation complete
+                    {t('home.calcDone')}
                   </div>
                 </div>
               </div>
 
               <div className="ds-calc-result">
-                <div className="ds-calc-result-label">Estimated refund</div>
+                <div className="ds-calc-result-label">{t('home.estRefund')}</div>
                 <div className="ds-calc-result-amount">
                   <span className="ds-amount-num">{fmt(card.refund)}</span>
                   <span className="ds-amount-cur">{card.currency}</span>
                 </div>
                 <div className="ds-calc-result-sub">
-                  ≈ €{fmt(Math.round(card.refund * card.eurRate))} at current rate
+                  ≈ €{fmt(Math.round(card.refund * card.eurRate))} {t('home.atRateSuffix')}
                 </div>
               </div>
 
               <div className="ds-calc-rows">
                 <div className="ds-calc-row">
-                  <span>Annual income</span>
+                  <span>{t('home.annualIncome')}</span>
                   <span>{fmt(card.income)} {card.currency}</span>
                 </div>
                 <div className="ds-calc-row">
-                  <span>Tax withheld</span>
+                  <span>{t('home.taxWithheld')}</span>
                   <span>{fmt(card.withheld)} {card.currency}</span>
                 </div>
                 <div className="ds-calc-row ds-calc-row--highlight">
-                  <span>Tax due</span>
+                  <span>{t('home.taxDue')}</span>
                   <span>{fmt(card.due)} {card.currency}</span>
                 </div>
               </div>
+
+              <div className="ds-calc-trust">{t('home.calcDisclaimer')}</div>
 
               {/* Country indicator dots */}
               <div style={{ display: 'flex', justifyContent: 'center', gap: 6, marginBottom: 20 }}>
@@ -281,7 +295,7 @@ export function HomePage() {
               </div>
 
               <button className="ds-calc-cta" onClick={onStart}>
-                Start your calculation →
+                {t('home.startCalcBtn')}
               </button>
             </div>
 
@@ -289,57 +303,67 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* ══ FEATURES ══ */}
-      <section className="ds-features">
+      {/* ══ HOW IT WORKS ══ */}
+      <section className="ds-how" id="how" style={{ padding: '80px 0', scrollMarginTop: '145px' }}>
+
+        {/* heading — inside container */}
         <div className="ds-container">
-          <div className="ds-feat ds-feat--blue">
-            <div className="ds-feat-icon-wrap ds-feat-icon-wrap--blue">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-              </svg>
-            </div>
-            <span className="ds-feat-stat ds-feat-stat--blue">100% локально</span>
-            <h3 className="ds-feat-title">{t('home.feat1Title')}</h3>
-            <p className="ds-feat-desc">Усі розрахунки відбуваються прямо у вашому браузері — жодних серверів.</p>
-            <ul className="ds-feat-list">
-              <li>Без реєстрації та акаунту</li>
-              <li>Дані не залишають пристрій</li>
-              <li>Відкритий алгоритм розрахунку</li>
-            </ul>
+          <div style={{ textAlign: 'center', marginBottom: 64 }}>
+            <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.2vw,48px)', color: '#f1f5f9', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
+              {t('home.howTitle')}&nbsp;
+              <span style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                {t('home.howTitleAccent')}
+              </span>
+            </h2>
           </div>
+        </div>
 
-          <div className="ds-feat ds-feat--indigo">
-            <div className="ds-feat-icon-wrap ds-feat-icon-wrap--indigo">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-              </svg>
-            </div>
-            <span className="ds-feat-stat ds-feat-stat--indigo">≈ 10 хвилин</span>
-            <h3 className="ds-feat-title">{t('home.feat2Title')}</h3>
-            <p className="ds-feat-desc">Покроковий майстер з чіткими запитаннями — від старту до результату.</p>
-            <ul className="ds-feat-list">
-              <li>Підтримка всіх типів доходів</li>
-              <li>Автоматичний підбір вирахувань</li>
-              <li>Пояснення кожної суми простою мовою</li>
-            </ul>
-          </div>
+        {/* steps grid */}
+        <div style={{ padding: '0 clamp(16px, 4vw, 64px)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 2, background: 'rgba(255,255,255,0.07)', borderRadius: 20, overflow: 'hidden' }}>
 
-          <div className="ds-feat ds-feat--violet">
-            <div className="ds-feat-icon-wrap ds-feat-icon-wrap--violet">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                <polyline points="14 2 14 8 20 8"/>
-                <polyline points="9 15 11 17 15 13"/>
-              </svg>
+            {/* ── step 1 ── */}
+            <div style={{ background: '#070e1d', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: 'rgba(255,255,255,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>01</span>
+              <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24, color: '#3b82f6', flexShrink: 0 }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <line x1="2" y1="12" x2="22" y2="12"/>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                </svg>
+              </div>
+              <h3 style={{ fontSize: 'clamp(16px,1.4vw,20px)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep1Title')}</h3>
+              <p style={{ fontSize: 'clamp(13px,1.1vw,15px)', color: 'rgba(148,163,184,0.7)', margin: 0, lineHeight: 1.7, maxWidth: 280 }}>{t('home.howStep1Desc')}</p>
             </div>
-            <span className="ds-feat-stat ds-feat-stat--violet">6 країн · 2024</span>
-            <h3 className="ds-feat-title">{t('home.feat3Title')}</h3>
-            <p className="ds-feat-desc">Ставки, пільги та правила оновлюються щороку для кожної країни.</p>
-            <ul className="ds-feat-list">
-              <li>Доходи в EUR, PLN, UAH та інших валютах</li>
-              <li>Угоди про уникнення подвійного оподаткування</li>
-              <li>Щорічне оновлення законодавства</li>
-            </ul>
+
+            {/* ── step 2 ── */}
+            <div style={{ background: '#070e1d', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: 'rgba(255,255,255,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>02</span>
+              <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24, color: '#818cf8', flexShrink: 0 }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="8" y1="13" x2="16" y2="13"/>
+                  <line x1="8" y1="17" x2="13" y2="17"/>
+                </svg>
+              </div>
+              <h3 style={{ fontSize: 'clamp(16px,1.4vw,20px)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep2Title')}</h3>
+              <p style={{ fontSize: 'clamp(13px,1.1vw,15px)', color: 'rgba(148,163,184,0.7)', margin: 0, lineHeight: 1.7, maxWidth: 280 }}>{t('home.howStep2Desc')}</p>
+            </div>
+
+            {/* ── step 3 ── */}
+            <div style={{ background: '#070e1d', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: 'rgba(255,255,255,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>03</span>
+              <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24, color: '#34d399', flexShrink: 0 }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+              </div>
+              <h3 style={{ fontSize: 'clamp(16px,1.4vw,20px)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep3Title')}</h3>
+              <p style={{ fontSize: 'clamp(13px,1.1vw,15px)', color: 'rgba(148,163,184,0.7)', margin: 0, lineHeight: 1.7, maxWidth: 280 }}>{t('home.howStep3Desc')}</p>
+            </div>
+
           </div>
         </div>
       </section>
@@ -513,7 +537,7 @@ export function HomePage() {
               {/* Header — centered, no flag */}
               <div className="ds-opanel-head">
                 <h3 className="ds-opanel-name">{selected.name}</h3>
-                <span className="ds-opanel-tag-line">{selected.code} · Доступно</span>
+                <span className="ds-opanel-tag-line">{selected.code} · {t('home.available')}</span>
               </div>
 
               {/* Description */}
@@ -522,11 +546,11 @@ export function HomePage() {
               {/* Stats */}
               <div className="ds-opanel-stats">
                 <div className="ds-opanel-stat ds-opanel-stat--accent">
-                  <span className="ds-opanel-stat-label">Тип декларації</span>
+                  <span className="ds-opanel-stat-label">{t('home.declarationType')}</span>
                   <span className="ds-opanel-stat-value">{selected.tax}</span>
                 </div>
                 <div className="ds-opanel-stat">
-                  <span className="ds-opanel-stat-label">Ставка податку</span>
+                  <span className="ds-opanel-stat-label">{t('home.taxRate')}</span>
                   <span className="ds-opanel-stat-value">{selected.rate}</span>
                 </div>
               </div>
@@ -539,7 +563,7 @@ export function HomePage() {
               {/* CTA + dots stacked */}
               <div className="ds-opanel-bottom">
                 <button className="ds-opanel-cta" onClick={onStart}>
-                  Розпочати розрахунок ➤
+                  {t('home.startCalc')}
                 </button>
                 <div className="ds-orbit-dots">
                   {COUNTRIES.map(c => (
@@ -559,134 +583,59 @@ export function HomePage() {
         </div>{/* /ds-container */}
       </section>
 
-      {/* ══ HOW IT WORKS ══ */}
-      <section className="ds-how" id="how">
+      {/* ══ FEATURES STRIP ══ */}
+      <section style={{ borderTop: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,255,255,0.018)', padding: '52px 0' }}>
+        <style>{`
+          @keyframes ds-pulse-blue   { 0%,100%{ box-shadow:0 0 0 0 rgba(59,130,246,0.35) }  60%{ box-shadow:0 0 0 14px rgba(59,130,246,0) } }
+          @keyframes ds-pulse-indigo { 0%,100%{ box-shadow:0 0 0 0 rgba(129,140,248,0.35) } 60%{ box-shadow:0 0 0 14px rgba(129,140,248,0) } }
+          @keyframes ds-pulse-violet { 0%,100%{ box-shadow:0 0 0 0 rgba(167,139,250,0.35) } 60%{ box-shadow:0 0 0 14px rgba(167,139,250,0) } }
+          @keyframes ds-clock-hand   { from{ transform:rotate(0deg) } to{ transform:rotate(360deg) } }
+          @keyframes ds-bob          { 0%,100%{ transform:translateY(0) } 50%{ transform:translateY(-5px) } }
+          @keyframes ds-check-draw   { 0%{ stroke-dashoffset:30 } 100%{ stroke-dashoffset:0 } }
+        `}</style>
         <div className="ds-container">
+          <div style={{ display: 'flex' }}>
 
-          {/* heading */}
-          <div style={{ textAlign: 'center', marginBottom: 80 }}>
-            <p className="ds-label" style={{ color: 'rgba(96,165,250,0.55)', marginBottom: 14, letterSpacing: '0.14em' }}>ЯК ЦЕ ПРАЦЮЄ</p>
-            <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.2vw,46px)', color: '#f1f5f9', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
-              Від нуля до результату&nbsp;
-              <span style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>за 10 хвилин</span>
-            </h2>
+            {/* ── item 1: Privacy ── */}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px', borderRight: '1px solid rgba(255,255,255,0.07)' }}>
+              <div style={{ width: 54, height: 54, borderRadius: '50%', background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6', marginBottom: 20, animation: 'ds-pulse-blue 2.8s ease-in-out infinite' }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'ds-bob 3.5s ease-in-out infinite' }}>
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+              </div>
+              <div style={{ fontSize: 38, fontWeight: 900, color: '#f1f5f9', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>100%</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: '#e2e8f0', marginBottom: 6 }}>{t('home.feat1Title')}</div>
+              <div style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', lineHeight: 1.6, maxWidth: 200 }}>{t('home.feat1li2')}</div>
+            </div>
+
+            {/* ── item 2: Speed ── */}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px', borderRight: '1px solid rgba(255,255,255,0.07)' }}>
+              <div style={{ width: 54, height: 54, borderRadius: '50%', background: 'rgba(129,140,248,0.1)', border: '1px solid rgba(129,140,248,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#818cf8', marginBottom: 20, animation: 'ds-pulse-indigo 2.8s ease-in-out infinite 0.9s' }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="12" r="10"/>
+                  <polyline points="12 6 12 12 16 14" style={{ transformOrigin: '12px 12px', animation: 'ds-clock-hand 4s linear infinite' }}/>
+                </svg>
+              </div>
+              <div style={{ fontSize: 38, fontWeight: 900, color: '#f1f5f9', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>≈ 10</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: '#e2e8f0', marginBottom: 6 }}>{t('home.feat2Title')}</div>
+              <div style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', lineHeight: 1.6, maxWidth: 200 }}>{t('home.feat2li1')}</div>
+            </div>
+
+            {/* ── item 3: Coverage ── */}
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px' }}>
+              <div style={{ width: 54, height: 54, borderRadius: '50%', background: 'rgba(167,139,250,0.1)', border: '1px solid rgba(167,139,250,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#a78bfa', marginBottom: 20, animation: 'ds-pulse-violet 2.8s ease-in-out infinite 1.8s' }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <polyline points="9 15 11 17 15 13" strokeDasharray="30" strokeDashoffset="0" style={{ animation: 'ds-check-draw 1.2s ease-out infinite 2s' }}/>
+                </svg>
+              </div>
+              <div style={{ fontSize: 38, fontWeight: 900, color: '#f1f5f9', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>6</div>
+              <div style={{ fontSize: 15, fontWeight: 600, color: '#e2e8f0', marginBottom: 6 }}>{t('home.feat3Title')}</div>
+              <div style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', lineHeight: 1.6, maxWidth: 200 }}>{t('home.feat3li3')}</div>
+            </div>
+
           </div>
-
-          {/* step cards */}
-          <div className="ds-steps-grid">
-
-            {/* ── CARD 1 ── */}
-            <div className="ds-step-card ds-step-card--blue">
-              <div className="ds-step-card-art">
-                <div className="ds-step-art-ring ds-step-art-ring--1" />
-                <div className="ds-step-art-ring ds-step-art-ring--2" />
-                <div className="ds-step-art-icon">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10"/>
-                    <line x1="2" y1="12" x2="22" y2="12"/>
-                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
-                  </svg>
-                </div>
-                <span className="ds-step-art-num">01</span>
-              </div>
-              <div className="ds-step-card-body">
-                <h3 className="ds-step-card-title">Оберіть країну та рік</h3>
-                <p className="ds-step-card-desc">Вкажіть, де ви проживали у звітному році. Сервіс підтримує 6 країн з актуальними ставками.</p>
-                <ul className="ds-step-tags">
-                  <li>🇵🇱 Польща</li>
-                  <li>🇧🇬 Болгарія</li>
-                  <li>🇩🇪 Німеччина</li>
-                  <li>🇪🇸 Іспанія</li>
-                  <li>🇫🇷 Франція</li>
-                  <li>🇺🇦 Україна</li>
-                </ul>
-                <div className="ds-step-card-footer">
-                  <span className="ds-step-pill ds-step-pill--blue">Резидент / нерезидент</span>
-                  <span className="ds-step-pill ds-step-pill--blue">Вибір року</span>
-                </div>
-              </div>
-            </div>
-
-            {/* ── connector ── */}
-            <div className="ds-steps-connector">
-              <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-                <circle cx="20" cy="20" r="19" stroke="rgba(99,102,241,0.2)" strokeWidth="1"/>
-                <path d="M13 20 H27 M22 14 L28 20 L22 26" stroke="rgba(99,102,241,0.7)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </div>
-
-            {/* ── CARD 2 ── */}
-            <div className="ds-step-card ds-step-card--indigo">
-              <div className="ds-step-card-art">
-                <div className="ds-step-art-ring ds-step-art-ring--1" />
-                <div className="ds-step-art-ring ds-step-art-ring--2" />
-                <div className="ds-step-art-icon">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                    <polyline points="14 2 14 8 20 8"/>
-                    <line x1="8" y1="13" x2="16" y2="13"/>
-                    <line x1="8" y1="17" x2="13" y2="17"/>
-                  </svg>
-                </div>
-                <span className="ds-step-art-num">02</span>
-              </div>
-              <div className="ds-step-card-body">
-                <h3 className="ds-step-card-title">Введіть доходи та витрати</h3>
-                <p className="ds-step-card-desc">Покрокові запитання відображають лише ті поля, що стосуються саме вашої ситуації.</p>
-                <ul className="ds-step-card-list">
-                  <li>Зарплата, підприємництво, оренда</li>
-                  <li>Соціальні внески та пільги</li>
-                  <li>Угоди про уникнення подвійного оподаткування</li>
-                </ul>
-                <div className="ds-step-card-footer">
-                  <span className="ds-step-pill ds-step-pill--indigo">Автозаповнення</span>
-                  <span className="ds-step-pill ds-step-pill--indigo">Підказки</span>
-                </div>
-              </div>
-            </div>
-
-            {/* ── connector ── */}
-            <div className="ds-steps-connector">
-              <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
-                <circle cx="20" cy="20" r="19" stroke="rgba(52,211,153,0.2)" strokeWidth="1"/>
-                <path d="M13 20 H27 M22 14 L28 20 L22 26" stroke="rgba(52,211,153,0.7)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/>
-              </svg>
-            </div>
-
-            {/* ── CARD 3 ── */}
-            <div className="ds-step-card ds-step-card--green">
-              <div className="ds-step-card-art">
-                <div className="ds-step-art-ring ds-step-art-ring--1" />
-                <div className="ds-step-art-ring ds-step-art-ring--2" />
-                <div className="ds-step-art-icon">
-                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                    <polyline points="22 4 12 14.01 9 11.01"/>
-                  </svg>
-                </div>
-                <span className="ds-step-art-num">03</span>
-              </div>
-              <div className="ds-step-card-body">
-                <h3 className="ds-step-card-title">Отримайте точний результат</h3>
-                <p className="ds-step-card-desc">Сервіс автоматично розрахує суму та покаже покроковий план подання декларації.</p>
-                <div className="ds-step-result-preview">
-                  <div className="ds-step-result-row">
-                    <span>Сума до повернення</span>
-                    <span className="ds-step-result-value">€ 1 240</span>
-                  </div>
-                  <div className="ds-step-result-row ds-step-result-row--sub">
-                    <span>Офіційні форми та портали</span>
-                    <span>→</span>
-                  </div>
-                </div>
-                <div className="ds-step-card-footer">
-                  <span className="ds-step-pill ds-step-pill--green">PDF-звіт</span>
-                  <span className="ds-step-pill ds-step-pill--green">Покрокова інструкція</span>
-                </div>
-              </div>
-            </div>
-
-          </div>{/* /ds-steps-grid */}
         </div>
       </section>
 

@@ -213,7 +213,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                 {officialResources.length > 0 && (
                     <Card className="p-5 border-slate-200 bg-slate-50">
-                        <h4 className="font-semibold text-slate-900 mb-3">Official resources for {countryCode}</h4>
+                        <h4 className="font-semibold text-slate-900 mb-3">{tr('wizard.income.officialResources', 'Official resources for')} {countryCode}</h4>
                         <div className="space-y-2">
                             {officialResources.map((resource) => (
                                 <a

@@ -18,15 +18,15 @@ const COUNTRY_FLAGS: Record<string, string> = {
     BG: '🇧🇬', PL: '🇵🇱', DE: '🇩🇪', ES: '🇪🇸', FR: '🇫🇷', UA: '🇺🇦',
 };
 
-const COUNTRIES = getSupportedCountries().map(code => ({
-    value: code,
-    label: getCountryName(code),
-    flag: COUNTRY_FLAGS[code] || '🌍',
-}));
-
 export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId, visitedSteps }) => {
     const { t } = useLanguage();
     const [pendingCountry, setPendingCountry] = useState<string | null>(null);
+
+    const COUNTRIES = getSupportedCountries().map(code => ({
+        value: code,
+        label: t(`countryNames.${code}`) || getCountryName(code),
+        flag: COUNTRY_FLAGS[code] || '🌍',
+    }));
 
     const updateDateYear = (dateValue: string, year: number): string => {
         if (!dateValue || !dateValue.includes('-')) {

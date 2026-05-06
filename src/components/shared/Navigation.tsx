@@ -111,13 +111,6 @@ export function Navigation() {
                                 <span style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', whiteSpace: 'nowrap' }}>
                                     {user?.firstName} {user?.lastName}
                                 </span>
-                                <button
-                                    onClick={logout}
-                                    className="ds-btn-ghost"
-                                    style={{ padding: '8px 18px', fontSize: 13, borderRadius: 10 }}
-                                >
-                                    Вийти
-                                </button>
                             </>
                         ) : (
                             <>

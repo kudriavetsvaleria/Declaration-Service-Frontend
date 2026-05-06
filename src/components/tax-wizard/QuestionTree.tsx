@@ -1,5 +1,6 @@
 import React from 'react';
 import { WizardNodeDisplay, StepId } from '@/lib/wizard/types';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 interface WizardGroup {
     id: string;
@@ -13,25 +14,21 @@ interface QuestionTreeProps {
     groups?: WizardGroup[];
 }
 
-const GROUP_LABELS: Record<string, string> = {
-    residence: 'Проживання',
-    income: 'Доходи',
-    deductions: 'Вирахування',
-    summary: 'Підсумок',
-};
-
 export const QuestionTree: React.FC<QuestionTreeProps> = ({ nodes, onNodeClick, groups }) => {
-    // Build a map: stepId → group title
+    const { t } = useLanguage();
+
+    // Build a map: stepId → translated group label
     const stepGroupMap = React.useMemo<Record<string, string>>(() => {
         if (!groups) return {};
         const map: Record<string, string> = {};
         for (const g of groups) {
+            const label = t(`wizard.groups.${g.id}`) || g.title;
             for (const s of g.steps) {
-                map[s] = GROUP_LABELS[g.id] || g.title;
+                map[s] = label;
             }
         }
         return map;
-    }, [groups]);
+    }, [groups, t]);
 
     let lastGroup = '';
 

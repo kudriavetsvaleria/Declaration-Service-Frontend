@@ -105,7 +105,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
             : '12%/32%';
     const incomeTaxRateLabel = countryCode === 'PL'
         ? regimeLabel
-        : 'progressive';
+        : t('wizard.summary.progressive') || 'progressive';
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500 max-w-4xl mx-auto">
@@ -131,7 +131,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                         </div>
                         {profile.residencePeriods.map((p, i) => (
                             <div key={i} className="flex justify-between">
-                                <span>{(() => { try { return getCountryTaxSystem(p.country).countryName; } catch { return p.country; } })()}:</span>
+                                <span>{t(`countryNames.${p.country}`) || (() => { try { return getCountryTaxSystem(p.country).countryName; } catch { return p.country; } })()}:</span>
                                 <span className="font-mono">{p.start} — {p.end}</span>
                             </div>
                         ))}
@@ -322,7 +322,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                                         <div className="text-sm font-medium text-slate-800">{item.label}</div>
                                                         <div className="text-xs text-slate-500 mt-1 inline-flex flex-wrap gap-x-3 gap-y-1">
                                                             <span>{item.section}</span>
-                                                            {typeof item.base === 'number' && <span>{(displayAmount(item.base)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency} base</span>}
+                                                            {typeof item.base === 'number' && <span>{(displayAmount(item.base)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency} {t('wizard.summary.base') || 'base'}</span>}
                                                             {item.rate !== undefined && item.rate > 0 && item.rate <= 1 && <span>{formatPercent(item.rate)}</span>}
                                                         </div>
                                                         {item.note && <p className="text-xs text-slate-500 mt-2">{item.note}</p>}
@@ -403,9 +403,9 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                 <div className="mb-6 pb-6 border-b border-slate-200">
                                     <h4 className="text-sm font-semibold text-slate-700 mb-4 uppercase tracking-wide">{t('wizard.summary.totalDeductions') || 'Податкові пільги'}</h4>
                                     <div className="space-y-2.5">
-                                        {calc.deductions.children > 0 && (
+                                                        {calc.deductions.children > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Children Deduction</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.childrenTitle') || 'Children Deductions'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.children))} <span className="text-xs">{currency}</span>
                                                 </span>
@@ -413,7 +413,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         )}
                                         {calc.deductions.disability > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Disability Deduction</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.disabilityTitle') || 'Disability Deduction'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.disability))} <span className="text-xs">{currency}</span>
                                                 </span>
@@ -421,7 +421,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         )}
                                         {calc.deductions.mortgage > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Mortgage Interest</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.mortgageTitle') || 'Mortgage Interest'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.mortgage))} <span className="text-xs">{currency}</span>
                                                 </span>
@@ -429,7 +429,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         )}
                                         {calc.deductions.education > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Education Expenses</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.educationTitle') || 'Education Expenses'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.education))} <span className="text-xs">{currency}</span>
                                                 </span>
@@ -437,7 +437,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         )}
                                         {calc.deductions.voluntary > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Voluntary Contributions</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.voluntaryTitle') || 'Voluntary Contributions'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.voluntary))} <span className="text-xs">{currency}</span>
                                                 </span>
@@ -445,7 +445,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         )}
                                         {calc.deductions.donations > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Charitable Donations</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.donationsTitle') || 'Charitable Donations'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.donations))} <span className="text-xs">{currency}</span>
                                                 </span>
@@ -453,7 +453,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         )}
                                         {calc.deductions.renovation > 0 && (
                                             <div className="flex justify-between items-center py-1.5">
-                                                <span className="text-sm text-slate-600">Home Renovation</span>
+                                                <span className="text-sm text-slate-600">{t('wizard.deductions.renovationTitle') || 'Home Renovation'}</span>
                                                 <span className="font-mono text-sm text-green-600 font-medium">
                                                     -{formatAmount(displayAmount(calc.deductions.renovation))} <span className="text-xs">{currency}</span>
                                                 </span>

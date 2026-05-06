@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { resetPassword } from '@/api/auth';
 import { ApiException } from '@/api/http';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 const EyeOpen = () => (
     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -18,6 +19,7 @@ const EyeClosed = () => (
 export function ResetPasswordPage() {
     const { token } = useParams<{ token: string }>();
     const navigate = useNavigate();
+    const { t } = useLanguage();
 
     const [password, setPassword]   = useState('');
     const [confirm, setConfirm]     = useState('');
@@ -28,8 +30,8 @@ export function ResetPasswordPage() {
     const [serverError, setServerError] = useState('');
     const [success, setSuccess]     = useState(false);
 
-    const pwErr = touched.pw && password.length < 6 ? 'Мінімум 6 символів' : '';
-    const cfErr = touched.cf && confirm !== password ? 'Паролі не збігаються' : '';
+    const pwErr = touched.pw && password.length < 6 ? (t('auth.passwordMinLength') || 'Мінімум 6 символів') : '';
+    const cfErr = touched.cf && confirm !== password ? (t('auth.passwordsMismatch') || 'Паролі не збігаються') : '';
 
     const inp = (err: boolean): React.CSSProperties => ({
         width: '100%', boxSizing: 'border-box',
@@ -54,9 +56,9 @@ export function ResetPasswordPage() {
             setTimeout(() => navigate('/login'), 3000);
         } catch (err) {
             if (err instanceof ApiException) {
-                setServerError(err.message || 'Не вдалося змінити пароль.');
+                setServerError(err.message || (t('auth.verifyGeneralError') || 'Не вдалося змінити пароль.'));
             } else {
-                setServerError('Сталася помилка. Спробуйте пізніше.');
+                setServerError(t('auth.verifyGeneralError') || 'Сталася помилка. Спробуйте пізніше.');
             }
         } finally {
             setSubmitting(false);
@@ -104,13 +106,13 @@ export function ResetPasswordPage() {
                             </svg>
                         </div>
                         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.02em' }}>
-                            Пароль змінено!
+                            {t('auth.passwordChangedTitle') || 'Пароль змінено!'}
                         </h1>
                         <p style={{ fontSize: 14, color: 'rgba(148,163,184,.7)', margin: '0 0 8px', lineHeight: 1.6 }}>
-                            Ваш пароль успішно оновлено.
+                            {t('auth.passwordChangedDesc') || 'Ваш пароль успішно оновлено.'}
                         </p>
                         <p style={{ fontSize: 13, color: 'rgba(148,163,184,.45)', margin: '0 0 28px' }}>
-                            Перенаправлення на сторінку входу…
+                            {t('auth.redirecting') || 'Перенаправлення на сторінку входу…'}
                         </p>
                         <Link to="/login" style={{
                             display: 'inline-block',
@@ -120,17 +122,17 @@ export function ResetPasswordPage() {
                             fontSize: 14, fontWeight: 700,
                             boxShadow: '0 4px 18px rgba(59,130,246,.32)',
                         }}>
-                            Увійти зараз
+                            {t('auth.signInNow') || 'Увійти зараз'}
                         </Link>
                     </div>
                 ) : (
                     <>
                         <div style={{ marginBottom: 32 }}>
                             <h1 style={{ fontSize: 26, fontWeight: 800, color: '#f1f5f9', margin: 0, letterSpacing: '-0.025em' }}>
-                                Новий пароль
+                                {t('auth.resetTitle') || 'Встановити новий пароль'}
                             </h1>
                             <p style={{ fontSize: 14, color: 'rgba(148,163,184,.6)', margin: '8px 0 0', lineHeight: 1.5 }}>
-                                Введіть новий пароль для вашого акаунту.
+                                {t('auth.resetDescription') || 'Введіть новий пароль для вашого акаунту.'}
                             </p>
                         </div>
 
@@ -151,7 +153,7 @@ export function ResetPasswordPage() {
                             {/* Password */}
                             <div>
                                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'rgba(148,163,184,.8)', marginBottom: 7 }}>
-                                    Новий пароль
+                                    {t('auth.newPassword') || 'Новий пароль'}
                                 </label>
                                 <div style={{ position: 'relative' }}>
                                     <span style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'rgba(100,116,139,.6)', pointerEvents: 'none' }}>
@@ -179,7 +181,7 @@ export function ResetPasswordPage() {
                             {/* Confirm */}
                             <div>
                                 <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'rgba(148,163,184,.8)', marginBottom: 7 }}>
-                                    Підтвердіть пароль
+                                    {t('auth.confirmPassword') || 'Підтвердіть пароль'}
                                 </label>
                                 <div style={{ position: 'relative' }}>
                                     <span style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'rgba(100,116,139,.6)', pointerEvents: 'none' }}>
@@ -219,13 +221,13 @@ export function ResetPasswordPage() {
                                         <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                                     </svg>
                                 )}
-                                {submitting ? 'Зберігаємо…' : 'Встановити новий пароль'}
+                                {submitting ? (t('auth.saving') || 'Зберігаємо…') : (t('auth.savePassword') || 'Встановити новий пароль')}
                             </button>
                         </form>
 
                         <div style={{ marginTop: 24, textAlign: 'center' }}>
                             <Link to="/login" style={{ fontSize: 13, color: '#60a5fa', textDecoration: 'none', fontWeight: 600 }}>
-                                ← Повернутися до входу
+                                ← {t('auth.backToLogin') || 'Повернутися до входу'}
                             </Link>
                         </div>
                     </>

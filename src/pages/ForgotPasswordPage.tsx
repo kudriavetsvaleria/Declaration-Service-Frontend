@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { forgotPassword } from '@/api/auth';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 function validateEmail(v: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
@@ -12,8 +13,9 @@ export function ForgotPasswordPage() {
     const [submitting, setSubmitting] = useState(false);
     const [sent, setSent] = useState(false);
     const [serverError, setServerError] = useState('');
+    const { t } = useLanguage();
 
-    const emailErr = touched && !validateEmail(email) ? 'Введіть коректний email' : '';
+    const emailErr = touched && !validateEmail(email) ? (t('auth.emailRequired') || 'Введіть коректний email') : '';
 
     async function onSubmit(e: FormEvent) {
         e.preventDefault();
@@ -62,10 +64,10 @@ export function ForgotPasswordPage() {
                     <>
                         <div style={{ marginBottom: 32 }}>
                             <h1 style={{ fontSize: 26, fontWeight: 800, color: '#f1f5f9', margin: 0, letterSpacing: '-0.025em' }}>
-                                Відновлення паролю
+                                {t('auth.forgotTitle') || 'Відновлення паролю'}
                             </h1>
                             <p style={{ fontSize: 14, color: 'rgba(148,163,184,.6)', margin: '8px 0 0', lineHeight: 1.5 }}>
-                                Вкажіть email вашого акаунту, і ми надішлемо інструкції.
+                                {t('auth.forgotDescription') || 'Вкажіть email вашого акаунту, і ми надішлемо інструкції.'}
                             </p>
                         </div>
 
@@ -129,13 +131,13 @@ export function ForgotPasswordPage() {
                                         <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
                                     </svg>
                                 )}
-                                {submitting ? 'Надсилаємо…' : 'Надіслати інструкції'}
+                                {submitting ? (t('auth.sending') || 'Надсилаємо…') : (t('auth.sendLink') || 'Надіслати інструкції')}
                             </button>
                         </form>
 
                         <div style={{ marginTop: 24, textAlign: 'center' }}>
                             <Link to="/login" style={{ fontSize: 13, color: '#60a5fa', textDecoration: 'none', fontWeight: 600 }}>
-                                ← Повернутися до входу
+                                ← {t('auth.backToLogin') || 'Повернутися до входу'}
                             </Link>
                         </div>
                     </>
@@ -153,11 +155,12 @@ export function ForgotPasswordPage() {
                             </svg>
                         </div>
                         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.02em' }}>
-                            Лист надіслано!
+                            {t('auth.resetSent') || 'Лист надіслано!'}
                         </h1>
                         <p style={{ fontSize: 14, color: 'rgba(148,163,184,.7)', margin: '0 0 28px', lineHeight: 1.6 }}>
-                            Якщо акаунт із адресою <strong style={{ color: '#93c5fd' }}>{email}</strong> існує,
-                            ми надіслали інструкції з відновлення паролю. Перевірте папку «Спам», якщо лист не з'явився.
+                            {t('auth.resetSentBefore') || 'Якщо акаунт із адресою'}{' '}
+                            <strong style={{ color: '#93c5fd' }}>{email}</strong>{' '}
+                            {t('auth.resetSentAfter') || 'існує, ми надіслали інструкції з відновлення паролю. Перевірте папку «Спам», якщо лист не з\'явився.'}
                         </p>
                         <Link to="/login" style={{
                             display: 'inline-block',
@@ -167,7 +170,7 @@ export function ForgotPasswordPage() {
                             fontSize: 14, fontWeight: 700,
                             boxShadow: '0 4px 18px rgba(59,130,246,.32)',
                         }}>
-                            На сторінку входу
+                            {t('auth.backToLogin') || 'На сторінку входу'}
                         </Link>
                     </div>
                 )}

@@ -327,7 +327,10 @@ export function WizardShell() {
     };
 
     // Derived state
-    const treeNodes = getTreeNodes(currentStepId, profile, visitedSteps);
+    const treeNodes = getTreeNodes(currentStepId, profile, visitedSteps).map(node => ({
+        ...node,
+        title: t(`stepTitles.${node.id}`) || node.title,
+    }));
     const wizardGroups = getWizardGroups(profile);
     const allSteps = wizardGroups.flatMap(g => g.steps);
     const relevantSteps = allSteps.filter(s => isStepRelevant(s as StepId, profile));

@@ -2,35 +2,37 @@ import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { verifyEmailByToken } from '@/api/auth';
 import { ApiException } from '@/api/http';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 type Status = 'loading' | 'success' | 'error';
 
 export function VerifyEmailPage() {
     const { token } = useParams<{ token: string }>();
+    const { t } = useLanguage();
     const [status, setStatus] = useState<Status>('loading');
     const [message, setMessage] = useState('');
 
     useEffect(() => {
         if (!token) {
             setStatus('error');
-            setMessage('Токен відсутній або недійсний.');
+            setMessage(t('auth.verifyInvalidToken') || 'Токен відсутній або недійсний.');
             return;
         }
 
         verifyEmailByToken(token)
             .then(() => {
                 setStatus('success');
-                setMessage('Вашу електронну пошту успішно підтверджено!');
+                setMessage(t('auth.verifySuccessMessage') || 'Вашу електронну пошту успішно підтверджено!');
             })
             .catch((err) => {
                 setStatus('error');
                 if (err instanceof ApiException) {
-                    setMessage(err.message || 'Недійсний або прострочений токен підтвердження.');
+                    setMessage(err.message || (t('auth.verifyExpiredToken') || 'Недійсний або прострочений токен підтвердження.'));
                 } else {
-                    setMessage('Сталася помилка. Спробуйте ще раз.');
+                    setMessage(t('auth.verifyGeneralError') || 'Сталася помилка. Спробуйте ще раз.');
                 }
             });
-    }, [token]);
+    }, [token, t]);
 
     return (
         <div style={{
@@ -68,10 +70,10 @@ export function VerifyEmailPage() {
                             </svg>
                         </div>
                         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.02em' }}>
-                            Перевірка токена…
+                            {t('auth.verifyLoading') || 'Перевірка токена…'}
                         </h1>
                         <p style={{ fontSize: 14, color: 'rgba(148,163,184,.6)', margin: 0, lineHeight: 1.6 }}>
-                            Будь ласка, зачекайте.
+                            {t('auth.verifyWait') || 'Будь ласка, зачекайте.'}
                         </p>
                     </>
                 )}
@@ -90,7 +92,7 @@ export function VerifyEmailPage() {
                             </svg>
                         </div>
                         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.02em' }}>
-                            Email підтверджено!
+                            {t('auth.verifySuccess') || 'Email підтверджено!'}
                         </h1>
                         <p style={{ fontSize: 14, color: 'rgba(148,163,184,.7)', margin: '0 0 28px', lineHeight: 1.6 }}>
                             {message}
@@ -103,7 +105,7 @@ export function VerifyEmailPage() {
                             fontSize: 14, fontWeight: 700,
                             boxShadow: '0 4px 18px rgba(59,130,246,.32)',
                         }}>
-                            Увійти в акаунт
+                            {t('auth.signInAccount') || 'Увійти в акаунт'}
                         </Link>
                     </>
                 )}
@@ -122,7 +124,7 @@ export function VerifyEmailPage() {
                             </svg>
                         </div>
                         <h1 style={{ fontSize: 22, fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.02em' }}>
-                            Помилка підтвердження
+                            {t('auth.verifyError') || 'Помилка підтвердження'}
                         </h1>
                         <p style={{ fontSize: 14, color: 'rgba(148,163,184,.7)', margin: '0 0 28px', lineHeight: 1.6 }}>
                             {message}
@@ -136,10 +138,10 @@ export function VerifyEmailPage() {
                                 fontSize: 14, fontWeight: 700,
                                 boxShadow: '0 4px 18px rgba(59,130,246,.32)',
                             }}>
-                                На сторінку входу
+                                {t('auth.backToLogin') || 'На сторінку входу'}
                             </Link>
                             <p style={{ fontSize: 12, color: 'rgba(148,163,184,.45)', margin: 0 }}>
-                                Увійдіть у акаунт, щоб надіслати новий лист верифікації.
+                                {t('auth.verifyLoginHint') || 'Увійдіть у акаунт, щоб надіслати новий лист верифікації.'}
                             </p>
                         </div>
                     </>

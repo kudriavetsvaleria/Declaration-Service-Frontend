@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
+import { useLanguage } from '@/i18n/LanguageContext';
 
 /* ── icons ── */
 const EyeOpen = () => (
@@ -85,6 +86,7 @@ function IcoLock() {
 export function RegisterPage() {
   const { register, googleLogin, isAuthenticated, loading } = useAuth();
   const navigate = useNavigate();
+  const { t } = useLanguage();
 
   const [username,        setUsername]        = useState('');
   const [password,        setPassword]        = useState('');
@@ -175,7 +177,7 @@ export function RegisterPage() {
 
         <div style={{ marginBottom: 28, textAlign: 'center' }}>
           <h1 style={{ fontSize: 26, fontWeight: 800, color: '#f1f5f9', margin: 0, letterSpacing: '-0.025em' }}>
-            Реєстрація
+            {t('auth.registerTitle') || 'Реєстрація'}
           </h1>
         </div>
 
@@ -196,7 +198,7 @@ export function RegisterPage() {
 
           {/* Username */}
           <div>
-            <label style={lbl}>Ім'я</label>
+            <label style={lbl}>{t('auth.usernameLabel') || 'Нікнейм'}</label>
             <div style={{ position: 'relative' }}>
               <span style={icoWrap}><IcoAt /></span>
               <input className="dsa-inp" style={inp(!!errs.username)}
@@ -213,7 +215,7 @@ export function RegisterPage() {
 
           {/* Password */}
           <div>
-            <label style={lbl}>Пароль</label>
+            <label style={lbl}>{t('auth.passwordLabel') || 'Пароль'}</label>
             <div style={{ position: 'relative' }}>
               <span style={icoWrap}><IcoLock /></span>
               <input className="dsa-inp" style={{ ...inp(!!errs.password), paddingRight: 42 }}
@@ -257,7 +259,7 @@ export function RegisterPage() {
 
           {/* Confirm password */}
           <div>
-            <label style={lbl}>Підтвердження пароля</label>
+            <label style={lbl}>{t('auth.confirmPassword') || 'Підтвердження пароля'}</label>
             <div style={{ position: 'relative' }}>
               <span style={icoWrap}><IcoLock /></span>
               <input className="dsa-inp" style={{ ...inp(!!errs.confirmPassword), paddingRight: 42 }}
@@ -296,14 +298,14 @@ export function RegisterPage() {
                 <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
               </svg>
             )}
-            {submitting ? 'Створюємо акаунт…' : 'Зареєструватися'}
+            {submitting ? (t('auth.registering') || 'Створюємо акаунт…') : (t('auth.registerButton') || 'Зареєструватися')}
           </button>
         </form>
 
         {/* Divider */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
           <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.07)' }}/>
-          <span style={{ fontSize: 12, color: 'rgba(148,163,184,.35)', whiteSpace: 'nowrap' }}>або</span>
+          <span style={{ fontSize: 12, color: 'rgba(148,163,184,.35)', whiteSpace: 'nowrap' }}>{t('auth.orDivider') || 'або'}</span>
           <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.07)' }}/>
         </div>
 
@@ -334,14 +336,14 @@ export function RegisterPage() {
           ) : (
             <GoogleIcon />
           )}
-          {googleLoading ? 'Підключення…' : 'Зареєструватися через Google'}
+          {googleLoading ? (t('auth.googleConnecting') || 'Підключення…') : (t('auth.googleRegister') || 'Зареєструватися через Google')}
         </button>
 
         <div style={{ marginTop: 22, textAlign: 'center' }}>
           <span style={{ fontSize: 13, color: 'rgba(100,116,139,.65)' }}>
-            Вже маєте акаунт?{' '}
+            {t('auth.haveAccount') || 'Вже маєте акаунт?'}{' '}
             <Link to="/login" style={{ color: '#60a5fa', textDecoration: 'none', fontWeight: 600 }}>
-              Увійти
+              {t('auth.signIn') || 'Увійти'}
             </Link>
           </span>
         </div>
