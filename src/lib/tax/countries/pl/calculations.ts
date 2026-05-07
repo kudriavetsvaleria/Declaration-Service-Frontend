@@ -4,6 +4,11 @@ import { TaxCalculationResult } from '../../calculations';
 import { assessCalculationConfidence } from '../../confidence';
 import { PL_TAX_CONFIG } from './config';
 import { analyzeDTT } from '../../treaties';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 const EXCHANGE_RATES = PL_TAX_CONFIG.exchangeRates;
 
@@ -115,10 +120,10 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'income',
-        label: 'Total gross income',
+        label: l('Загальний брутто-дохід', 'Total gross income'),
         amount: totalIncomePLN,
         currency: 'PLN',
-        note: 'Converted from all declared currencies.'
+        note: l('Конвертовано з усіх задекларованих валют.', 'Converted from all declared currencies.')
     });
 
     // ZUS contribution block
@@ -151,23 +156,32 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
 
         breakdown.push({
             section: 'social',
-            label: 'ZUS social contribution (deductible)',
+            label: l('ZUS — соціальний внесок (вираховується)', 'ZUS social contribution (deductible)'),
             amount: socialSecurityPLN,
             base: paidContributions,
             rate: 0.60,
             currency: 'PLN',
-            note: 'Approx. 60% of paid contributions (pension + disability + sick leave).'
+            note: l(
+                'Прибл. 60% сплачених внесків (пенсійний + інвалідний + лікарняний).',
+                'Approx. 60% of paid contributions (pension + disability + sick leave).'
+            )
         });
         if (healthInsurancePLN > 0) {
             breakdown.push({
                 section: 'social',
-                label: 'ZUS health contribution (deductible portion)',
+                label: l('ZUS — медичний внесок (частина, що вираховується)', 'ZUS health contribution (deductible portion)'),
                 amount: healthInsurancePLN,
                 base: rawHealthPLN,
                 currency: 'PLN',
                 note: currentRegime === 'FLAT_RATE'
-                    ? 'Flat-rate entrepreneurs: up to 11,600 PLN/year deductible (Polish Deal 2022).'
-                    : 'Lump-sum: 50% of health contribution deductible.'
+                    ? l(
+                        'Підприємці на фіксованій ставці: до 11 600 PLN/рік (Polish Deal 2022).',
+                        'Flat-rate entrepreneurs: up to 11,600 PLN/year deductible (Polish Deal 2022).'
+                    )
+                    : l(
+                        'Рyczałt: 50% медичного внеску вираховується.',
+                        'Lump-sum: 50% of health contribution deductible.'
+                    )
             });
         }
     }
@@ -213,25 +227,28 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'deduction',
-        label: 'Employment costs / youth relief / foreign relief / deductions',
+        label: l(
+            'Витрати на зайнятість / пільга для молоді / іноземні пільги / вирахування',
+            'Employment costs / youth relief / foreign relief / deductions'
+        ),
         amount: appliedDeduction,
         base: regularTaxableIncome,
         currency: 'PLN',
         note: taxRegime === 'LUMP_SUM'
-            ? 'Ryczałt does not use income-base deductions.'
-            : 'Applied against regular taxable income before PIT.'
+            ? l('Рyczałt не використовує вирахування від бази доходу.', 'Ryczałt does not use income-base deductions.')
+            : l('Застосовується до звичайного оподатковуваного доходу до PIT.', 'Applied against regular taxable income before PIT.')
     });
 
     if (taxRegime === 'FLAT_RATE') {
         regularTaxPLN = totalTaxableIncomePLN * PL_TAX_CONFIG.flatTaxRate;
-        breakdown.push({ section: 'tax', label: 'Flat PIT', amount: regularTaxPLN, base: totalTaxableIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
+        breakdown.push({ section: 'tax', label: l('PIT фіксована ставка 19%', 'Flat PIT'), amount: regularTaxPLN, base: totalTaxableIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
     } else if (taxRegime === 'LUMP_SUM') {
         // Ryczałt is calculated on revenue base and does not use kwota wolna/deductions.
         const lumpRate = profile.lumpSumRate || 0.085;
         appliedDeduction = 0;
         totalTaxableIncomePLN = Math.max(0, lumpSumCoreIncomePLN + rentIncomePLN);
         regularTaxPLN = Math.max(0, lumpSumCoreIncomePLN) * lumpRate;
-        breakdown.push({ section: 'tax', label: 'Ryczałt tax', amount: regularTaxPLN, base: lumpSumCoreIncomePLN, rate: lumpRate, currency: 'PLN', note: 'Calculated on turnover base.' });
+        breakdown.push({ section: 'tax', label: l('Рyczałt (єдиний податок)', 'Ryczałt tax'), amount: regularTaxPLN, base: lumpSumCoreIncomePLN, rate: lumpRate, currency: 'PLN', note: l('Розраховується від бази обороту.', 'Calculated on turnover base.') });
     } else {
         if (profile.filingMode === 'JOINT_SPOUSE') {
             const spouseIncomePLN =
@@ -239,14 +256,14 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
                 getRate(profile.spouseAnnualIncomeCurrency || 'PLN');
             const splitBase = Math.max(0, totalTaxableIncomePLN + spouseIncomePLN) / 2;
             regularTaxPLN = calculateProgressiveTax(splitBase) * 2;
-            breakdown.push({ section: 'tax', label: 'Joint filing progressive PIT', amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: 'Income split by 2 for calculation.' });
+            breakdown.push({ section: 'tax', label: l('Прогресивний PIT — спільне подання', 'Joint filing progressive PIT'), amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: l('Дохід поділяється на 2 для розрахунку.', 'Income split by 2 for calculation.') });
         } else if (profile.filingMode === 'SINGLE_PARENT') {
             const splitBase = Math.max(0, totalTaxableIncomePLN) / 2;
             regularTaxPLN = calculateProgressiveTax(splitBase) * 2;
-            breakdown.push({ section: 'tax', label: 'Single parent progressive PIT', amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: 'Income split by 2 for calculation.' });
+            breakdown.push({ section: 'tax', label: l('Прогресивний PIT — одинокий батько/мати', 'Single parent progressive PIT'), amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: l('Дохід поділяється на 2 для розрахунку.', 'Income split by 2 for calculation.') });
         } else {
             regularTaxPLN = calculateProgressiveTax(totalTaxableIncomePLN);
-            breakdown.push({ section: 'tax', label: 'Progressive PIT', amount: regularTaxPLN, base: totalTaxableIncomePLN, currency: 'PLN' });
+            breakdown.push({ section: 'tax', label: l('Прогресивний PIT', 'Progressive PIT'), amount: regularTaxPLN, base: totalTaxableIncomePLN, currency: 'PLN' });
         }
     }
 
@@ -258,10 +275,10 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     const interestTax = interestIncomePLN * PL_TAX_CONFIG.flatTaxRate;
     const propertySaleTax = propertySaleIncomePLN * PL_TAX_CONFIG.flatTaxRate;
 
-    if (dividendTax > 0) breakdown.push({ section: 'tax', label: 'Dividend tax', amount: dividendTax, base: dividendIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
-    if (rentTax > 0) breakdown.push({ section: 'tax', label: 'Rent tax', amount: rentTax, base: rentIncomePLN, currency: 'PLN', note: 'Ryczałt rent threshold applied where relevant.' });
-    if (interestTax > 0) breakdown.push({ section: 'tax', label: 'Interest tax', amount: interestTax, base: interestIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
-    if (propertySaleTax > 0) breakdown.push({ section: 'tax', label: 'Property sale tax', amount: propertySaleTax, base: propertySaleIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
+    if (dividendTax > 0) breakdown.push({ section: 'tax', label: l('Податок на дивіденди', 'Dividend tax'), amount: dividendTax, base: dividendIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
+    if (rentTax > 0) breakdown.push({ section: 'tax', label: l('Податок на оренду', 'Rent tax'), amount: rentTax, base: rentIncomePLN, currency: 'PLN', note: l('Застосовано пороги рyczałt для оренди.', 'Ryczałt rent threshold applied where relevant.') });
+    if (interestTax > 0) breakdown.push({ section: 'tax', label: l('Податок на відсотки', 'Interest tax'), amount: interestTax, base: interestIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
+    if (propertySaleTax > 0) breakdown.push({ section: 'tax', label: l('Податок на продаж нерухомості', 'Property sale tax'), amount: propertySaleTax, base: propertySaleIncomePLN, rate: PL_TAX_CONFIG.flatTaxRate, currency: 'PLN' });
 
     if (taxRegime === 'PROGRESSIVE') {
         regularTaxPLN = Math.max(0, regularTaxPLN - childTaxCredit);
@@ -278,12 +295,12 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     if (solidarityTax > 0) {
         breakdown.push({
             section: 'tax',
-            label: 'Solidarity surcharge (podatek solidarnościowy)',
+            label: l('Солідарний збір (podatek solidarnościowy)', 'Solidarity surcharge (podatek solidarnościowy)'),
             amount: solidarityTax,
             base: totalIncomePLN - SOLIDARITY_THRESHOLD,
             rate: 0.04,
             currency: 'PLN',
-            note: '4% on income exceeding 1,000,000 PLN.'
+            note: l('4% від доходу, що перевищує 1 000 000 PLN.', '4% on income exceeding 1,000,000 PLN.')
         });
     }
 
@@ -305,11 +322,11 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
 
         breakdown.push({
             section: 'credit',
-            label: 'Foreign tax credit',
+            label: l('Залік іноземного податку', 'Foreign tax credit'),
             amount: foreignTaxCreditPLN,
             base: paidForeignTaxPLN,
             currency: 'PLN',
-            note: 'Limited by proportional PIT amount.'
+            note: l('Обмежено пропорційною сумою PIT.', 'Limited by proportional PIT amount.')
         });
     }
 
@@ -320,8 +337,8 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     const overpayment = remainingTaxPLN < 0 ? Math.abs(remainingTaxPLN) : 0;
     if (remainingTaxPLN < 0) remainingTaxPLN = 0;
 
-    breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidPLN, currency: 'PLN' });
-    breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxPLN, currency: 'PLN', note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} PLN` : undefined });
+    breakdown.push({ section: 'payment', label: l('Податок вже сплачено / утримано', 'Tax already paid / withheld'), amount: taxPaidPLN, currency: 'PLN' });
+    breakdown.push({ section: 'summary', label: l('Підсумковий податок до сплати', 'Final tax due'), amount: remainingTaxPLN, currency: 'PLN', note: overpayment > 0 ? l(`Переплата: ${overpayment.toFixed(2)} PLN`, `Overpayment: ${overpayment.toFixed(2)} PLN`) : undefined });
 
     const dtt = analyzeDTT(profile, 'PL');
 

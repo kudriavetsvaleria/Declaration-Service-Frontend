@@ -1,4 +1,4 @@
-import { DEFAULT_PROFILE, type TaxProfile } from "./types";
+import { DEFAULT_PROFILE, type TaxProfile, type LocalizedString } from "./types";
 
 export type ManualReference = {
   label: string;
@@ -7,14 +7,14 @@ export type ManualReference = {
 
 export type ManualExpected = {
   estimatedTaxPLN: number;
-  notes: string;
+  notes: LocalizedString;
   references: ManualReference[];
 };
 
 export type PolandTestCase = {
   taxYear: number;
-  title: string;
-  shortDescription: string;
+  title: LocalizedString;
+  shortDescription: LocalizedString;
   profile: TaxProfile;
   manual: ManualExpected;
 };
@@ -90,13 +90,15 @@ function case2024(): PolandTestCase {
 
   return {
     taxYear: 2024,
-    title: "Кейс 1: Одинокий з 4 дітьми, зарплата + оренда + дивіденди",
-    shortDescription: "Перевірка single-parent, children deduction, mix regular/special income.",
+    title: { uk: "Кейс 1: Одинокий з 4 дітьми, зарплата + оренда + дивіденди", en: "Case 1: Single parent with 4 children, salary + rent + dividends" },
+    shortDescription: { uk: "Перевірка single-parent, children deduction, mix regular/special income.", en: "Validates single-parent filing, child deductions, mixed regular/special income." },
     profile: p,
     manual: {
       estimatedTaxPLN: 3688.68,
-      notes:
-        "Ручний розрахунок виконано за офіційними ставками PIT для 2024: skala 12/32, окремі спецставки для пасивних доходів. Допускається невелика похибка через спрощення KUP/бази.",
+      notes: {
+        uk: "Ручний розрахунок виконано за офіційними ставками PIT для 2024: skala 12/32, окремі спецставки для пасивних доходів. Допускається невелика похибка через спрощення KUP/бази.",
+        en: "Manual calculation based on official PIT rates for 2024: scale 12/32, separate special rates for passive income. Small variance allowed due to KUP/base simplifications.",
+      },
       references: commonRefs,
     },
   };
@@ -122,12 +124,15 @@ function case2023(): PolandTestCase {
   ];
   return {
     taxYear: 2023,
-    title: "Кейс 2: Подружжя без дітей, спільне декларування",
-    shortDescription: "Перевірка JOINT_SPOUSE на skala podatkowa.",
+    title: { uk: "Кейс 2: Подружжя без дітей, спільне декларування", en: "Case 2: Married couple, no children, joint filing" },
+    shortDescription: { uk: "Перевірка JOINT_SPOUSE на skala podatkowa.", en: "Validates JOINT_SPOUSE mode on the progressive tax scale." },
     profile: p,
     manual: {
       estimatedTaxPLN: 14184,
-      notes: "Еталон: спільний розрахунок через поділ бази на 2 та множення результату на 2.",
+      notes: {
+        uk: "Еталон: спільний розрахунок через поділ бази на 2 та множення результату на 2.",
+        en: "Benchmark: joint calculation by halving the base, applying the scale, then doubling the result.",
+      },
       references: commonRefs,
     },
   };
@@ -151,12 +156,15 @@ function case2022(): PolandTestCase {
   ];
   return {
     taxYear: 2022,
-    title: "Кейс 3: Нерезидент, дохід із Польщі",
-    shortDescription: "Перевірка обов'язку подачі та базового PIT для non-resident.",
+    title: { uk: "Кейс 3: Нерезидент, дохід із Польщі", en: "Case 3: Non-resident with Polish-source income" },
+    shortDescription: { uk: "Перевірка обов'язку подачі та базового PIT для non-resident.", en: "Validates filing obligation and basic PIT for a non-resident." },
     profile: p,
     manual: {
       estimatedTaxPLN: 3816,
-      notes: "Ручний розрахунок за доходом польського джерела для нерезидента.",
+      notes: {
+        uk: "Ручний розрахунок за доходом польського джерела для нерезидента.",
+        en: "Manual calculation based on Polish-source income for a non-resident taxpayer.",
+      },
       references: commonRefs,
     },
   };
@@ -191,12 +199,15 @@ function case2021(): PolandTestCase {
   ];
   return {
     taxYear: 2021,
-    title: "Кейс 4: Ryczałt (PIT-28) + оренда",
-    shortDescription: "Перевірка lump sum без kwota wolna та без звичайних deductions.",
+    title: { uk: "Кейс 4: Ryczałt (PIT-28) + оренда", en: "Case 4: Lump-sum tax (PIT-28) + rental" },
+    shortDescription: { uk: "Перевірка lump sum без kwota wolna та без звичайних deductions.", en: "Validates lump-sum regime without kwota wolna and standard deductions." },
     profile: p,
     manual: {
       estimatedTaxPLN: 23810,
-      notes: "Еталон з урахуванням ryczałt ставки для бізнесу і 8.5%/12.5% для rent.",
+      notes: {
+        uk: "Еталон з урахуванням ryczałt ставки для бізнесу і 8.5%/12.5% для rent.",
+        en: "Benchmark accounting for ryczałt rate on business and 8.5%/12.5% on rental income.",
+      },
       references: commonRefs,
     },
   };
@@ -231,12 +242,15 @@ function case2020(): PolandTestCase {
   ];
   return {
     taxYear: 2020,
-    title: "Кейс 5: Skala + фактичні KUP",
-    shortDescription: "Перевірка ACTUAL employment cost та комбінованої бази.",
+    title: { uk: "Кейс 5: Skala + фактичні KUP", en: "Case 5: Progressive scale + actual employment costs" },
+    shortDescription: { uk: "Перевірка ACTUAL employment cost та комбінованої бази.", en: "Validates actual employment cost deduction and combined taxable base." },
     profile: p,
     manual: {
       estimatedTaxPLN: 21872,
-      notes: "Еталон вручну з врахуванням KUP і kwota wolna у прогресивному режимі.",
+      notes: {
+        uk: "Еталон вручну з врахуванням KUP і kwota wolna у прогресивному режимі.",
+        en: "Manual benchmark accounting for KUP and kwota wolna in progressive mode.",
+      },
       references: commonRefs,
     },
   };
@@ -260,12 +274,15 @@ function case2019(): PolandTestCase {
   ];
   return {
     taxYear: 2019,
-    title: "Кейс 6: Працівник до 26 років",
-    shortDescription: "Перевірка ulga dla młodych.",
+    title: { uk: "Кейс 6: Працівник до 26 років", en: "Case 6: Employee under 26 (ulga dla młodych)" },
+    shortDescription: { uk: "Перевірка ulga dla młodych.", en: "Validates the under-26 tax relief (ulga dla młodych)." },
     profile: p,
     manual: {
       estimatedTaxPLN: 0,
-      notes: "Еталон враховує обмеження пільги для доходів до 26 років.",
+      notes: {
+        uk: "Еталон враховує обмеження пільги для доходів до 26 років.",
+        en: "Benchmark accounts for the income cap of the under-26 relief.",
+      },
       references: commonRefs,
     },
   };
@@ -298,12 +315,15 @@ function case2018(): PolandTestCase {
   ];
   return {
     taxYear: 2018,
-    title: "Кейс 7: Іноземний дохід + tax credit",
-    shortDescription: "Перевірка foreign tax credit з лімітом за пропорцією.",
+    title: { uk: "Кейс 7: Іноземний дохід + tax credit", en: "Case 7: Foreign income + tax credit" },
+    shortDescription: { uk: "Перевірка foreign tax credit з лімітом за пропорцією.", en: "Validates foreign tax credit capped by proportional limit." },
     profile: p,
     manual: {
       estimatedTaxPLN: 7090.76,
-      notes: "Еталон: метод CREDIT, зарахування не вище пропорційного обмеження.",
+      notes: {
+        uk: "Еталон: метод CREDIT, зарахування не вище пропорційного обмеження.",
+        en: "Benchmark: CREDIT method, credit capped at the proportional limit.",
+      },
       references: commonRefs,
     },
   };
@@ -327,12 +347,15 @@ function case2017(): PolandTestCase {
   p.deductions.children = [{ id: "c1", birthDate: "2010-09-12" }];
   return {
     taxYear: 2017,
-    title: "Кейс 8: Single parent + 1 дитина",
-    shortDescription: "Перевірка single parent split-base + child deduction.",
+    title: { uk: "Кейс 8: Single parent + 1 дитина", en: "Case 8: Single parent + 1 child" },
+    shortDescription: { uk: "Перевірка single parent split-base + child deduction.", en: "Validates single-parent split-base calculation with one child deduction." },
     profile: p,
     manual: {
       estimatedTaxPLN: 543.96,
-      notes: "Еталон вручну для single parent з одним утриманцем.",
+      notes: {
+        uk: "Еталон вручну для single parent з одним утриманцем.",
+        en: "Manual benchmark for single parent with one dependent child.",
+      },
       references: commonRefs,
     },
   };
@@ -356,12 +379,15 @@ function case2016(): PolandTestCase {
   ];
   return {
     taxYear: 2016,
-    title: "Кейс 9: Podatek liniowy (19%)",
-    shortDescription: "Перевірка flat rate режиму без поділу на filing modes.",
+    title: { uk: "Кейс 9: Podatek liniowy (19%)", en: "Case 9: Flat-rate tax (podatek liniowy, 19%)" },
+    shortDescription: { uk: "Перевірка flat rate режиму без поділу на filing modes.", en: "Validates flat-rate regime without filing mode split." },
     profile: p,
     manual: {
       estimatedTaxPLN: 26030,
-      notes: "Еталон за liniowy 19% на базі після базових коригувань.",
+      notes: {
+        uk: "Еталон за liniowy 19% на базі після базових коригувань.",
+        en: "Benchmark applying the 19% liniowy rate on the base after basic adjustments.",
+      },
       references: commonRefs,
     },
   };
@@ -393,12 +419,15 @@ function case2015(): PolandTestCase {
   ];
   return {
     taxYear: 2015,
-    title: "Кейс 10: Лише пасивні доходи (interest + dividend)",
-    shortDescription: "Перевірка спеціальних ставок без зарплатних доходів.",
+    title: { uk: "Кейс 10: Лише пасивні доходи (interest + dividend)", en: "Case 10: Passive income only (interest + dividend)" },
+    shortDescription: { uk: "Перевірка спеціальних ставок без зарплатних доходів.", en: "Validates special rates with no employment income." },
     profile: p,
     manual: {
       estimatedTaxPLN: 5320,
-      notes: "Еталон: окреме оподаткування пасивних доходів за фіксованими ставками.",
+      notes: {
+        uk: "Еталон: окреме оподаткування пасивних доходів за фіксованими ставками.",
+        en: "Benchmark: separate taxation of passive income at fixed flat rates.",
+      },
       references: commonRefs,
     },
   };

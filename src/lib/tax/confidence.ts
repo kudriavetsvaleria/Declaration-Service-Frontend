@@ -1,4 +1,9 @@
 import { TaxProfile } from "./types";
+import { getCurrentLanguage } from "@/i18n/currentLanguage";
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 export type ConfidenceLevel = "HIGH" | "MEDIUM" | "LOW";
 
@@ -25,19 +30,31 @@ export function assessCalculationConfidence(profile: TaxProfile): CalculationCon
   const hasManyIncomeLines = profile.incomes.length >= 4;
 
   if (hasForeign) {
-    reasons.push("Foreign-source income may require treaty-specific handling.");
+    reasons.push(l(
+      'Дохід з іноземних джерел може потребувати особливого підходу згідно з договорами про уникнення подвійного оподаткування.',
+      'Foreign-source income may require treaty-specific handling.'
+    ));
   }
 
   if (hasMissingProof) {
-    reasons.push("Some income lines do not have tax proof documents.");
+    reasons.push(l(
+      'Деякі статті доходу не мають підтвердного документа про сплату податку.',
+      'Some income lines do not have tax proof documents.'
+    ));
   }
 
   if (complexIncome) {
-    reasons.push("Complex income categories may require manual legal review.");
+    reasons.push(l(
+      'Складні категорії доходу можуть вимагати ручної юридичної перевірки.',
+      'Complex income categories may require manual legal review.'
+    ));
   }
 
   if (hasManyIncomeLines) {
-    reasons.push("Multiple income lines increase scenario complexity.");
+    reasons.push(l(
+      'Велика кількість статей доходу ускладнює розрахунок.',
+      'Multiple income lines increase scenario complexity.'
+    ));
   }
 
   let level: ConfidenceLevel = "HIGH";
@@ -48,7 +65,10 @@ export function assessCalculationConfidence(profile: TaxProfile): CalculationCon
   }
 
   if (reasons.length === 0) {
-    reasons.push("Input profile is straightforward and fully documented.");
+    reasons.push(l(
+      'Профіль простий і повністю задокументований.',
+      'Input profile is straightforward and fully documented.'
+    ));
   }
 
   return { level, reasons };

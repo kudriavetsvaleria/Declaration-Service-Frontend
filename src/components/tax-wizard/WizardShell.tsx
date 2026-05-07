@@ -12,8 +12,11 @@ import { getNextStep, getPreviousStep, getTreeNodes, getWizardGroups, isStepRele
 import { StepId, StepProps } from '@/lib/wizard/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Calculator, ArrowLeft } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
+import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { Calculator, ArrowLeft, FlaskConical } from 'lucide-react';
+import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
+import type { LocalizedString } from '@/lib/tax/test-registry';
 
 type WizardDraft = {
     id: string;
@@ -77,9 +80,18 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     return null;
 }
 
+type TestCaseState = {
+    prefilledProfile?: TaxProfile;
+    testCaseId?: string;
+    testCaseTitle?: LocalizedString | string;
+};
+
 export function WizardShell() {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const { isAuthenticated, user } = useAuth();
+    const location = useLocation();
+    const navigateTo = useNavigate();
+    const testCaseState = (location.state as TestCaseState | null) ?? null;
     const [searchParams, setSearchParams] = useSearchParams();
     const [currentStepId, setCurrentStepId] = useState<StepId>('residence_country');
     const [profile, setProfile] = useState<TaxProfile>(DEFAULT_PROFILE);
@@ -88,6 +100,11 @@ export function WizardShell() {
     const [drafts, setDrafts] = useState<WizardDraft[]>([]);
     const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
     const [autosaveToAccount, setAutosaveToAccount] = useState(true);
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+    const [renameDialogOpen, setRenameDialogOpen] = useState(false);
+    const [renameValue, setRenameValue] = useState('');
+    const [createDialogOpen, setCreateDialogOpen] = useState(false);
+    const [createValue, setCreateValue] = useState('');
     const [sessionHydrated, setSessionHydrated] = useState(false);
     const previousCountryRef = useRef<string>('');
     const skipCountryResetRef = useRef(false);
@@ -100,7 +117,25 @@ export function WizardShell() {
     const selectedCountry = profile.residencePeriods[0]?.country || '';
 
     // Restore current-session draft on open/reload.
+    // If arriving from admin validation with a prefilled profile, skip session restore.
     useEffect(() => {
+        if (testCaseState?.prefilledProfile) {
+            skipCountryResetRef.current = true;
+            const prefilledProfile = testCaseState.prefilledProfile;
+            setProfile(prefilledProfile);
+            // Only mark steps as visited that are relevant AND valid for this profile.
+            // Steps that are visited but invalid/irrelevant get a red conflict marker.
+            const groups = getWizardGroups(prefilledProfile);
+            const allSteps = groups.flatMap(g => g.steps) as StepId[];
+            const completedSteps = allSteps.filter(
+                s => isStepRelevant(s, prefilledProfile) && isStepValid(s, prefilledProfile)
+            );
+            setVisitedSteps(completedSteps.length > 0 ? completedSteps : ['residence_country']);
+            setCurrentStepId('summary');
+            setSessionHydrated(true);
+            return;
+        }
+
         try {
             const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
             if (raw) {
@@ -290,14 +325,16 @@ export function WizardShell() {
             toast.error(t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.');
             return;
         }
-        const name = window.prompt(
-            t('wizard.drafts.namePrompt') || 'Назва чернетки:',
-            `${t('wizard.drafts.manualName') || 'Чернетка'} ${new Date().toLocaleDateString()}`
-        );
-        if (!name) return;
+        setCreateValue(`${t('wizard.drafts.manualName') || 'Чернетка'} ${new Date().toLocaleDateString()}`);
+        setCreateDialogOpen(true);
+    };
+
+    const confirmCreateDraft = () => {
+        const trimmed = createValue.trim();
+        if (!trimmed) return;
         const draft: WizardDraft = {
             id: createDraftId(),
-            name: name.trim(),
+            name: trimmed,
             profile,
             currentStepId,
             visitedSteps,
@@ -306,6 +343,7 @@ export function WizardShell() {
         setDrafts((prev) => [draft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT));
         setActiveDraftId(draft.id);
         setAutosaveToAccount(true);
+        setCreateDialogOpen(false);
         toast.success(t('wizard.drafts.saved') || 'Чернетку збережено');
     };
 
@@ -313,16 +351,27 @@ export function WizardShell() {
         if (!activeDraftId) return;
         const current = drafts.find((d) => d.id === activeDraftId);
         if (!current) return;
-        const name = window.prompt(t('wizard.drafts.renamePrompt') || 'Нова назва чернетки:', current.name);
-        if (!name) return;
-        setDrafts((prev) => prev.map((d) => (d.id === activeDraftId ? { ...d, name: name.trim() } : d)));
+        setRenameValue(current.name);
+        setRenameDialogOpen(true);
+    };
+
+    const confirmRenameDraft = () => {
+        const trimmed = renameValue.trim();
+        if (!trimmed) return;
+        setDrafts((prev) => prev.map((d) => (d.id === activeDraftId ? { ...d, name: trimmed } : d)));
+        setRenameDialogOpen(false);
     };
 
     const handleDeleteDraft = () => {
         if (!activeDraftId) return;
+        setDeleteConfirmOpen(true);
+    };
+
+    const confirmDeleteDraft = () => {
         setDrafts((prev) => prev.filter((d) => d.id !== activeDraftId));
         setActiveDraftId(null);
         setAutosaveToAccount(false);
+        setDeleteConfirmOpen(false);
         toast.success(t('wizard.drafts.deleted') || 'Чернетку видалено');
     };
 
@@ -453,7 +502,13 @@ export function WizardShell() {
                         </SelectContent>
                     </Select>
                     <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
-                        <button className="ds-wiz-draft-btn" style={{ flex: 1 }} onClick={handleCreateDraft}>
+                        <button
+                            className="ds-wiz-draft-btn"
+                            style={{ flex: 1 }}
+                            onClick={handleCreateDraft}
+                            disabled={drafts.length >= DRAFTS_LIMIT}
+                            title={drafts.length >= DRAFTS_LIMIT ? (t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.') : undefined}
+                        >
                             + {t('wizard.drafts.new') || 'Нова'}
                         </button>
                         <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft} title={t('wizard.drafts.rename') || 'Перейменувати'}>
@@ -541,10 +596,53 @@ export function WizardShell() {
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <button className="ds-wiz-draft-btn" onClick={handleCreateDraft}>+</button>
+                            <button
+                                className="ds-wiz-draft-btn"
+                                onClick={handleCreateDraft}
+                                disabled={drafts.length >= DRAFTS_LIMIT}
+                                title={drafts.length >= DRAFTS_LIMIT ? (t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.') : undefined}
+                            >+</button>
                             <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft}>✎</button>
                             <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft}>✕</button>
                         </div>
+                    </div>
+                )}
+
+                {/* Test-mode banner */}
+                {testCaseState?.testCaseId && (
+                    <div style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                        gap: 12, padding: '10px 20px',
+                        background: 'rgba(99,102,241,0.12)',
+                        borderBottom: '1px solid rgba(99,102,241,0.25)',
+                        flexWrap: 'wrap',
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <FlaskConical size={15} style={{ color: 'rgba(129,140,248,0.9)', flexShrink: 0 }} />
+                            <span style={{ fontSize: 13, color: 'rgba(199,210,254,0.9)', fontWeight: 600 }}>
+                                {language === 'uk' ? 'Режим перевірки тест-кейса' : 'Test case review mode'}
+                                {testCaseState.testCaseTitle && (
+                                    <span style={{ fontWeight: 400, color: 'rgba(199,210,254,0.65)', marginLeft: 6 }}>
+                                        — {typeof testCaseState.testCaseTitle === 'string'
+                                            ? testCaseState.testCaseTitle
+                                            : (testCaseState.testCaseTitle as LocalizedString)[language as keyof LocalizedString]
+                                              ?? (testCaseState.testCaseTitle as LocalizedString).en}
+                                    </span>
+                                )}
+                            </span>
+                        </div>
+                        <button
+                            onClick={() => navigateTo('/admin/validation')}
+                            style={{
+                                padding: '5px 14px', borderRadius: 8, fontSize: 12, cursor: 'pointer',
+                                background: 'rgba(99,102,241,0.18)',
+                                border: '1px solid rgba(99,102,241,0.35)',
+                                color: '#a5b4fc',
+                                fontWeight: 600,
+                            }}
+                        >
+                            ← {language === 'uk' ? 'Повернутись до тестування' : 'Back to testing'}
+                        </button>
                     </div>
                 )}
 
@@ -647,6 +745,147 @@ export function WizardShell() {
                     />
                 </div>
             )}
+
+            {/* Create draft dialog */}
+            <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+                <DialogContent style={{
+                    background: 'rgb(8, 16, 36)',
+                    border: '1px solid rgba(255,255,255,0.10)',
+                    borderRadius: 16,
+                    color: '#f1f5f9',
+                    maxWidth: 400,
+                }}>
+                    <DialogHeader>
+                        <DialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+                            {t('wizard.drafts.namePrompt') || 'Назва чернетки'}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <input
+                        value={createValue}
+                        onChange={(e) => setCreateValue(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && confirmCreateDraft()}
+                        autoFocus
+                        style={{
+                            width: '100%', padding: '8px 12px',
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.12)',
+                            borderRadius: 8, color: '#f1f5f9',
+                            fontSize: 13, outline: 'none',
+                        }}
+                    />
+                    <DialogFooter>
+                        <button onClick={() => setCreateDialogOpen(false)} style={{
+                            padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.10)',
+                            color: '#e2e8f0',
+                        }}>
+                            {t('common.cancel') || 'Скасувати'}
+                        </button>
+                        <button onClick={confirmCreateDraft} disabled={!createValue.trim()} style={{
+                            padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
+                            background: 'rgba(59,130,246,0.18)',
+                            border: '1px solid rgba(59,130,246,0.35)',
+                            color: '#60a5fa',
+                            opacity: createValue.trim() ? 1 : 0.4,
+                        }}>
+                            {t('common.save') || 'Зберегти'}
+                        </button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Rename draft dialog */}
+            <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>
+                <DialogContent style={{
+                    background: 'rgb(8, 16, 36)',
+                    border: '1px solid rgba(255,255,255,0.10)',
+                    borderRadius: 16,
+                    color: '#f1f5f9',
+                    maxWidth: 400,
+                }}>
+                    <DialogHeader>
+                        <DialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+                            {t('wizard.drafts.renamePrompt') || 'Нова назва чернетки'}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <input
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        onKeyDown={(e) => e.key === 'Enter' && confirmRenameDraft()}
+                        autoFocus
+                        style={{
+                            width: '100%', padding: '8px 12px',
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.12)',
+                            borderRadius: 8, color: '#f1f5f9',
+                            fontSize: 13, outline: 'none',
+                        }}
+                    />
+                    <DialogFooter>
+                        <button onClick={() => setRenameDialogOpen(false)} style={{
+                            padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.10)',
+                            color: '#e2e8f0',
+                        }}>
+                            {t('common.cancel') || 'Скасувати'}
+                        </button>
+                        <button onClick={confirmRenameDraft} disabled={!renameValue.trim()} style={{
+                            padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
+                            background: 'rgba(59,130,246,0.18)',
+                            border: '1px solid rgba(59,130,246,0.35)',
+                            color: '#60a5fa',
+                            opacity: renameValue.trim() ? 1 : 0.4,
+                        }}>
+                            {t('common.save') || 'Зберегти'}
+                        </button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Delete draft confirmation dialog */}
+            <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+                <AlertDialogContent style={{
+                    background: 'rgb(8, 16, 36)',
+                    border: '1px solid rgba(255,255,255,0.10)',
+                    borderRadius: 16,
+                    color: '#f1f5f9',
+                    maxWidth: 400,
+                }}>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+                            {t('wizard.drafts.deleteConfirm') || 'Видалити чернетку?'}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription style={{ color: 'rgba(148,163,184,0.75)', fontSize: 13 }}>
+                            «{drafts.find(d => d.id === activeDraftId)?.name}»
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel style={{
+                            background: 'rgba(255,255,255,0.06)',
+                            border: '1px solid rgba(255,255,255,0.10)',
+                            color: '#e2e8f0',
+                            borderRadius: 8,
+                            fontSize: 13,
+                        }}>
+                            {t('common.cancel') || 'Скасувати'}
+                        </AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={confirmDeleteDraft}
+                            style={{
+                                background: 'rgba(239,68,68,0.15)',
+                                border: '1px solid rgba(239,68,68,0.35)',
+                                color: '#f87171',
+                                borderRadius: 8,
+                                fontSize: 13,
+                            }}
+                        >
+                            {t('wizard.drafts.delete') || 'Видалити'}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
         </div>
     );
 }

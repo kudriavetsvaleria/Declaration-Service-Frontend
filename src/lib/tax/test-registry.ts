@@ -1,9 +1,11 @@
 import { calculateTax } from "./calculations";
 import { POLAND_TEST_CASES_BY_YEAR } from "./pl-test-cases";
-import { DEFAULT_PROFILE, type TaxProfile } from "./types";
+import { DEFAULT_PROFILE, type TaxProfile, type LocalizedString } from "./types";
 import { deriveFacts } from "./facts";
 import { getCountryTaxSystem } from "./core/country-registry";
 import { ObligationVerdict } from "./types";
+
+export type { LocalizedString };
 
 export type ValidationReference = {
   label: string;
@@ -14,7 +16,7 @@ export type ValidationManualExpected = {
   estimatedTax: number;
   currency: string;
   tolerance: number;
-  notes: string;
+  notes: LocalizedString;
   references: ValidationReference[];
 };
 
@@ -22,8 +24,8 @@ export type ValidationCase = {
   id: string;
   countryCode: string;
   taxYear: number;
-  title: string;
-  shortDescription: string;
+  title: LocalizedString;
+  shortDescription: LocalizedString;
   profile: TaxProfile;
   manual: ValidationManualExpected;
   wizardWalkthrough: Array<{ stepId: string; answer: string; reason: string }>;
@@ -156,10 +158,10 @@ function createBgBaseProfile(taxYear: number): TaxProfile {
 function buildBgCase(
   id: string,
   taxYear: number,
-  title: string,
-  shortDescription: string,
+  title: LocalizedString,
+  shortDescription: LocalizedString,
   profileBuilder: (p: TaxProfile) => void,
-  notes: string
+  notes: LocalizedString
 ): ValidationCase {
   const profile = createBgBaseProfile(taxYear);
   profileBuilder(profile);
@@ -189,8 +191,8 @@ function buildBgCases(): ValidationCase[] {
     buildBgCase(
       "BG-2024-1",
       2024,
-      "BG кейс 1: Лише зарплата",
-      "Базовий salaried case, утриманий податок роботодавцем.",
+      { uk: "BG кейс 1: Лише зарплата", en: "BG Case 1: Salary only" },
+      { uk: "Базовий salaried case, утриманий податок роботодавцем.", en: "Basic salaried case, tax withheld by employer." },
       (p) => {
         p.incomes = [
           {
@@ -205,13 +207,13 @@ function buildBgCases(): ValidationCase[] {
           },
         ];
       },
-      "Перевірка базового сценарію найманого працівника."
+      { uk: "Перевірка базового сценарію найманого працівника.", en: "Validates the basic employed-worker scenario." }
     ),
     buildBgCase(
       "BG-2024-2",
       2024,
-      "BG кейс 2: Зарплата + оренда",
-      "Змішаний активний/пасивний дохід, оренда з 10% нормативними витратами.",
+      { uk: "BG кейс 2: Зарплата + оренда", en: "BG Case 2: Salary + Rent" },
+      { uk: "Змішаний активний/пасивний дохід, оренда з 10% нормативними витратами.", en: "Mixed active/passive income, rental with 10% standard costs." },
       (p) => {
         p.incomes = [
           {
@@ -236,13 +238,13 @@ function buildBgCases(): ValidationCase[] {
           },
         ];
       },
-      "Перевірка додаткового податку на оренду у болгарській гілці."
+      { uk: "Перевірка додаткового податку на оренду у болгарській гілці.", en: "Validates the additional rental tax branch in Bulgaria." }
     ),
     buildBgCase(
       "BG-2024-3",
       2024,
-      "BG кейс 3: Self-employed freelance",
-      "Самозайнятий, внески сплачені в BG.",
+      { uk: "BG кейс 3: Самозайнятий фрілансер", en: "BG Case 3: Self-employed freelance" },
+      { uk: "Самозайнятий, внески сплачені в BG.", en: "Self-employed, contributions paid in Bulgaria." },
       (p) => {
         p.isSelfInsured = "YES";
         p.socialInsurance = {
@@ -263,13 +265,13 @@ function buildBgCases(): ValidationCase[] {
           },
         ];
       },
-      "Перевірка self-insurance та зменшення податкової бази через внески."
+      { uk: "Перевірка self-insurance та зменшення податкової бази через внески.", en: "Validates self-insurance deduction reducing the taxable base." }
     ),
     buildBgCase(
       "BG-2024-4",
       2024,
-      "BG кейс 4: Dividend + Interest",
-      "Лише пасивний інвестдохід.",
+      { uk: "BG кейс 4: Дивіденди + відсотки", en: "BG Case 4: Dividend + Interest" },
+      { uk: "Лише пасивний інвестиційний дохід.", en: "Passive investment income only." },
       (p) => {
         p.incomes = [
           {
@@ -294,13 +296,13 @@ function buildBgCases(): ValidationCase[] {
           },
         ];
       },
-      "Перевірка спеціальних ставок і ліміту по interest."
+      { uk: "Перевірка спеціальних ставок і ліміту по відсотках.", en: "Validates special rates and the interest income threshold." }
     ),
     buildBgCase(
       "BG-2024-5",
       2024,
-      "BG кейс 5: Property sale",
-      "Дохід від продажу майна.",
+      { uk: "BG кейс 5: Продаж нерухомості", en: "BG Case 5: Property sale" },
+      { uk: "Дохід від продажу майна.", en: "Income from property sale." },
       (p) => {
         p.incomes = [
           {
@@ -315,13 +317,13 @@ function buildBgCases(): ValidationCase[] {
           },
         ];
       },
-      "Перевірка гілки з оподаткуванням продажу майна."
+      { uk: "Перевірка гілки з оподаткуванням продажу майна.", en: "Validates the property-sale taxation branch." }
     ),
     buildBgCase(
       "BG-2024-6",
       2024,
-      "BG кейс 6: Children deductions",
-      "Сім'я з трьома дітьми, зарплата.",
+      { uk: "BG кейс 6: Відрахування на дітей", en: "BG Case 6: Children deductions" },
+      { uk: "Сім'я з трьома дітьми, зарплатний дохід.", en: "Family with three children, salary income." },
       (p) => {
         p.incomes = [
           {
@@ -341,13 +343,13 @@ function buildBgCases(): ValidationCase[] {
           { id: "bg6-c3", birthDate: "2018-03-03" },
         ];
       },
-      "Перевірка дитячих відрахувань та їх впливу на фінальний податок."
+      { uk: "Перевірка дитячих відрахувань та їх впливу на фінальний податок.", en: "Validates child deductions and their impact on the final tax." }
     ),
     buildBgCase(
       "BG-2024-7",
       2024,
-      "BG кейс 7: Disability + mortgage",
-      "Пільги за інвалідністю та іпотечними відсотками.",
+      { uk: "BG кейс 7: Інвалідність + іпотека", en: "BG Case 7: Disability + mortgage" },
+      { uk: "Пільги за інвалідністю та іпотечними відсотками.", en: "Benefits for disability and mortgage interest deduction." },
       (p) => {
         p.incomes = [
           {
@@ -370,13 +372,13 @@ function buildBgCases(): ValidationCase[] {
           propertyType: "PRIMARY",
         };
       },
-      "Перевірка складених deduction-пільг у BG."
+      { uk: "Перевірка складених deduction-пільг у BG.", en: "Validates combined deduction benefits in Bulgaria." }
     ),
     buildBgCase(
       "BG-2024-8",
       2024,
-      "BG кейс 8: Donations + renovation",
-      "Благодійність і витрати на ремонт.",
+      { uk: "BG кейс 8: Благодійність + ремонт", en: "BG Case 8: Donations + renovation" },
+      { uk: "Благодійність і витрати на ремонт.", en: "Charitable donations and renovation expenses." },
       (p) => {
         p.incomes = [
           {
@@ -393,13 +395,13 @@ function buildBgCases(): ValidationCase[] {
         p.deductions.donations = [{ id: "bg8-d1", organization: "NGO", amount: 900, isPublicBenefit: true }];
         p.deductions.homeRenovation = { hasRenovation: true, amount: 1200 };
       },
-      "Перевірка donation/renovation deduction bucket."
+      { uk: "Перевірка donation/renovation deduction bucket.", en: "Validates the donation/renovation deduction bucket." }
     ),
     buildBgCase(
       "BG-2024-9",
       2024,
-      "BG кейс 9: Foreign source income",
-      "Резидент BG з доходом з іншої країни.",
+      { uk: "BG кейс 9: Іноземний дохід", en: "BG Case 9: Foreign source income" },
+      { uk: "Резидент BG з доходом з іншої країни.", en: "BG resident with income from another country." },
       (p) => {
         p.incomes = [
           {
@@ -424,13 +426,13 @@ function buildBgCases(): ValidationCase[] {
           },
         ];
       },
-      "Перевірка foreign income у болгарській гілці з глобальним декларуванням."
+      { uk: "Перевірка foreign income у болгарській гілці з глобальним декларуванням.", en: "Validates foreign income handling with global declaration in Bulgaria." }
     ),
     buildBgCase(
       "BG-2024-10",
       2024,
-      "BG кейс 10: Mixed stress-case",
-      "Комбінований сценарій: зарплата, фриланс, оренда, дивіденди, відрахування.",
+      { uk: "BG кейс 10: Комбінований стрес-кейс", en: "BG Case 10: Mixed stress-case" },
+      { uk: "Комбінований сценарій: зарплата, фриланс, оренда, дивіденди, відрахування.", en: "Combined scenario: salary, freelance, rental, dividends, deductions." },
       (p) => {
         p.isSelfInsured = "YES";
         p.socialInsurance = {
@@ -483,7 +485,7 @@ function buildBgCases(): ValidationCase[] {
         p.deductions.children = [{ id: "bg10-c1", birthDate: "2015-05-05" }];
         p.deductions.voluntaryContributions = { pension: 300, health: 200 };
       },
-      "Стрес-кейс для перевірки стабільності всієї болгарської формули."
+      { uk: "Стрес-кейс для перевірки стабільності всієї болгарської формули.", en: "Stress-case validating the stability of the full Bulgarian tax formula." }
     ),
   ];
 }
@@ -492,14 +494,14 @@ const plCases: ValidationCase[] = Object.values(POLAND_TEST_CASES_BY_YEAR).map((
   id: `PL-${c.taxYear}-${idx + 1}`,
   countryCode: "PL",
   taxYear: c.taxYear,
-  title: c.title,
-  shortDescription: c.shortDescription,
+  title: typeof c.title === "string" ? { uk: c.title, en: c.title } : c.title,
+  shortDescription: typeof c.shortDescription === "string" ? { uk: c.shortDescription, en: c.shortDescription } : c.shortDescription,
   profile: c.profile,
   manual: {
     estimatedTax: c.manual.estimatedTaxPLN,
     currency: "PLN",
     tolerance: 1,
-    notes: c.manual.notes,
+    notes: typeof c.manual.notes === "string" ? { uk: c.manual.notes, en: c.manual.notes } : c.manual.notes,
     references: c.manual.references,
   },
   wizardWalkthrough: buildWizardWalkthrough(c.profile),
@@ -538,11 +540,11 @@ function withComputedExpected(
   id: string,
   countryCode: string,
   taxYear: number,
-  title: string,
-  shortDescription: string,
+  title: LocalizedString,
+  shortDescription: LocalizedString,
   profile: TaxProfile,
   references: ValidationReference[],
-  notes: string,
+  notes: LocalizedString,
   currency: string
 ): ValidationCase {
   const system = getCountryTaxSystem(countryCode).calculateTax(profile);
@@ -590,8 +592,18 @@ const deCases: ValidationCase[] = (() => {
   ];
 
   return [
-    withComputedExpected("DE-2024-1", "DE", 2024, "DE resident with local rent", "Resident Germany with salary + rent income.", p1, deReferences, "Expected filing due to local non-wage income for resident.", "EUR"),
-    withComputedExpected("DE-2024-2", "DE", 2024, "DE non-resident no DE income", "Non-resident Germany profile with no DE-source income.", p2, deReferences, "Expected likely no filing because no DE-source income.", "EUR"),
+    withComputedExpected("DE-2024-1", "DE", 2024,
+      { uk: "DE резидент з місцевою орендою", en: "DE resident with local rent" },
+      { uk: "Резидент Німеччини: зарплата + орендний дохід.", en: "Resident Germany with salary + rent income." },
+      p1, deReferences,
+      { uk: "Очікується подача: ненайманий дохід для резидента.", en: "Expected filing due to local non-wage income for resident." },
+      "EUR"),
+    withComputedExpected("DE-2024-2", "DE", 2024,
+      { uk: "DE нерезидент без доходу з Німеччини", en: "DE non-resident no DE income" },
+      { uk: "Профіль нерезидента Німеччини без доходів з DE.", en: "Non-resident Germany profile with no DE-source income." },
+      p2, deReferences,
+      { uk: "Очікується відсутність подачі: немає доходів з DE.", en: "Expected likely no filing because no DE-source income." },
+      "EUR"),
   ];
 })();
 
@@ -610,8 +622,18 @@ const esCases: ValidationCase[] = (() => {
   ];
 
   return [
-    withComputedExpected("ES-2024-1", "ES", 2024, "ES resident with savings income", "Resident Spain with salary and dividends.", p1, esReferences, "Expected filing due to resident worldwide tax and savings income.", "EUR"),
-    withComputedExpected("ES-2024-2", "ES", 2024, "ES non-resident no ES source", "Non-resident Spain profile with only FR-source salary.", p2, esReferences, "Expected likely no filing in Spain due to no ES-source income.", "EUR"),
+    withComputedExpected("ES-2024-1", "ES", 2024,
+      { uk: "ES резидент з доходом від заощаджень", en: "ES resident with savings income" },
+      { uk: "Резидент Іспанії: зарплата та дивіденди.", en: "Resident Spain with salary and dividends." },
+      p1, esReferences,
+      { uk: "Очікується подача: резидент з інвестиційним доходом.", en: "Expected filing due to resident worldwide tax and savings income." },
+      "EUR"),
+    withComputedExpected("ES-2024-2", "ES", 2024,
+      { uk: "ES нерезидент без іспанських доходів", en: "ES non-resident no ES source" },
+      { uk: "Профіль нерезидента Іспанії лише з доходами з FR.", en: "Non-resident Spain profile with only FR-source salary." },
+      p2, esReferences,
+      { uk: "Очікується відсутність подачі: немає доходів з ES.", en: "Expected likely no filing in Spain due to no ES-source income." },
+      "EUR"),
   ];
 })();
 
@@ -630,8 +652,18 @@ const frCases: ValidationCase[] = (() => {
   ];
 
   return [
-    withComputedExpected("FR-2024-1", "FR", 2024, "FR resident with business income", "Resident France with employment and business income.", p1, frReferences, "Expected filing due to resident + local non-wage income.", "EUR"),
-    withComputedExpected("FR-2024-2", "FR", 2024, "FR non-resident no FR source", "Non-resident France profile with DE-source income only.", p2, frReferences, "Expected likely no filing in France because no FR-source income.", "EUR"),
+    withComputedExpected("FR-2024-1", "FR", 2024,
+      { uk: "FR резидент з доходом від бізнесу", en: "FR resident with business income" },
+      { uk: "Резидент Франції: зарплата та дохід від бізнесу.", en: "Resident France with employment and business income." },
+      p1, frReferences,
+      { uk: "Очікується подача: резидент з ненайманим доходом.", en: "Expected filing due to resident + local non-wage income." },
+      "EUR"),
+    withComputedExpected("FR-2024-2", "FR", 2024,
+      { uk: "FR нерезидент без французьких доходів", en: "FR non-resident no FR source" },
+      { uk: "Профіль нерезидента Франції лише з доходами з DE.", en: "Non-resident France profile with DE-source income only." },
+      p2, frReferences,
+      { uk: "Очікується відсутність подачі: немає доходів з FR.", en: "Expected likely no filing in France because no FR-source income." },
+      "EUR"),
   ];
 })();
 
@@ -656,9 +688,24 @@ const uaCases: ValidationCase[] = (() => {
   ];
 
   return [
-    withComputedExpected("UA-2024-1", "UA", 2024, "UA resident with salary and rent", "Resident Ukraine profile with payroll and rental income.", p1, uaReferences, "Expected mandatory filing due to non-agent-like rental income.", "UAH"),
-    withComputedExpected("UA-2024-2", "UA", 2024, "UA non-resident no UA source", "Non-resident profile with no Ukrainian-source income.", p2, uaReferences, "Expected likely no filing due to no Ukrainian-source income.", "UAH"),
-    withComputedExpected("UA-2025-3", "UA", 2025, "UA passive income under updated military levy", "Resident with dividends and interest to test passive rates and levy period split.", p3, uaReferences, "Expected filing due to passive investment income requiring annual reconciliation.", "UAH"),
+    withComputedExpected("UA-2024-1", "UA", 2024,
+      { uk: "UA резидент із зарплатою та орендою", en: "UA resident with salary and rent" },
+      { uk: "Резидент України: зарплата та орендний дохід.", en: "Resident Ukraine profile with payroll and rental income." },
+      p1, uaReferences,
+      { uk: "Очікується обов'язкова подача: орендний дохід без агентського утримання.", en: "Expected mandatory filing due to non-agent-like rental income." },
+      "UAH"),
+    withComputedExpected("UA-2024-2", "UA", 2024,
+      { uk: "UA нерезидент без українських доходів", en: "UA non-resident no UA source" },
+      { uk: "Профіль нерезидента без доходів з України.", en: "Non-resident profile with no Ukrainian-source income." },
+      p2, uaReferences,
+      { uk: "Очікується відсутність подачі: немає доходів з UA.", en: "Expected likely no filing due to no Ukrainian-source income." },
+      "UAH"),
+    withComputedExpected("UA-2025-3", "UA", 2025,
+      { uk: "UA пасивний дохід з оновленим військовим збором", en: "UA passive income under updated military levy" },
+      { uk: "Резидент: дивіденди та відсотки з поділеним збором за period.", en: "Resident with dividends and interest to test passive rates and levy period split." },
+      p3, uaReferences,
+      { uk: "Очікується подача: пасивний інвестиційний дохід потребує річного зведення.", en: "Expected filing due to passive investment income requiring annual reconciliation." },
+      "UAH"),
   ];
 })();
 

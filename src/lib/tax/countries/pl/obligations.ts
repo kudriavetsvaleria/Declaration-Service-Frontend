@@ -2,6 +2,11 @@
 import { ObligationResult, ResidenceResult, TaxFacts, TaxProfile, RiskFlags } from '../../types';
 import { getEffectiveWorkCountry } from '../../facts';
 import { PL_TAX_CONFIG } from './config';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 function determineMainPitForm(profile: TaxProfile, hasForeignIncome: boolean): 'PIT-28' | 'PIT-36' | 'PIT-37' {
     const regime = profile.taxRegime || 'PROGRESSIVE';
@@ -60,7 +65,10 @@ export function determineObligationsPL(
     }, 0);
 
     if (residence.status === 'RESIDENT' && totalIncome > FREE_AMOUNT) {
-        reasons.push(`Resident with income (${totalIncome.toFixed(2)} PLN) above free amount (${FREE_AMOUNT} PLN).`);
+        reasons.push(l(
+            `Резидент з доходом (${totalIncome.toFixed(2)} PLN) вище суми вільної від оподаткування (${FREE_AMOUNT} PLN).`,
+            `Resident with income (${totalIncome.toFixed(2)} PLN) above free amount (${FREE_AMOUNT} PLN).`
+        ));
         verdict = 'MUST_FILE';
         confidence = 'HIGH';
     }
@@ -68,7 +76,10 @@ export function determineObligationsPL(
     // TR_1b: Non-resident with taxable PL-source income
     const hasPolishSourceIncome = profile.incomes.some(i => (i.sourceCountry || '').toUpperCase() === 'PL');
     if (residence.status === 'NON_RESIDENT' && hasPolishSourceIncome) {
-        reasons.push('Non-resident with Polish-source income may need to file in Poland.');
+        reasons.push(l(
+            'Нерезидент з доходами з польських джерел може бути зобовʼязаний подати декларацію в Польщі.',
+            'Non-resident with Polish-source income may need to file in Poland.'
+        ));
         if (verdict !== 'MUST_FILE') verdict = 'LIKELY_MUST_FILE';
         confidence = 'MEDIUM';
     }
@@ -76,7 +87,10 @@ export function determineObligationsPL(
     // TR_2: Multiple sources of income
     if (profile.incomes.length > 1) {
         if (residence.status === 'RESIDENT') {
-            reasons.push('Multiple sources of income require filing.');
+            reasons.push(l(
+                'Кілька джерел доходу вимагають подання декларації.',
+                'Multiple sources of income require filing.'
+            ));
             verdict = 'MUST_FILE';
             confidence = 'HIGH';
         }
@@ -89,7 +103,10 @@ export function determineObligationsPL(
     );
 
     if (residence.status === 'RESIDENT' && hasLocalUntaxed) {
-        reasons.push('Local non-employment income (Freelance/Business/Rent) must be declared.');
+        reasons.push(l(
+            'Місцевий дохід не від трудових відносин (фріланс/бізнес/оренда) підлягає декларуванню.',
+            'Local non-employment income (Freelance/Business/Rent) must be declared.'
+        ));
         verdict = 'MUST_FILE';
         confidence = 'HIGH';
 
@@ -104,7 +121,10 @@ export function determineObligationsPL(
 
     // TR_3b: Joint filing mode usually requires return submission.
     if (residence.status === 'RESIDENT' && profile.filingMode === 'JOINT_SPOUSE') {
-        reasons.push('Joint filing selected; annual return is required.');
+        reasons.push(l(
+            'Обрано спільне подання з подружжям; річна декларація є обовʼязковою.',
+            'Joint filing selected; annual return is required.'
+        ));
         verdict = 'MUST_FILE';
         confidence = 'HIGH';
     }
@@ -113,7 +133,10 @@ export function determineObligationsPL(
     if ((profile.taxRegime === 'LUMP_SUM' || profile.taxRegime === 'FLAT_RATE') &&
         (profile.filingMode === 'JOINT_SPOUSE' || profile.filingMode === 'SINGLE_PARENT')) {
         risks.brokenResidencyLogic = true;
-        reasons.push('Selected filing mode may be incompatible with current tax regime. Review PIT form/rules.');
+        reasons.push(l(
+            'Обраний режим подання може бути несумісним з поточним режимом оподаткування. Перевірте форму PIT та правила.',
+            'Selected filing mode may be incompatible with current tax regime. Review PIT form/rules.'
+        ));
         if (verdict !== 'MUST_FILE') {
             verdict = 'LIKELY_MUST_FILE';
             confidence = 'LOW';
@@ -122,7 +145,10 @@ export function determineObligationsPL(
 
     // TR_4: Foreign Income
     if (residence.status === 'RESIDENT' && facts.hasForeignIncome) {
-        reasons.push('Residents must declare worldwide income.');
+        reasons.push(l(
+            'Резиденти зобовʼязані декларувати доходи з усього світу.',
+            'Residents must declare worldwide income.'
+        ));
         verdict = 'LIKELY_MUST_FILE';
         confidence = 'MEDIUM';
 
@@ -144,7 +170,10 @@ export function determineObligationsPL(
     if (givenTotal > loanThreshold || receivedTotal > loanThreshold || outstandingTotal > loanThreshold * 4) {
         risks.loanThresholdsExceeded = true;
         if (residence.status === 'RESIDENT') {
-            reasons.push('Loans exceed reporting thresholds.');
+            reasons.push(l(
+                'Суми позик перевищують пороги для декларування.',
+                'Loans exceed reporting thresholds.'
+            ));
             if (verdict !== 'MUST_FILE') verdict = 'LIKELY_MUST_FILE';
             confidence = 'MEDIUM';
         }
@@ -154,14 +183,17 @@ export function determineObligationsPL(
     if (profile.triggers.foreignShares || profile.triggers.foreignProperty) {
         if (residence.status === 'RESIDENT') {
             risks.foreignAssetDisclosure = true;
-            reasons.push('Ownership of foreign shares/property may require disclosure.');
+            reasons.push(l(
+                'Наявність іноземних акцій/нерухомості може вимагати розкриття інформації.',
+                'Ownership of foreign shares/property may require disclosure.'
+            ));
             if (verdict !== 'MUST_FILE') verdict = 'LIKELY_MUST_FILE';
             confidence = 'LOW';
         }
     }
 
     // TR_7: Only employment with tax withheld
-    if (profile.incomes.length === 1 && 
+    if (profile.incomes.length === 1 &&
         profile.incomes[0].category === 'EMPLOYMENT' &&
         profile.incomes[0].sourceCountry === 'PL' &&
         profile.incomes[0].taxWithheld > 0 &&
@@ -171,13 +203,19 @@ export function determineObligationsPL(
         if (allEqualized) {
             verdict = 'LIKELY_NO_FILE';
             confidence = 'HIGH';
-            reasons.push('Only local employment income with tax withheld, income below free amount.');
+            reasons.push(l(
+                'Лише місцевий дохід від трудових відносин з утриманим податком, дохід нижче суми вільної від оподаткування.',
+                'Only local employment income with tax withheld, income below free amount.'
+            ));
         }
     }
 
     // Default fallback
     if (verdict === 'UNCERTAIN') {
-        reasons.push('Insufficient triggers met for definitive result.');
+        reasons.push(l(
+            'Недостатньо підстав для однозначного висновку.',
+            'Insufficient triggers met for definitive result.'
+        ));
     }
 
     return {

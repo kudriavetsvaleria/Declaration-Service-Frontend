@@ -611,7 +611,7 @@ const en = {
         startCalc: 'Start Calculation ➤',
         // Country descriptions & facts
         countryPL_desc: 'Progressive taxation with joint filing option for spouses and extensive deductions.',
-        countryPL_fact1: 'Child deduction up to 1,112 PLN/year',
+        countryPL_fact1: 'Child deduction from 1,112 to 2,700 PLN/year per child',
         countryPL_fact2: 'Refund within 45 days of filing',
         countryPL_fact3: 'Online filing via e-PIT by April 30',
         countryBG_desc: 'Lowest flat rate in the EU. Simple system with no progressive scales.',
@@ -630,8 +630,8 @@ const en = {
         countryFR_fact1: 'Quotient familial for families with children',
         countryFR_fact2: '5 progressive rates from 0% to 45%',
         countryFR_fact3: 'Online filing May–June',
-        countryUA_desc: 'Flat rate 18% + military levy 1.5%. Declaration required for income earned abroad.',
-        countryUA_fact1: 'Additional military levy 1.5%',
+        countryUA_desc: 'Flat rate 18% + military levy 5%. Declaration required for income earned abroad.',
+        countryUA_fact1: 'Additional military levy 5%',
         countryUA_fact2: 'Mandatory for foreign income',
         countryUA_fact3: 'Filing by May 1',
         // How it works
@@ -1436,7 +1436,7 @@ const uk = {
         startCalc: 'Розпочати розрахунок ➤',
         // Country descriptions & facts
         countryPL_desc: 'Прогресивне оподаткування з можливістю спільної декларації з подружжям та широкими вирахуваннями.',
-        countryPL_fact1: 'Вирахування на дітей до 1112 PLN/рік',
+        countryPL_fact1: 'Вирахування на дітей від 1112 до 2700 PLN/рік на дитину',
         countryPL_fact2: 'Повернення через 45 днів після подачі',
         countryPL_fact3: 'Подача онлайн через e-PIT до 30 квітня',
         countryBG_desc: 'Найнижча фіксована ставка в ЄС. Проста система без прогресивних шкал.',
@@ -1455,8 +1455,8 @@ const uk = {
         countryFR_fact1: 'Quotient familial для сімей з дітьми',
         countryFR_fact2: '5 прогресивних ставок від 0% до 45%',
         countryFR_fact3: 'Подача онлайн травень–червень',
-        countryUA_desc: 'Фіксована ставка 18% + військовий збір 1.5%. Декларація обовʼязкова при доходах за кордоном.',
-        countryUA_fact1: 'Додатково військовий збір 1.5%',
+        countryUA_desc: 'Фіксована ставка 18% + військовий збір 5%. Декларація обовʼязкова при доходах за кордоном.',
+        countryUA_fact1: 'Додатково військовий збір 5%',
         countryUA_fact2: 'Обовʼязково при закордонних доходах',
         countryUA_fact3: 'Подача до 1 травня',
         // How it works

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { Language, getTranslation } from './translations';
+import { setCurrentLanguage } from './currentLanguage';
 
 type LanguageContextType = {
     language: Language;
@@ -20,8 +21,9 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     });
 
     useEffect(() => {
-        // Save language preference to localStorage
+        // Save language preference to localStorage and sync singleton for tax engines
         localStorage.setItem('language', language);
+        setCurrentLanguage(language);
     }, [language]);
 
     const setLanguage = useCallback((lang: Language) => {

@@ -1,3 +1,5 @@
+export type LocalizedString = { uk: string; en: string };
+
 export type ResidenceStatus = 'RESIDENT' | 'NON_RESIDENT' | 'UNCERTAIN';
 export type ObligationVerdict = 'MUST_FILE' | 'LIKELY_MUST_FILE' | 'LIKELY_NO_FILE' | 'UNCERTAIN';
 export type ConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW';

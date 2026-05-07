@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays } from "lucide-react";
 import { useLanguage } from "../i18n/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
@@ -76,6 +77,8 @@ export function ProfilePage() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [showLimitWarning, setShowLimitWarning] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [draftToDelete, setDraftToDelete] = useState<WizardDraft | null>(null);
 
   const { language, setLanguage, t } = useLanguage();
   const locale = language === 'en' ? 'en-GB' : 'uk-UA';
@@ -406,13 +409,7 @@ export function ProfilePage() {
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.04)', color: '#cbd5e1', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}>
                             <ChevronRight style={{ width: 12, height: 12 }} /> {t('profile.openDraft') || 'Відкрити'}
                           </button>
-                          <button onClick={() => {
-                            if (!user?.id) return;
-                            const updated = drafts.filter(d => d.id !== draft.id);
-                            setDrafts(updated);
-                            localStorage.setItem(getAccountDraftsKey(user.id), JSON.stringify(updated));
-                            showSuccess(t('profile.deleted') || "Видалено");
-                          }} className="pf-btn-del"
+                          <button onClick={() => { setDraftToDelete(draft); setDeleteConfirmOpen(true); }} className="pf-btn-del"
                             style={{ padding: '7px 11px', borderRadius: 8, border: '1px solid rgba(239,68,68,.2)', background: 'rgba(239,68,68,.06)', color: '#f87171', cursor: 'pointer', display: 'flex', alignItems: 'center', transition: 'all .15s' }}>
                             <Trash2 style={{ width: 13, height: 13 }} />
                           </button>
@@ -571,6 +568,55 @@ export function ProfilePage() {
 
         </div>{/* end right */}
       </div>
+
+      <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <AlertDialogContent style={{
+          background: 'rgb(8, 16, 36)',
+          border: '1px solid rgba(255,255,255,0.10)',
+          borderRadius: 16,
+          color: '#f1f5f9',
+          maxWidth: 400,
+        }}>
+          <AlertDialogHeader>
+            <AlertDialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+              {t('wizard.drafts.deleteConfirm') || 'Видалити чернетку?'}
+            </AlertDialogTitle>
+            <AlertDialogDescription style={{ color: 'rgba(148,163,184,0.75)', fontSize: 13 }}>
+              «{draftToDelete?.name}»
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel style={{
+              background: 'rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.10)',
+              color: '#e2e8f0',
+              borderRadius: 8,
+              fontSize: 13,
+            }}>
+              {t('common.cancel') || 'Скасувати'}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!user?.id || !draftToDelete) return;
+                const updated = drafts.filter(d => d.id !== draftToDelete.id);
+                setDrafts(updated);
+                localStorage.setItem(getAccountDraftsKey(user.id), JSON.stringify(updated));
+                showSuccess(t('profile.deleted') || 'Видалено');
+                setDraftToDelete(null);
+              }}
+              style={{
+                background: 'rgba(239,68,68,0.15)',
+                border: '1px solid rgba(239,68,68,0.35)',
+                color: '#f87171',
+                borderRadius: 8,
+                fontSize: 13,
+              }}
+            >
+              {t('wizard.drafts.delete') || 'Видалити'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

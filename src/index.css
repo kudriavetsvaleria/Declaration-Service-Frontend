@@ -1389,7 +1389,8 @@
 
 .ds-wiz-shell {
   background: #06101f;
-  min-height: 100vh;
+  height: calc(100vh - 64px);
+  overflow: hidden;
   display: flex;
 }
 
@@ -1399,7 +1400,7 @@
   flex-shrink: 0;
   background: rgba(255,255,255,0.018);
   border-right: 1px solid rgba(255,255,255,0.055);
-  height: 100vh;
+  height: calc(100vh - 64px);
   position: sticky;
   top: 0;
   display: flex;
@@ -1583,7 +1584,7 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  overflow-y: auto;
 }
 
 .ds-wiz-top-bar {
@@ -1635,7 +1636,6 @@
   padding: 40px;
   backdrop-filter: blur(10px);
   box-shadow: 0 24px 64px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.055);
-  min-height: 380px;
 }
 
 /* ─── STICKY FOOTER ───────────────────────────── */
