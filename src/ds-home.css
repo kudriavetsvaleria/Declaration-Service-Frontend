@@ -602,6 +602,53 @@
 .ds-step-pill--indigo { background: rgba(129,140,248,0.12); border: 1px solid rgba(129,140,248,0.30); color: #c4b5fd; }
 .ds-step-pill--green  { background: rgba(52,211,153,0.10);  border: 1px solid rgba(52,211,153,0.28);  color: #6ee7b7; }
 
+/* ─── STEPS GRID — responsive ───────────────────── */
+.ds-steps-grid-inner {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .ds-steps-grid-inner {
+    grid-template-columns: 1fr;
+  }
+  .ds-steps-grid-inner > div {
+    border-radius: 0;
+  }
+  .ds-steps-grid-inner > div:first-child {
+    border-radius: 18px 18px 0 0;
+  }
+  .ds-steps-grid-inner > div:last-child {
+    border-radius: 0 0 18px 18px;
+  }
+}
+
+/* ─── FEATURES STRIP — responsive ───────────────── */
+.ds-features-row {
+  display: flex;
+}
+
+@media (max-width: 640px) {
+  .ds-features-row {
+    flex-direction: column;
+  }
+  .ds-features-row > div {
+    border-right: none !important;
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    padding: 32px 20px !important;
+  }
+  .ds-features-row > div:last-child {
+    border-bottom: none;
+  }
+}
+
+html:not(.dark) .ds-features-row > div {
+  border-color: rgba(0,0,0,0.08);
+}
+
 /* ─── CTA ────────────────────────────────────────── */
 .ds-cta { position: relative; background: #06101f; padding: 100px 48px; text-align: center; overflow: hidden; }
 .ds-cta-glow {
@@ -634,4 +681,141 @@
   /* collapse step cards to single column on mobile */
   .ds-steps-grid { grid-template-columns: 1fr; }
   .ds-steps-connector { transform: rotate(90deg); margin: 4px 0; }
+}
+
+/* ═══════════════════════════════════════════
+   LIGHT MODE OVERRIDES  (html without .dark)
+═══════════════════════════════════════════ */
+
+html:not(.dark) .ds-hero {
+  background: linear-gradient(160deg, #eef5ff 0%, #f5f8ff 45%, #ffffff 100%);
+}
+html:not(.dark) .ds-hero-glow--1 {
+  background: radial-gradient(circle, rgba(59,130,246,0.14) 0%, transparent 65%);
+  filter: blur(80px);
+}
+html:not(.dark) .ds-hero-glow--2 {
+  background: radial-gradient(circle, rgba(99,102,241,0.09) 0%, transparent 65%);
+  filter: blur(100px);
+}
+
+html:not(.dark) .ds-hero-h1 {
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-hero-sub {
+  color: var(--muted-foreground);
+}
+
+html:not(.dark) .ds-eyebrow-pill {
+  background: rgba(0,86,179,0.08);
+  border-color: rgba(0,86,179,0.18);
+  color: #0056b3;
+}
+
+html:not(.dark) .ds-trust-item {
+  color: var(--muted-foreground);
+}
+
+html:not(.dark) .ds-calc-card {
+  background: var(--card);
+  border-color: var(--border);
+  box-shadow: 0 8px 40px rgba(0,0,0,0.10);
+}
+
+html:not(.dark) .ds-calc-card-top {
+  border-bottom-color: var(--border);
+}
+
+html:not(.dark) .ds-calc-country {
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-amount-num {
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-calc-row {
+  color: var(--muted-foreground);
+}
+
+html:not(.dark) .ds-calc-row span:last-child {
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-calc-result-label { color: rgba(30,41,59,0.50); }
+html:not(.dark) .ds-calc-result-sub   { color: rgba(30,41,59,0.45); }
+html:not(.dark) .ds-calc-trust        { color: rgba(30,41,59,0.38); }
+html:not(.dark) .ds-status-dot        { background: #22c55e; }
+html:not(.dark) .ds-calc-row--highlight span:last-child { color: #16a34a; }
+
+html:not(.dark) .ds-badge {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--foreground);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+
+html:not(.dark) .ds-features {
+  background: var(--secondary);
+  border-top-color: var(--border);
+}
+
+html:not(.dark) .ds-feat {
+  background: var(--card);
+  border-color: var(--border);
+}
+
+html:not(.dark) .ds-feat:hover {
+  border-color: rgba(0,86,179,0.25);
+}
+
+html:not(.dark) .ds-feat-title {
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-feat-desc {
+  color: var(--muted-foreground);
+}
+
+html:not(.dark) .ds-feat-list {
+  border-top-color: var(--border);
+}
+
+html:not(.dark) .ds-feat-list li {
+  color: var(--muted-foreground);
+}
+
+html:not(.dark) .ds-how {
+  background: var(--background);
+  border-top-color: var(--border);
+}
+
+html:not(.dark) .ds-cta {
+  background: var(--secondary);
+}
+
+html:not(.dark) .ds-cta-title {
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-cta-sub {
+  color: var(--muted-foreground);
+}
+
+html:not(.dark) .ds-btn-ghost {
+  background: rgba(0,0,0,0.04);
+  border-color: rgba(0,0,0,0.12);
+  color: var(--foreground);
+}
+
+html:not(.dark) .ds-btn-ghost:hover {
+  background: rgba(0,0,0,0.07);
+  border-color: rgba(0,0,0,0.20);
+}
+
+/* Countries section background — default is light, dark mode override */
+.dark .ds-countries {
+  background: var(--background);
+  border-top-color: rgba(255,255,255,0.06);
 }

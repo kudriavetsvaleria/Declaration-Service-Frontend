@@ -186,6 +186,9 @@ export function buildTaxReportHtml(
     const today = new Date().toLocaleDateString('uk-UA', { day: '2-digit', month: 'long', year: 'numeric' });
     const refNumber = genRef(countryCode, profile.taxYear);
 
+    const displayMultiplier = countryCode === 'BG' && profile.taxYear >= 2026 ? 1 / 1.95583 : 1;
+    const da = (v: number) => v * displayMultiplier;
+
     const finalTaxDue = Math.max(0, calc.finalTaxDue ?? calc.remainingTaxBGN ?? 0);
     const overpayment = Math.max(0, calc.overpayment ?? 0);
     const hasOverpay = overpayment > 0.005;
@@ -221,9 +224,9 @@ export function buildTaxReportHtml(
     const dedRows = activeDeds.length === 0
         ? '<tr><td colspan="2" class="empty-cell">Вирахування не заявлено</td></tr>'
         : activeDeds.map((k, i) =>
-            `<tr><td class="idx">${i + 1}</td><td>${esc(DEDUCTION_LABELS[k])}</td><td class="right mono">${fmt(calc.deductions[k]!, currency)}</td></tr>`
+            `<tr><td class="idx">${i + 1}</td><td>${esc(DEDUCTION_LABELS[k])}</td><td class="right mono">${fmt(da(calc.deductions[k]!), currency)}</td></tr>`
           ).join('') +
-          `<tr class="subtotal-row"><td></td><td><strong>Всього вирахувань</strong></td><td class="right mono"><strong>${fmt(calc.deductions.total, currency)}</strong></td></tr>`;
+          `<tr class="subtotal-row"><td></td><td><strong>Всього вирахувань</strong></td><td class="right mono"><strong>${fmt(da(calc.deductions.total), currency)}</strong></td></tr>`;
 
     // Calculation breakdown rows
     const breakdownRows = (calc.breakdown ?? []).length === 0
@@ -359,17 +362,17 @@ ol.steps li:last-child{border-bottom:none}
 <div class="result">
   <div class="res-main">
     <div class="res-label">Орієнтовний податок до сплати</div>
-    <div class="res-amount">${esc(hasOverpay ? `+${fmt(overpayment, currency)}` : fmt(finalTaxDue, currency))}</div>
+    <div class="res-amount">${esc(hasOverpay ? `+${fmt(da(overpayment), currency)}` : fmt(da(finalTaxDue), currency))}</div>
     <div class="res-note">${hasOverpay ? 'Переплата — можливе повернення коштів' : isZero ? 'Додатковий податок відсутній' : 'Належить до сплати до бюджету'}</div>
   </div>
   <div class="res-table">
     <table>
-      <tr><td>Загальний дохід</td><td class="rv">${fmt(calc.totalIncomeBGN, currency)}</td></tr>
-      <tr><td>Оподатковуваний дохід</td><td class="rv">${fmt(calc.totalTaxableIncomeBGN, currency)}</td></tr>
-      <tr><td>Нарахований податок</td><td class="rv">${fmt(calc.estimatedTaxBGN, currency)}</td></tr>
-      <tr><td>Утримано / сплачено</td><td class="rv">&minus;${fmt(calc.taxPaidBGN, currency)}</td></tr>
-      ${calc.earlyFilingDiscount > 0 ? `<tr><td>Знижка за ранню подачу</td><td class="rv">&minus;${fmt(calc.earlyFilingDiscount, currency)}</td></tr>` : ''}
-      <tr><td>${hasOverpay ? 'Переплата' : 'До сплати'}</td><td class="rv">${hasOverpay ? '+' : ''}${fmt(hasOverpay ? overpayment : finalTaxDue, currency)}</td></tr>
+      <tr><td>Загальний дохід</td><td class="rv">${fmt(da(calc.totalIncomeBGN), currency)}</td></tr>
+      <tr><td>Оподатковуваний дохід</td><td class="rv">${fmt(da(calc.totalTaxableIncomeBGN), currency)}</td></tr>
+      <tr><td>Нарахований податок</td><td class="rv">${fmt(da(calc.estimatedTaxBGN), currency)}</td></tr>
+      <tr><td>Утримано / сплачено</td><td class="rv">&minus;${fmt(da(calc.taxPaidBGN), currency)}</td></tr>
+      ${calc.earlyFilingDiscount > 0 ? `<tr><td>Знижка за ранню подачу</td><td class="rv">&minus;${fmt(da(calc.earlyFilingDiscount), currency)}</td></tr>` : ''}
+      <tr><td>${hasOverpay ? 'Переплата' : 'До сплати'}</td><td class="rv">${hasOverpay ? '+' : ''}${fmt(da(hasOverpay ? overpayment : finalTaxDue), currency)}</td></tr>
     </table>
   </div>
 </div>
@@ -401,16 +404,16 @@ ol.steps li:last-child{border-bottom:none}
 <div class="sec-wrap">
   <div class="sec-h"><span class="n">4.</span> Зведений підсумок</div>
   <table class="sum-table">
-    <tr><td>Загальний брутто-дохід</td><td class="rv">${fmt(calc.totalIncomeBGN, currency)}</td></tr>
-    <tr><td>Всього вирахувань</td><td class="rv">&minus;${fmt(calc.deductions.total, currency)}</td></tr>
-    <tr><td>Оподатковуваний дохід</td><td class="rv">${fmt(calc.totalTaxableIncomeBGN, currency)}</td></tr>
-    <tr><td>Нарахований податок</td><td class="rv">${fmt(calc.estimatedTaxBGN, currency)}</td></tr>
-    ${calc.dividendTax > 0 ? `<tr><td>&nbsp;&nbsp;у т.ч. з дивідендів</td><td class="rv">${fmt(calc.dividendTax, currency)}</td></tr>` : ''}
-    ${(calc.interestTax ?? 0) > 0 ? `<tr><td>&nbsp;&nbsp;у т.ч. з відсотків</td><td class="rv">${fmt(calc.interestTax!, currency)}</td></tr>` : ''}
-    ${(calc.propertySaleTax ?? 0) > 0 ? `<tr><td>&nbsp;&nbsp;у т.ч. з продажу майна</td><td class="rv">${fmt(calc.propertySaleTax!, currency)}</td></tr>` : ''}
-    <tr><td>Утримано / сплачено раніше</td><td class="rv">&minus;${fmt(calc.taxPaidBGN, currency)}</td></tr>
-    ${calc.earlyFilingDiscount > 0 ? `<tr><td>Знижка за дострокову подачу</td><td class="rv">&minus;${fmt(calc.earlyFilingDiscount, currency)}</td></tr>` : ''}
-    <tr><td><strong>${hasOverpay ? 'Переплата (до повернення)' : 'Сума до сплати до бюджету'}</strong></td><td class="rv"><strong>${hasOverpay ? `+${fmt(overpayment, currency)}` : fmt(finalTaxDue, currency)}</strong></td></tr>
+    <tr><td>Загальний брутто-дохід</td><td class="rv">${fmt(da(calc.totalIncomeBGN), currency)}</td></tr>
+    <tr><td>Всього вирахувань</td><td class="rv">&minus;${fmt(da(calc.deductions.total), currency)}</td></tr>
+    <tr><td>Оподатковуваний дохід</td><td class="rv">${fmt(da(calc.totalTaxableIncomeBGN), currency)}</td></tr>
+    <tr><td>Нарахований податок</td><td class="rv">${fmt(da(calc.estimatedTaxBGN), currency)}</td></tr>
+    ${calc.dividendTax > 0 ? `<tr><td>&nbsp;&nbsp;у т.ч. з дивідендів</td><td class="rv">${fmt(da(calc.dividendTax), currency)}</td></tr>` : ''}
+    ${(calc.interestTax ?? 0) > 0 ? `<tr><td>&nbsp;&nbsp;у т.ч. з відсотків</td><td class="rv">${fmt(da(calc.interestTax!), currency)}</td></tr>` : ''}
+    ${(calc.propertySaleTax ?? 0) > 0 ? `<tr><td>&nbsp;&nbsp;у т.ч. з продажу майна</td><td class="rv">${fmt(da(calc.propertySaleTax!), currency)}</td></tr>` : ''}
+    <tr><td>Утримано / сплачено раніше</td><td class="rv">&minus;${fmt(da(calc.taxPaidBGN), currency)}</td></tr>
+    ${calc.earlyFilingDiscount > 0 ? `<tr><td>Знижка за дострокову подачу</td><td class="rv">&minus;${fmt(da(calc.earlyFilingDiscount), currency)}</td></tr>` : ''}
+    <tr><td><strong>${hasOverpay ? 'Переплата (до повернення)' : 'Сума до сплати до бюджету'}</strong></td><td class="rv"><strong>${hasOverpay ? `+${fmt(da(overpayment), currency)}` : fmt(da(finalTaxDue), currency)}</strong></td></tr>
   </table>
 </div>
 

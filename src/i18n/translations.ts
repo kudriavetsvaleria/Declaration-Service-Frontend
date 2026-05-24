@@ -4,7 +4,8 @@ const en = {
     nav: {
         home: 'Home',
         profile: 'Profile',
-        calculate: 'Calculate',
+        calculate: 'Calculation',
+        testing: 'Testing',
         faq: 'FAQ',
         support: 'Resources',
         appName: 'Declaration Service',
@@ -15,6 +16,7 @@ const en = {
         yes: 'Yes',
         no: 'No',
         edit: 'Edit',
+        cancel: 'Cancel',
         loading: 'Loading...',
         of: 'of',
     },
@@ -62,7 +64,8 @@ const en = {
             saved: 'Draft saved',
             loaded: 'Draft loaded',
             deleted: 'Draft deleted',
-            limitReached: 'Draft limit (5) reached. Delete one to create a new draft.'
+            limitReached: 'Draft limit (5) reached. Delete one to create a new draft.',
+            create: 'Create'
         },
 
         residence_country: {
@@ -167,7 +170,12 @@ const en = {
             gross: 'Gross',
             gross_label: 'Gross Income (before tax)',
             net_label: 'Net Income (after deductions)',
-            employer_note: 'Your employer has already paid taxes on this income.',
+            employer_note: 'Enter the amount you received (net take-home pay after all deductions).',
+            employer_withheld_q: 'Did your employer withhold and remit tax?',
+            employer_withheld_amount: 'Amount of tax withheld by employer',
+            employer_withheld_placeholder: '0.00 — leave blank if unknown',
+            employer_withheld_hint: 'This amount will appear in the report as "Withheld by employer" and will NOT be included in "Estimated tax due".',
+            employer_no_withholding_hint: 'If employer did not withhold tax — the full calculated amount will be included in "Estimated tax due".',
             tax_withheld_question: 'Tax was withheld at source?',
             taxPaid: 'Tax Withheld/Paid',
             business_type_label: 'Is this turnover or net income?',
@@ -410,6 +418,15 @@ const en = {
             retryBackend: 'Retry server calculation',
             base: 'base',
             progressive: 'progressive',
+            validation: {
+                title: 'Required fields are missing',
+                subtitle: 'Before calculating, complete the following steps:',
+                goToStep: 'Fill in',
+                incomeSourceLabel: 'Income Sources',
+                incomeSourceDesc: 'Select at least one income source to declare',
+                incomeAmountLabel: 'Income Amounts',
+                incomeAmountDesc: 'Enter a non-zero gross amount for at least one income source',
+            },
         }
     },
 
@@ -535,6 +552,10 @@ const en = {
         changingPassword: 'Saving...',
         googlePasswordSection: 'Password',
         googlePasswordHint: 'Signed in with Google — password not used',
+        themeSection: 'Appearance',
+        themeLabel: 'Interface theme',
+        themeLight: 'Light',
+        themeDark: 'Dark',
         profileSaved: 'Profile saved',
         profileSaveError: 'Could not save',
         passwordChanged: 'Password changed',
@@ -544,12 +565,13 @@ const en = {
         deleted: 'Deleted',
         resendError: 'Error',
         atTime: 'at',
+        editButton: 'Edit',
     },
 
     home: {
         heroTitle: 'Calculate Taxes in a Few Clicks',
         heroDescription: 'Accurate tax calculation for EU countries — fast and free.',
-        startButton: 'Start Calculating →',
+        startButton: 'Start Calculating',
         howItWorks: 'See How It Works',
         feat1Title: 'Private & Secure',
         feat1Desc: 'All calculations happen in your browser. No data is ever sent to any server.',
@@ -587,8 +609,10 @@ const en = {
         taxWithheld: 'Tax withheld',
         taxDue: 'Tax due',
         calcDisclaimer: 'Calculation is preliminary · data stays in your browser',
-        startCalcBtn: 'Start calculation →',
+        startCalcBtn: 'Start calculation',
         // Features
+        featSectionTitle: 'Secure, Fast',
+        featSectionTitleAccent: 'and Up to Date',
         feat1Badge: '100% local',
         feat2Badge: '≈ 10 min',
         feat3Badge: '6 countries · 2024',
@@ -696,9 +720,6 @@ const en = {
     countryNames: {
         BG: 'Bulgaria', PL: 'Poland', DE: 'Germany',
         ES: 'Spain',   FR: 'France', UA: 'Ukraine',
-    },
-    profile: {
-        title: 'Profile', description: 'Desc', personalInfo: 'Info', taxDetails: 'Tax', myData: 'Data', myDeclarations: 'Decs', settings: 'Sets', edit: 'Edit', noDataTitle: 'No', noDataDescription: 'Desc', addProfile: 'Add', country: 'Ctry', incomeType: 'Inc', employmentStatus: 'Emp', annualIncome: 'Ann', selectCountry: 'Sel', selectIncomeType: 'Sel', selectEmploymentStatus: 'Sel', saveChanges: 'Save', saved: 'Saved', cancel: 'Canc', notSet: 'Not'
     },
     faq: {
         title: 'Frequently Asked Questions',
@@ -837,6 +858,7 @@ const uk = {
         home: 'Головна',
         profile: 'Профіль',
         calculate: 'Розрахунок',
+        testing: 'Тестування',
         faq: 'Питання',
         support: 'Ресурси',
         appName: 'Declaration Service',
@@ -847,6 +869,7 @@ const uk = {
         yes: 'Так',
         no: 'Ні',
         of: 'з',
+        cancel: 'Скасувати',
         noResults: 'Нічого не знайдено.',
         edit: 'Редагувати',
         country: 'Країна',
@@ -941,7 +964,8 @@ const uk = {
             saved: 'Чернетку збережено',
             loaded: 'Чернетку завантажено',
             deleted: 'Чернетку видалено',
-            limitReached: 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.'
+            limitReached: 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.',
+            create: 'Створити'
         },
 
         residence_country: {
@@ -1090,7 +1114,12 @@ const uk = {
             gross: 'Брутто',
             gross_label: 'Дохід до податків (брутто)',
             net_label: 'Чистий дохід (після утримань)',
-            employer_note: 'Роботодавець вже сплатив податки з цього доходу.',
+            employer_note: 'Введіть суму, яку ви отримали на руки (чистий дохід після всіх утримань).',
+            employer_withheld_q: 'Роботодавець утримував та перераховував податок?',
+            employer_withheld_amount: 'Сума утриманого роботодавцем податку',
+            employer_withheld_placeholder: '0.00 — якщо точна сума невідома, залиште порожнім',
+            employer_withheld_hint: 'Ця сума відображатиметься у звіті як «Утримано роботодавцем» і НЕ увійде до «Орієнтовний податок до сплати».',
+            employer_no_withholding_hint: 'Якщо роботодавець не утримував податок — вся розрахована сума увійде до «Орієнтовний податок до сплати».',
             tax_withheld_question: 'Податок утримано біля джерела?',
             taxPaid: 'Сплачений/Утриманий податок',
             business_type_label: 'Це оборот чи чистий дохід?',
@@ -1369,12 +1398,21 @@ const uk = {
             retryBackend: 'Повторити серверний розрахунок',
             base: 'база',
             progressive: 'прогресивна',
+            validation: {
+                title: 'Необхідно заповнити обов\'язкові поля',
+                subtitle: 'Перед розрахунком заповніть наступні кроки:',
+                goToStep: 'Заповнити',
+                incomeSourceLabel: 'Джерела доходу',
+                incomeSourceDesc: 'Оберіть хоча б одне джерело доходу для декларування',
+                incomeAmountLabel: 'Суми доходів',
+                incomeAmountDesc: 'Введіть ненульову суму хоча б для одного джерела доходу',
+            },
         }
     },
     home: {
         heroTitle: 'Розрахуйте податки у кілька кліків',
         heroDescription: "Точний розрахунок податкових зобов'язань країн ЄС, швидко і безкоштовно.",
-        startButton: 'Розпочати зараз →',
+        startButton: 'Розпочати зараз',
         howItWorks: 'Дізнатись більше',
         feat1Title: 'Приватно та безпечно',
         feat1Desc: 'Усі розрахунки відбуваються у вашому браузері. Жодні дані не передаються на сервер.',
@@ -1412,8 +1450,10 @@ const uk = {
         taxWithheld: 'Утримано податок',
         taxDue: 'Сума до сплати',
         calcDisclaimer: 'Розрахунок є орієнтовним · дані не залишають браузер',
-        startCalcBtn: 'Розпочати розрахунок →',
+        startCalcBtn: 'Розпочати розрахунок ➤',
         // Features
+        featSectionTitle: 'Надійно, швидко',
+        featSectionTitleAccent: 'та актуально',
         feat1Badge: '100% локально',
         feat2Badge: '≈ 10 хвилин',
         feat3Badge: '6 країн · 2024',
@@ -1729,6 +1769,10 @@ const uk = {
         changingPassword: 'Зберігаємо…',
         googlePasswordSection: 'Пароль',
         googlePasswordHint: 'Вхід через Google — пароль не використовується',
+        themeSection: 'Оформлення',
+        themeLabel: 'Тема інтерфейсу',
+        themeLight: 'Світла',
+        themeDark: 'Темна',
         profileSaved: 'Профіль збережено',
         profileSaveError: 'Не вдалося зберегти',
         passwordChanged: 'Пароль змінено',
@@ -1738,6 +1782,7 @@ const uk = {
         deleted: 'Видалено',
         resendError: 'Помилка',
         atTime: 'о',
+        editButton: 'Редагувати',
     },
 };
 

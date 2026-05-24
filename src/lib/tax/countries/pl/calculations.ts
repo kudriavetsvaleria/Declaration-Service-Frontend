@@ -477,14 +477,17 @@ export function calculateDeductionsPL(profile: TaxProfile, taxableIncome: number
     const donationsDeduction = Math.min(totalDonations, taxableIncome * 0.06);
 
     // Pension IKZE/IKE — annual caps are inflation-indexed (Art. 26 §1 pkt 2b UPDOF).
+    // Tied to projected average monthly salary announced each year by Minister of Finance.
     // 2024: IKZE 9,388.80 PLN (employees) / 14,083.20 PLN (entrepreneurs, 1.5×) / IKE 23,472 PLN.
-    // 2025: IKZE 10,407.60 PLN (employees) / 15,611.40 PLN (entrepreneurs) / IKE 26,019 PLN.
+    // 2025: IKZE 9,925.20 PLN (employees) / 14,887.80 PLN (entrepreneurs) / IKE 24,813 PLN.
+    // 2026: IKZE 10,407.60 PLN (employees) / 15,611.40 PLN (entrepreneurs) / IKE 26,019 PLN.
     const isEntrepreneur = !!profile.plIsEntrepreneur
         || profile.taxRegime === 'FLAT_RATE'
         || profile.taxRegime === 'LUMP_SUM';
-    const ikzeCapBase = (profile.taxYear || 2024) >= 2025 ? 10407.60 : 9388.80;
-    const ikzeCap = isEntrepreneur ? ikzeCapBase * 1.5 : ikzeCapBase;
-    const ikeCap  = (profile.taxYear || 2024) >= 2025 ? 26019   : 23472;
+    const year = profile.taxYear || 2024;
+    const ikzeEmployee = year >= 2026 ? 10407.60 : year === 2025 ? 9925.20 : 9388.80;
+    const ikzeCap = isEntrepreneur ? ikzeEmployee * 1.5 : ikzeEmployee;
+    const ikeCap  = year >= 2026 ? 26019 : year === 2025 ? 24813 : 23472;
     const pensionDeduction = profile.deductions.pension.hasPensionContributions
         ? Math.min(profile.deductions.pension.ikze || 0, ikzeCap) +
           Math.min(profile.deductions.pension.ike  || 0, ikeCap)

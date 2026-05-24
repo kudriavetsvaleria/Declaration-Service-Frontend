@@ -10,12 +10,14 @@ import { ToastProvider } from "./components/ToastProvider";
 import { LanguageProvider } from '@/i18n/LanguageContext';
 import "./index.css";
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "437368046464-ts26mlsshnljpbdjb84b8qcu6hjott5k.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string;
+if (!GOOGLE_CLIENT_ID) {
+  throw new Error(
+    "VITE_GOOGLE_CLIENT_ID is not set. Add it to .env.local (see .env.example)."
+  );
+}
 
-// Initialize theme from localStorage
-const savedTheme = localStorage.getItem("theme") || "dark";
-document.documentElement.setAttribute("data-theme", savedTheme);
-
+// Theme is initialized by useTheme module singleton on first import
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary>

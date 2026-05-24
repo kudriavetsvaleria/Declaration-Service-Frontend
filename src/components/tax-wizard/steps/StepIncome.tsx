@@ -17,7 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 
 const INCOME_CATEGORIES: Array<TaxProfile['incomes'][0]['category']> = [
-    'EMPLOYMENT', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
+    'EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
 ];
 
 const CURRENCIES = ['BGN', 'EUR', 'USD', 'PLN', 'GBP', 'UAH'];
@@ -148,6 +148,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
             ? crypto.randomUUID()
             : `income_${Date.now()}`;
 
+        const monthlyCategories: Array<TaxProfile['incomes'][0]['category']> = ['EMPLOYMENT', 'PENSION'];
+        const defaultPeriod = monthlyCategories.includes(category) ? 'MONTH' : 'YEAR';
+
         setProfile(prev => ({
             ...prev,
             incomes: [
@@ -160,7 +163,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     taxWithheld: 0,
                     hasProofOfTax: false,
                     currency: countryCurrency,
-                    period: 'YEAR', // Default to annual
+                    period: defaultPeriod,
                     monthsActive: 12
                 }
             ]
@@ -672,7 +675,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         <Label className="text-sm font-semibold text-slate-700">{tr('wizard.income.foreignSourceToggle', 'Дохід з іншої країни')}</Label>
                                         <div className="flex items-center space-x-2">
                                             <Switch
-                                                checked={(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase()}
+                                                checked={income.sourceCountry != null && income.sourceCountry.toUpperCase() !== countryCode.toUpperCase()}
                                                 onCheckedChange={(checked) => {
                                                     if (checked) {
                                                         updateIncome(index, 'sourceCountry', '');
@@ -683,13 +686,13 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 id={`foreign-source-${index}`}
                                             />
                                             <Label htmlFor={`foreign-source-${index}`} className="text-sm font-normal text-slate-500">
-                                                {(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase()
+                                                {income.sourceCountry != null && income.sourceCountry.toUpperCase() !== countryCode.toUpperCase()
                                                     ? tr('wizard.income.foreignSourceActive', 'Вказати країну джерела')
                                                     : tr('wizard.income.defaultSourceCountry', `За замовчуванням: ${countryCode}`)}
                                             </Label>
                                         </div>
 
-                                        {(income.sourceCountry || countryCode).toUpperCase() !== countryCode.toUpperCase() && (
+                                        {income.sourceCountry != null && income.sourceCountry.toUpperCase() !== countryCode.toUpperCase() && (
                                             <Input
                                                 value={(income.sourceCountry || '').toUpperCase()}
                                                 onChange={(e) => updateIncome(index, 'sourceCountry', e.target.value.toUpperCase())}
@@ -793,13 +796,6 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 </p>
                                             </div>
                                         )}
-                                        {isEmployerPaid && (
-                                            <div className="mt-2 p-2 bg-blue-50 border border-blue-200 rounded-md">
-                                                <p className="text-xs text-blue-700 font-medium">
-                                                    {t('wizard.income.employer_note') || "Your employer has already paid taxes on this income. Enter your net (take-home) amount."}
-                                                </p>
-                                            </div>
-                                        )}
 
                                         {/* BG PROPERTY_SALE: type + holding period → exemption logic */}
                                         {income.category === 'PROPERTY_SALE' && countryCode === 'BG' && (
@@ -864,35 +860,56 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             </div>
                                         )}
 
-                                        {/* For BUSINESS income - clarify if this is turnover or net income */}
-                                        {income.category === 'BUSINESS' && (
-                                            <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-md animate-in fade-in">
-                                                <Label className="text-xs font-semibold text-amber-900 mb-2 block">
-                                                    {t('wizard.income.business_type_label') || 'Is this turnover or net income?'}
-                                                </Label>
-                                                <div className="space-y-2">
-                                                    <RadioGroup
-                                                        value={income.incomeType || 'GROSS'}
-                                                        onValueChange={(val: 'GROSS' | 'NET') => updateIncome(index, 'incomeType', val)}
-                                                        className="space-y-1"
-                                                    >
-                                                        <div className="flex items-center space-x-2">
-                                                            <RadioGroupItem value="GROSS" id={`business-gross-${index}`} />
-                                                            <Label htmlFor={`business-gross-${index}`} className="text-xs font-normal cursor-pointer">
-                                                                {t('wizard.income.business_gross') || 'Turnover/Revenue (gross sales)'}
-                                                            </Label>
-                                                        </div>
-                                                        <div className="flex items-center space-x-2">
-                                                            <RadioGroupItem value="NET" id={`business-net-${index}`} />
-                                                            <Label htmlFor={`business-net-${index}`} className="text-xs font-normal cursor-pointer">
-                                                                {t('wizard.income.business_net') || 'Net Income (after expenses)'}
-                                                            </Label>
-                                                        </div>
-                                                    </RadioGroup>
-                                                </div>
-                                            </div>
-                                        )}
                                     </div>
+
+                                    {/* Row 2 right: Employer note - only for employer-paid categories */}
+                                    {isEmployerPaid && (
+                                        <div className="space-y-3 border border-slate-200 rounded-md p-3 bg-slate-50">
+                                            <p className="text-xs text-slate-600 font-medium">
+                                                {t('wizard.income.employer_note') || 'Введіть суму, яку ви отримали на руки (чистий дохід після всіх утримань).'}
+                                            </p>
+                                            <div className="flex items-center space-x-2">
+                                                <Switch
+                                                    checked={income.taxWithheld > 0 || income.hasProofOfTax}
+                                                    onCheckedChange={(c) => {
+                                                        if (!c) {
+                                                            updateIncome(index, 'taxWithheld', 0);
+                                                            updateIncome(index, 'hasProofOfTax', false);
+                                                        } else {
+                                                            updateIncome(index, 'hasProofOfTax', true);
+                                                        }
+                                                    }}
+                                                    id={`employer-tax-${index}`}
+                                                />
+                                                <Label htmlFor={`employer-tax-${index}`} className="text-xs cursor-pointer">
+                                                    {t('wizard.income.employer_withheld_q') || 'Роботодавець утримував та перераховував податок?'}
+                                                </Label>
+                                            </div>
+                                            {(income.taxWithheld > 0 || income.hasProofOfTax) ? (
+                                                <div className="pl-3 border-l-2 border-primary space-y-2 animate-in fade-in slide-in-from-top-2">
+                                                    <Label className="text-xs text-slate-600">
+                                                        {t('wizard.income.employer_withheld_amount') || 'Сума утриманого роботодавцем податку'}
+                                                    </Label>
+                                                    <Input
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        value={income.taxWithheld || ''}
+                                                        onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
+                                                        placeholder={t('wizard.income.employer_withheld_placeholder') || '0.00 — якщо точна сума невідома, залиште порожнім'}
+                                                        className="h-9 max-w-xs"
+                                                    />
+                                                    <p className="text-xs text-slate-500">
+                                                        {t('wizard.income.employer_withheld_hint') || 'Ця сума відображатиметься у звіті як «Утримано роботодавцем» і НЕ увійде до «Орієнтовний податок до сплати».'}
+                                                    </p>
+                                                </div>
+                                            ) : (
+                                                <p className="text-xs text-amber-700">
+                                                    {t('wizard.income.employer_no_withholding_hint') || 'Якщо роботодавець не утримував податок — вся розрахована сума увійде до «Орієнтовний податок до сплати».'}
+                                                </p>
+                                            )}
+                                        </div>
+                                    )}
 
                                     {/* Row 3: Tax Section - Only for non-employer-paid categories */}
                                     {canShowTax && (
@@ -934,6 +951,34 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                             value={income.taxWithheld}
                                                             onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
                                                         />
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            {income.category === 'BUSINESS' && (
+                                                <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-md animate-in fade-in">
+                                                    <Label className="text-xs font-semibold text-amber-900 mb-2 block">
+                                                        {t('wizard.income.business_type_label') || 'Is this turnover or net income?'}
+                                                    </Label>
+                                                    <div className="space-y-2">
+                                                        <RadioGroup
+                                                            value={income.incomeType || 'GROSS'}
+                                                            onValueChange={(val: 'GROSS' | 'NET') => updateIncome(index, 'incomeType', val)}
+                                                            className="space-y-1"
+                                                        >
+                                                            <div className="flex items-center space-x-2">
+                                                                <RadioGroupItem value="GROSS" id={`business-gross-${index}`} />
+                                                                <Label htmlFor={`business-gross-${index}`} className="text-xs font-normal cursor-pointer">
+                                                                    {t('wizard.income.business_gross') || 'Turnover/Revenue (gross sales)'}
+                                                                </Label>
+                                                            </div>
+                                                            <div className="flex items-center space-x-2">
+                                                                <RadioGroupItem value="NET" id={`business-net-${index}`} />
+                                                                <Label htmlFor={`business-net-${index}`} className="text-xs font-normal cursor-pointer">
+                                                                    {t('wizard.income.business_net') || 'Net Income (after expenses)'}
+                                                                </Label>
+                                                            </div>
+                                                        </RadioGroup>
                                                     </div>
                                                 </div>
                                             )}

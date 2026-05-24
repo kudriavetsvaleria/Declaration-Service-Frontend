@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
-import { StepProps } from '@/lib/wizard/types';
+import { useTheme } from '@/hooks/useTheme';
+import { StepProps, StepId } from '@/lib/wizard/types';
 import { Badge } from '@/components/ui/badge';
 import { deriveFacts } from '@/lib/tax/facts';
 import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
 import { ObligationResult, ResidenceResult } from '@/lib/tax/types';
 import { TaxCalculationResult } from '@/lib/tax/calculations';
-import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, MapPin, ClipboardList, Download } from 'lucide-react';
+import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, MapPin, ClipboardList, Download, ChevronRight } from 'lucide-react';
 import { calculateTax as calculateTaxBackend } from '@/api/declarations';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -80,6 +81,8 @@ function confidenceLabel(level: string): string {
 
 export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     const { t, language } = useLanguage();
+    const { theme } = useTheme();
+    const isDark = theme === 'dark';
 
     const translateCategory = (cat: string): string => {
         const entry = INCOME_CATEGORY_LABELS[cat];
@@ -158,6 +161,24 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
     const onCalculate = () => { void runCalculation(); };
     const onRetryBackend = () => { void runCalculation(); };
+
+    // ── Pre-calculation validation ─────────────────────────────────────────────
+    type ValidationIssue = { stepId: StepId; label: string; description: string };
+    const validationIssues: ValidationIssue[] = [];
+    if (profile.incomes.length === 0) {
+        validationIssues.push({
+            stepId: 'income_intro',
+            label: t('wizard.summary.validation.incomeSourceLabel') || 'Income Sources',
+            description: t('wizard.summary.validation.incomeSourceDesc') || 'Select at least one income source to declare',
+        });
+    } else if (profile.incomes.every(i => !i.grossAmount || i.grossAmount === 0)) {
+        validationIssues.push({
+            stepId: 'income_list',
+            label: t('wizard.summary.validation.incomeAmountLabel') || 'Income Amounts',
+            description: t('wizard.summary.validation.incomeAmountDesc') || 'Enter a non-zero gross amount for at least one income source',
+        });
+    }
+    const canCalculate = validationIssues.length === 0;
 
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const mainPitForm = obligations.annexes.find(a => a === 'PIT-28' || a === 'PIT-36' || a === 'PIT-37');
@@ -257,15 +278,58 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                     <InputDataTables />
 
                     <div className="flex flex-col items-center pt-4 pb-8 space-y-4">
-                        <div className="flex items-start gap-3 p-4 bg-muted/30 border rounded-md text-sm text-muted-foreground max-w-lg">
-                            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-muted-foreground/60" />
-                            <p>{t('wizard.summary.confirmData') || 'Натискаючи нижче, ви підтверджуєте, що введені дані повні для обраного періоду.'}</p>
-                        </div>
+                        {/* Validation gate */}
+                        {!canCalculate && (
+                            <div className="w-full max-w-lg border border-amber-500/30 bg-amber-500/5 rounded-md overflow-hidden">
+                                <div className="flex items-center gap-2.5 px-4 py-3 border-b border-amber-500/20 bg-amber-500/10">
+                                    <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                                    <div>
+                                        <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                                            {t('wizard.summary.validation.title') || 'Required fields are missing'}
+                                        </p>
+                                        <p className="text-xs text-amber-600/70 dark:text-amber-400/70 mt-0.5">
+                                            {t('wizard.summary.validation.subtitle') || 'Before calculating, complete the following steps:'}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="divide-y divide-amber-500/10">
+                                    {validationIssues.map((issue, idx) => (
+                                        <div key={issue.stepId} className="flex items-center gap-3 px-4 py-3">
+                                            <span className="flex-shrink-0 w-5 h-5 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-500 text-xs font-bold flex items-center justify-center">
+                                                {idx + 1}
+                                            </span>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-sm font-medium text-foreground">{issue.label}</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">{issue.description}</p>
+                                            </div>
+                                            <Button
+                                                variant="ghost"
+                                                size="sm"
+                                                className="shrink-0 h-7 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 hover:bg-amber-500/10"
+                                                onClick={() => onJump && onJump(issue.stepId)}
+                                            >
+                                                {t('wizard.summary.validation.goToStep') || 'Fill in'}
+                                                <ChevronRight className="w-3 h-3 ml-1" />
+                                            </Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Confirmation note — only shown when valid */}
+                        {canCalculate && (
+                            <div className="flex items-start gap-3 p-4 bg-muted/30 border rounded-md text-sm text-muted-foreground max-w-lg">
+                                <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-muted-foreground/60" />
+                                <p>{t('wizard.summary.confirmData') || 'Натискаючи нижче, ви підтверджуєте, що введені дані повні для обраного періоду.'}</p>
+                            </div>
+                        )}
+
                         <Button
                             size="lg"
                             className="px-8 py-6 text-base font-medium"
                             onClick={onCalculate}
-                            disabled={isCalculating}
+                            disabled={isCalculating || !canCalculate}
                         >
                             <Calculator className="w-5 h-5 mr-2" />
                             {isCalculating
@@ -281,35 +345,67 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                 <div className="space-y-5 animate-in slide-in-from-bottom-4 duration-500">
 
                     {/* ══ ZONE 1: Hero result card ════════════════════════════ */}
-                    <div className="rounded-xl border border-slate-700 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white shadow-xl p-6">
+                    <div
+                        className="rounded-xl shadow-xl p-6"
+                        style={{
+                            border: isDark ? '1px solid rgb(51,65,85)' : '1px solid rgba(37,99,235,0.20)',
+                            background: isDark
+                                ? 'linear-gradient(135deg, #0f172a, #1e293b, #0f172a)'
+                                : 'linear-gradient(135deg, #eff6ff, #f8fafc, #eff6ff)',
+                        }}
+                    >
                         {/* Amount */}
-                        <p className="text-xs uppercase tracking-widest text-slate-400 font-semibold text-center mb-3">
+                        <p style={{ color: isDark ? 'rgba(148,163,184,0.80)' : 'rgba(15,23,42,0.45)' }}
+                           className="text-xs uppercase tracking-widest font-semibold text-center mb-3">
                             {t('wizard.summary.estimatedTaxDue') || 'Орієнтовний податок до сплати'}
                         </p>
 
                         <div className="text-center mb-4">
                             <div className="flex items-baseline justify-center gap-2">
-                                <span className="text-4xl font-bold tracking-tight text-white">
+                                <span
+                                    className="text-4xl font-bold tracking-tight"
+                                    style={{ color: isDark ? '#f1f5f9' : '#0f172a' }}
+                                >
                                     {normalizedOverpayment > 0
                                         ? `+${formatAmount(displayAmount(normalizedOverpayment))}`
                                         : formatAmount(displayAmount(normalizedFinalTaxDue))}
                                 </span>
-                                <span className="text-lg text-slate-300 font-medium">{currency}</span>
+                                <span className="text-lg font-medium" style={{ color: isDark ? '#94a3b8' : '#475569' }}>{currency}</span>
                             </div>
                             {normalizedOverpayment > 0 ? (
-                                <p className="text-xs text-slate-400 mt-1">
+                                <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
                                     {t('wizard.summary.taxOverpayment') || 'Переплата — можливе повернення від органу'}
                                 </p>
                             ) : normalizedFinalTaxDue === 0 ? (
-                                <p className="text-xs text-slate-400 mt-1">
+                                <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
                                     {t('wizard.summary.noAdditionalTaxDue') || 'Додатковий податок відсутній'}
                                 </p>
+                            ) : calc.taxPaidBGN > 0 && normalizedFinalTaxDue > 0 ? (
+                                <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
+                                    {language === 'uk' ? 'До самостійної оплати за декларацією' : 'Remaining to pay via declaration'}
+                                </p>
                             ) : calc.earlyFilingDiscount > 0 ? (
-                                <p className="text-xs text-slate-400 mt-1">
+                                <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
                                     {t('wizard.summary.earlyFilingDiscount') || 'Знижка за ранню подачу'}: −{formatAmount(displayAmount(calc.earlyFilingDiscount))} {currency}
                                 </p>
                             ) : null}
                         </div>
+
+                        {calc.taxPaidBGN > 0 && (
+                            <div className="mt-3 pt-3 space-y-1.5"
+                                 style={{ borderTop: isDark ? '1px solid rgb(51,65,85)' : '1px solid rgba(37,99,235,0.15)' }}>
+                                <div className="flex justify-between items-center text-xs"
+                                     style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.55)' }}>
+                                    <span>{language === 'uk' ? 'Загальна сума податків' : 'Total tax calculated'}</span>
+                                    <span className="font-mono">{formatAmount(displayAmount(calc.estimatedTaxBGN))} {currency}</span>
+                                </div>
+                                <div className="flex justify-between items-center text-xs"
+                                     style={{ color: isDark ? '#4ade80' : '#16a34a' }}>
+                                    <span>{language === 'uk' ? 'Вже утримано / сплачено' : 'Already withheld / paid'}</span>
+                                    <span className="font-mono">−{formatAmount(displayAmount(calc.taxPaidBGN))} {currency}</span>
+                                </div>
+                            </div>
+                        )}
 
                     </div>
 

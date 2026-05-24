@@ -1,6 +1,8 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { Language, getTranslation } from './translations';
 import { setCurrentLanguage } from './currentLanguage';
+import { useAuth } from '@/contexts/AuthContext';
+import { getLanguage, setLanguage as setLanguageApi } from '@/api/language';
 
 type LanguageContextType = {
     language: Language;
@@ -11,8 +13,8 @@ type LanguageContextType = {
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
+    const { isAuthenticated } = useAuth();
     const [language, setLanguageState] = useState<Language>(() => {
-        // Get language from localStorage or default to Ukrainian
         const saved = localStorage.getItem('language');
         if (saved && ['en', 'uk'].includes(saved)) {
             return saved as Language;
@@ -20,11 +22,23 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         return 'uk';
     });
 
+    // Sync language from API on login
     useEffect(() => {
-        // Save language preference to localStorage and sync singleton for tax engines
+        if (!isAuthenticated) return;
+        getLanguage().then(code => {
+            if (code && ['en', 'uk'].includes(code) && code !== language) {
+                setLanguageState(code as Language);
+            }
+        });
+    }, [isAuthenticated]);
+
+    useEffect(() => {
         localStorage.setItem('language', language);
         setCurrentLanguage(language);
-    }, [language]);
+        if (isAuthenticated) {
+            setLanguageApi(language).catch(() => {});
+        }
+    }, [language, isAuthenticated]);
 
     const setLanguage = useCallback((lang: Language) => {
         setLanguageState(lang);

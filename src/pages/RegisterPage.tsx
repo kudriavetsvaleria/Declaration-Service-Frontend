@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { useTheme } from '@/hooks/useTheme';
 
 /* ── icons ── */
 const EyeOpen = () => (
@@ -43,31 +44,6 @@ function pwStrength(pw: string) {
   return { score, label: labels[score] || '', color: colors[score] || '#ef4444', checks };
 }
 
-const lbl: React.CSSProperties = {
-  display: 'block', fontSize: 13, fontWeight: 600,
-  color: 'rgba(148,163,184,.8)', marginBottom: 7,
-};
-function inp(err: boolean): React.CSSProperties {
-  return {
-    width: '100%', boxSizing: 'border-box',
-    background: 'rgba(255,255,255,0.05)',
-    border: `1px solid ${err ? 'rgba(239,68,68,.55)' : 'rgba(255,255,255,.10)'}`,
-    borderRadius: 10, color: '#f1f5f9', fontSize: 14, outline: 'none',
-    padding: '9px 14px 9px 42px',
-    transition: 'border-color .2s, box-shadow .2s',
-  };
-}
-const icoWrap: React.CSSProperties = {
-  position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)',
-  color: 'rgba(100,116,139,.6)', pointerEvents: 'none',
-};
-const eyeBtn: React.CSSProperties = {
-  position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
-  background: 'none', border: 'none', cursor: 'pointer',
-  color: 'rgba(100,116,139,.65)', display: 'flex', padding: 2,
-};
-const errTxt: React.CSSProperties = { fontSize: 12, color: '#f87171', marginTop: 5 };
-
 function IcoAt() {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -87,6 +63,8 @@ export function RegisterPage() {
   const { register, googleLogin, isAuthenticated, loading } = useAuth();
   const navigate = useNavigate();
   const { t } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
 
   const [username,        setUsername]        = useState('');
   const [password,        setPassword]        = useState('');
@@ -114,6 +92,105 @@ export function RegisterPage() {
   useEffect(() => {
     if (!loading && isAuthenticated) navigate('/profile');
   }, [loading, isAuthenticated, navigate]);
+
+  const colors = isDark ? {
+    pageBg: '#06101f',
+    blobBlue: 'rgba(37,99,235,.13)',
+    blobGreen: 'rgba(16,185,129,.07)',
+    cardBg: 'rgba(255,255,255,0.032)',
+    cardBorder: 'rgba(255,255,255,0.09)',
+    cardShadow: '0 24px 64px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,0.06)',
+    title: '#f1f5f9',
+    label: 'rgba(148,163,184,.8)',
+    inputBg: 'rgba(255,255,255,0.05)',
+    inputBorder: 'rgba(255,255,255,.10)',
+    inputErrBorder: 'rgba(239,68,68,.55)',
+    inputColor: '#f1f5f9',
+    iconColor: 'rgba(100,116,139,.6)',
+    eyeColor: 'rgba(100,116,139,.65)',
+    errBg: 'rgba(239,68,68,.10)',
+    errBorder: 'rgba(239,68,68,.25)',
+    errText: '#fca5a5',
+    errInline: '#f87171',
+    divider: 'rgba(255,255,255,0.07)',
+    dividerText: 'rgba(148,163,184,.35)',
+    googleBg: 'rgba(255,255,255,0.04)',
+    googleBgHover: 'rgba(255,255,255,0.07)',
+    googleBorder: 'rgba(255,255,255,0.12)',
+    googleText: '#e2e8f0',
+    googleShadow: '0 4px 16px rgba(0,0,0,.3)',
+    linkColor: '#60a5fa',
+    footerText: 'rgba(100,116,139,.65)',
+    hintText: 'rgba(148,163,184,.35)',
+    strengthBarEmpty: 'rgba(255,255,255,0.08)',
+    checkInactive: 'rgba(100,116,139,.55)',
+    matchGreen: '#4ade80',
+  } : {
+    pageBg: 'radial-gradient(ellipse at 12% -10%,rgba(14,165,233,.07) 0%,transparent 60%),radial-gradient(ellipse at 88% 0%,rgba(245,158,11,.05) 0%,transparent 50%),linear-gradient(180deg,#f8fbff 0%,#f8fafc 100%)',
+    blobBlue: 'rgba(37,99,235,.06)',
+    blobGreen: 'rgba(16,185,129,.05)',
+    cardBg: '#ffffff',
+    cardBorder: '#e2e8f0',
+    cardShadow: '0 4px 24px rgba(0,0,0,.07), 0 1px 4px rgba(0,0,0,.04)',
+    title: '#0f172a',
+    label: '#475569',
+    inputBg: '#ffffff',
+    inputBorder: '#e2e8f0',
+    inputErrBorder: 'rgba(239,68,68,.7)',
+    inputColor: '#0f172a',
+    iconColor: '#94a3b8',
+    eyeColor: '#94a3b8',
+    errBg: 'rgba(239,68,68,.06)',
+    errBorder: 'rgba(239,68,68,.2)',
+    errText: '#dc2626',
+    errInline: '#ef4444',
+    divider: '#e2e8f0',
+    dividerText: '#94a3b8',
+    googleBg: '#ffffff',
+    googleBgHover: '#f8fafc',
+    googleBorder: '#e2e8f0',
+    googleText: '#0f172a',
+    googleShadow: '0 4px 12px rgba(0,0,0,.08)',
+    linkColor: '#0056b3',
+    footerText: '#64748b',
+    hintText: '#94a3b8',
+    strengthBarEmpty: '#e2e8f0',
+    checkInactive: '#94a3b8',
+    matchGreen: '#16a34a',
+  };
+
+  const lbl: React.CSSProperties = {
+    display: 'block', fontSize: 13, fontWeight: 600,
+    color: colors.label, marginBottom: 7,
+  };
+
+  function inp(err: boolean): React.CSSProperties {
+    return {
+      width: '100%', boxSizing: 'border-box',
+      background: colors.inputBg,
+      border: `1px solid ${err ? colors.inputErrBorder : colors.inputBorder}`,
+      borderRadius: 10, color: colors.inputColor, fontSize: 14, outline: 'none',
+      padding: '9px 14px 9px 42px',
+      transition: 'border-color .2s, box-shadow .2s',
+    };
+  }
+
+  const icoWrap: React.CSSProperties = {
+    position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)',
+    color: colors.iconColor, pointerEvents: 'none',
+  };
+  const eyeBtn: React.CSSProperties = {
+    position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
+    background: 'none', border: 'none', cursor: 'pointer',
+    color: colors.eyeColor, display: 'flex', padding: 2,
+  };
+  const errTxt: React.CSSProperties = { fontSize: 12, color: colors.errInline, marginTop: 5 };
+
+  const focusStyle = isDark
+    ? `.dsa-inp:focus { border-color:rgba(59,130,246,.65)!important; box-shadow:0 0 0 3px rgba(59,130,246,.13); }
+       .dsa-inp::placeholder { color:rgba(100,116,139,.45); }`
+    : `.dsa-inp:focus { border-color:#0056b3!important; box-shadow:0 0 0 3px rgba(0,86,179,.12); }
+       .dsa-inp::placeholder { color:#94a3b8; }`;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -150,42 +227,42 @@ export function RegisterPage() {
 
   return (
     <div style={{
-      minHeight: '100vh', background: '#06101f',
+      minHeight: '100vh',
+      background: colors.pageBg,
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       padding: '32px 16px',
     }}>
       <style>{`
-        .dsa-inp:focus { border-color:rgba(59,130,246,.65)!important; box-shadow:0 0 0 3px rgba(59,130,246,.13); }
-        .dsa-inp::placeholder { color:rgba(100,116,139,.45); }
+        ${focusStyle}
         @keyframes ds-spin { to { transform:rotate(360deg); } }
         .dsa-btn:hover:not(:disabled) { filter:brightness(1.12); box-shadow:0 6px 22px rgba(59,130,246,.45)!important; }
       `}</style>
 
       <div style={{ position: 'fixed', top: '-20%', left: '-10%', width: 500, height: 500, borderRadius: '50%',
-        background: 'radial-gradient(circle,rgba(37,99,235,.13) 0%,transparent 70%)', pointerEvents: 'none' }}/>
+        background: `radial-gradient(circle,${colors.blobBlue} 0%,transparent 70%)`, pointerEvents: 'none' }}/>
       <div style={{ position: 'fixed', bottom: '-20%', right: '-10%', width: 500, height: 500, borderRadius: '50%',
-        background: 'radial-gradient(circle,rgba(16,185,129,.07) 0%,transparent 70%)', pointerEvents: 'none' }}/>
+        background: `radial-gradient(circle,${colors.blobGreen} 0%,transparent 70%)`, pointerEvents: 'none' }}/>
 
       <div style={{
         width: '100%', maxWidth: 480,
-        background: 'rgba(255,255,255,0.032)',
-        border: '1px solid rgba(255,255,255,0.09)',
-        borderRadius: 20, padding: '40px 36px',
-        backdropFilter: 'blur(24px)',
-        boxShadow: '0 24px 64px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,0.06)',
+        background: colors.cardBg,
+        border: `1px solid ${colors.cardBorder}`,
+        borderRadius: 20, padding: '28px 36px',
+        backdropFilter: isDark ? 'blur(24px)' : undefined,
+        boxShadow: colors.cardShadow,
       }}>
 
         <div style={{ marginBottom: 28, textAlign: 'center' }}>
-          <h1 style={{ fontSize: 26, fontWeight: 800, color: '#f1f5f9', margin: 0, letterSpacing: '-0.025em' }}>
+          <h1 style={{ fontSize: 26, fontWeight: 800, color: colors.title, margin: 0, letterSpacing: '-0.025em' }}>
             {t('auth.registerTitle') || 'Реєстрація'}
           </h1>
         </div>
 
         {serverError && (
           <div style={{
-            background: 'rgba(239,68,68,.10)', border: '1px solid rgba(239,68,68,.25)',
+            background: colors.errBg, border: `1px solid ${colors.errBorder}`,
             borderRadius: 10, padding: '11px 14px', marginBottom: 20,
-            fontSize: 13, color: '#fca5a5', display: 'flex', alignItems: 'center', gap: 8,
+            fontSize: 13, color: colors.errText, display: 'flex', alignItems: 'center', gap: 8,
           }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
@@ -202,14 +279,14 @@ export function RegisterPage() {
             <div style={{ position: 'relative' }}>
               <span style={icoWrap}><IcoAt /></span>
               <input className="dsa-inp" style={inp(!!errs.username)}
-                value={username} placeholder="ivan_koval"
+                value={username} placeholder=""
                 onChange={e => setUsername(e.target.value)} onBlur={() => touch('username')}
                 autoComplete="username" maxLength={30}
               />
             </div>
             {errs.username
               ? <div style={errTxt}>⚠ {errs.username}</div>
-              : <div style={{ fontSize: 11, color: 'rgba(148,163,184,.35)', marginTop: 4 }}>Латиниця, цифри, _ · від 3 до 30 символів</div>
+              : <div style={{ fontSize: 11, color: colors.hintText, marginTop: 4 }}>Латиниця, цифри, _ · від 3 до 30 символів</div>
             }
           </div>
 
@@ -234,19 +311,19 @@ export function RegisterPage() {
                   {[1,2,3,4].map(i => (
                     <div key={i} style={{
                       flex: 1, height: 3, borderRadius: 2,
-                      background: i <= str.score ? str.color : 'rgba(255,255,255,0.08)',
+                      background: i <= str.score ? str.color : colors.strengthBarEmpty,
                       transition: 'background .25s',
                     }}/>
                   ))}
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: 11, color: 'rgba(100,116,139,.65)' }}>Надійність пароля</span>
+                  <span style={{ fontSize: 11, color: colors.hintText }}>Надійність пароля</span>
                   <span style={{ fontSize: 11, fontWeight: 700, color: str.color }}>{str.label}</span>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
                   {str.checks.map(c => (
                     <span key={c.label} style={{ fontSize: 11, display: 'flex', alignItems: 'center', gap: 4,
-                      color: c.ok ? '#4ade80' : 'rgba(100,116,139,.55)' }}>
+                      color: c.ok ? '#4ade80' : colors.checkInactive }}>
                       {c.ok ? <Check /> : <span style={{ opacity: .35 }}>○</span>}
                       {c.label}
                     </span>
@@ -275,7 +352,7 @@ export function RegisterPage() {
             {errs.confirmPassword
               ? <div style={errTxt}>⚠ {errs.confirmPassword}</div>
               : confirmPassword.length > 0 && (
-                  <div style={{ fontSize: 12, color: '#4ade80', marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <div style={{ fontSize: 12, color: colors.matchGreen, marginTop: 5, display: 'flex', alignItems: 'center', gap: 4 }}>
                     <Check /> Паролі співпадають
                   </div>
                 )
@@ -304,9 +381,9 @@ export function RegisterPage() {
 
         {/* Divider */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
-          <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.07)' }}/>
-          <span style={{ fontSize: 12, color: 'rgba(148,163,184,.35)', whiteSpace: 'nowrap' }}>{t('auth.orDivider') || 'або'}</span>
-          <div style={{ flex: 1, height: 1, background: 'rgba(255,255,255,0.07)' }}/>
+          <div style={{ flex: 1, height: 1, background: colors.divider }}/>
+          <span style={{ fontSize: 12, color: colors.dividerText, whiteSpace: 'nowrap' }}>{t('auth.orDivider') || 'або'}</span>
+          <div style={{ flex: 1, height: 1, background: colors.divider }}/>
         </div>
 
         {/* Google button */}
@@ -319,12 +396,12 @@ export function RegisterPage() {
           style={{
             width: '100%', padding: '12px 0',
             display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
-            background: googleHover && !googleLoading ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.04)',
-            border: '1px solid rgba(255,255,255,0.12)',
+            background: googleHover && !googleLoading ? colors.googleBgHover : colors.googleBg,
+            border: `1px solid ${colors.googleBorder}`,
             borderRadius: 11, cursor: googleLoading ? 'not-allowed' : 'pointer',
-            color: '#e2e8f0', fontSize: 14, fontWeight: 600,
+            color: colors.googleText, fontSize: 14, fontWeight: 600,
             transition: 'background .18s, border-color .18s, box-shadow .18s',
-            boxShadow: googleHover && !googleLoading ? '0 4px 16px rgba(0,0,0,.3)' : 'none',
+            boxShadow: googleHover && !googleLoading ? colors.googleShadow : 'none',
             opacity: googleLoading ? 0.7 : 1,
           }}
         >
@@ -340,9 +417,9 @@ export function RegisterPage() {
         </button>
 
         <div style={{ marginTop: 22, textAlign: 'center' }}>
-          <span style={{ fontSize: 13, color: 'rgba(100,116,139,.65)' }}>
+          <span style={{ fontSize: 13, color: colors.footerText }}>
             {t('auth.haveAccount') || 'Вже маєте акаунт?'}{' '}
-            <Link to="/login" style={{ color: '#60a5fa', textDecoration: 'none', fontWeight: 600 }}>
+            <Link to="/login" style={{ color: colors.linkColor, textDecoration: 'none', fontWeight: 600 }}>
               {t('auth.signIn') || 'Увійти'}
             </Link>
           </span>

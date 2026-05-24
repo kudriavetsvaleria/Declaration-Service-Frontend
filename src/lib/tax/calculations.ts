@@ -57,9 +57,14 @@ const INTEREST_TAX_RATE = 0.08;
 
 /**
  * Returns social security insurable income thresholds (monthly, BGN) for the given tax year.
- * From 01.04.2025 both thresholds increased; use the annual weighted average.
+ * From 01.04.2025 both thresholds increased; in 2026 Bulgaria adopted EUR (1 EUR = 1.95583 BGN).
  */
 function getSocialSecurityThresholds(taxYear: number): { min: number; max: number } {
+    if (taxYear >= 2026) {
+        // EUR adopted 01.01.2026 at fixed rate 1 EUR = 1.95583 BGN.
+        // Min: 620.20 EUR × 1.95583 ≈ 1,213 BGN/month; Max: 2,111.64 EUR × 1.95583 ≈ 4,130 BGN/month.
+        return { min: 1213, max: 4130 };
+    }
     if (taxYear === 2025) {
         // Q1 (Jan–Mar): min 933, max 3,750 — Q2–Q4 (Apr–Dec): min 1,077, max 4,130
         return {
@@ -69,6 +74,16 @@ function getSocialSecurityThresholds(taxYear: number): { min: number; max: numbe
     }
     // 2024 and earlier
     return { min: 933, max: 3750 };
+}
+
+/**
+ * Returns the BG dividend tax rate for the given tax year.
+ * Art. 38 §1 ЗДДФЛ: 5% (–2023) → temporarily 10% (2024 profits) → 7% (2025+ profits).
+ */
+function getBgDividendTaxRate(taxYear: number): number {
+    if (taxYear >= 2025) return 0.07;
+    if (taxYear === 2024) return 0.10;
+    return 0.05;
 }
 
 // Categories where user enters NET income (employer pays taxes)
@@ -256,8 +271,9 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         }
     });
 
-    // Dividends: 5% tax rate
-    const dividendTax = dividendIncomeBGN * 0.05;
+    // Dividends: year-dependent rate (5% ≤2023 | 10% 2024 | 7% 2025+)
+    const dividendRate = getBgDividendTaxRate(profile.taxYear);
+    const dividendTax = dividendIncomeBGN * dividendRate;
 
     // Rent: 10% deduction, then 10% tax
     const rentAfterDeduction = rentIncomeBGN * 0.90; // 10% standard deduction
@@ -302,7 +318,7 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         amount: totalTaxableIncomeBGN * TAX_RATE,
         currency: 'BGN'
     });
-    if (dividendTax > 0) breakdown.push({ section: 'tax', label: 'Dividend tax', base: dividendIncomeBGN, rate: 0.05, amount: dividendTax, currency: 'BGN' });
+    if (dividendTax > 0) breakdown.push({ section: 'tax', label: 'Dividend tax', base: dividendIncomeBGN, rate: dividendRate, amount: dividendTax, currency: 'BGN', note: `Rate for tax year ${profile.taxYear}: ${(dividendRate * 100).toFixed(0)}% (Art. 38 §1 ЗДДФЛ).` });
     if (rentTax > 0) breakdown.push({ section: 'tax', label: 'Rent tax', base: rentAfterDeduction, rate: TAX_RATE, amount: rentTax, currency: 'BGN', note: '10% standard rent deduction applied before tax.' });
     if (interestTax > 0) breakdown.push({ section: 'tax', label: 'Interest tax', base: interestIncomeBGN, rate: INTEREST_TAX_RATE, amount: interestTax, currency: 'BGN', note: `Art. 38а ЗДДФЛ: 8% final rate on bank deposit interest (rate effective since 2013; applies to tax year ${profile.taxYear}). No exempt threshold. Verify the current rate at vap.bg or nra.bg before filing.` });
     if (propertySaleTax > 0) breakdown.push({ section: 'tax', label: 'Property sale tax', base: propertySaleIncomeBGN, rate: TAX_RATE, amount: propertySaleTax, currency: 'BGN', note: 'Sales marked as exempt (primary residence >3 yrs or ≤2 properties >5 yrs) are excluded.' });

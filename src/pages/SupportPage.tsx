@@ -1,5 +1,6 @@
 import { BookOpen, ExternalLink, Globe, FileText, ArrowRight, Landmark } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useTheme } from '../hooks/useTheme';
 
 const COUNTRY_COLORS: Record<string, { accent: string; glow: string }> = {
   eu:       { accent: '#818cf8', glow: 'rgba(129,140,248,0.15)' },
@@ -29,6 +30,8 @@ const ARTICLE_GRADIENTS = [
 
 export function SupportPage() {
   const { t } = useLanguage();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
 
   const officialLinks = [
     { key: 'eu',    title: t('resources.linkEU'),        description: t('resources.linkEUDesc'),        icon: Globe,    url: 'https://taxation-customs.ec.europa.eu/index_en',                                  colorKey: 'eu' },
@@ -57,7 +60,7 @@ export function SupportPage() {
   ];
 
   return (
-    <div style={{ background: '#06101f', minHeight: '100vh' }}>
+    <div style={{ background: isDark ? '#06101f' : '#ffffff', minHeight: '100vh' }}>
 
       {/* Hero */}
       <section style={{ position: 'relative', overflow: 'hidden', padding: '80px 0 64px' }}>
@@ -81,12 +84,12 @@ export function SupportPage() {
             fontSize: 'clamp(32px, 4vw, 52px)',
             lineHeight: 1.08,
             letterSpacing: '-0.03em',
-            color: '#f1f5f9',
+            color: isDark ? '#f1f5f9' : '#0f172a',
             margin: '0 0 20px',
           }}>
             {t('resources.title')}
           </h1>
-          <p style={{ fontSize: 17, color: 'rgba(241,245,249,0.50)', maxWidth: 600, margin: '0 auto', lineHeight: 1.7 }}>
+          <p style={{ fontSize: 17, color: isDark ? 'rgba(241,245,249,0.50)' : 'rgba(15,23,42,0.55)', maxWidth: 600, margin: '0 auto', lineHeight: 1.7 }}>
             {t('resources.description')}
           </p>
         </div>
@@ -98,7 +101,7 @@ export function SupportPage() {
         <section style={{ marginBottom: 64 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
             <div style={{ width: 3, height: 24, background: '#3b82f6', borderRadius: 2, flexShrink: 0 }} />
-            <h2 style={{ color: '#f1f5f9', fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
+            <h2 style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
               {t('resources.officialSources')}
             </h2>
           </div>
@@ -117,8 +120,8 @@ export function SupportPage() {
                   className="group"
                 >
                   <div style={{
-                    background: 'rgba(255,255,255,0.035)',
-                    border: '1px solid rgba(255,255,255,0.08)',
+                    background: isDark ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.02)',
+                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
                     borderRadius: 16,
                     padding: '20px',
                     backdropFilter: 'blur(8px)',
@@ -137,7 +140,7 @@ export function SupportPage() {
                     }}
                     onMouseLeave={e => {
                       (e.currentTarget as HTMLDivElement).style.transform = '';
-                      (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.08)';
+                      (e.currentTarget as HTMLDivElement).style.borderColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
                       (e.currentTarget as HTMLDivElement).style.boxShadow = '';
                     }}
                   >
@@ -155,15 +158,15 @@ export function SupportPage() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                         <h3 style={{
-                          color: '#f1f5f9', fontSize: 14, fontWeight: 700, margin: 0, lineHeight: 1.3,
+                          color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 14, fontWeight: 700, margin: 0, lineHeight: 1.3,
                           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                         }}>
                           {link.title}
                         </h3>
-                        <ExternalLink style={{ width: 14, height: 14, color: 'rgba(148,163,184,0.40)', flexShrink: 0, marginTop: 2 }} />
+                        <ExternalLink style={{ width: 14, height: 14, color: isDark ? 'rgba(148,163,184,0.40)' : 'rgba(15,23,42,0.30)', flexShrink: 0, marginTop: 2 }} />
                       </div>
                       <p style={{
-                        color: 'rgba(148,163,184,0.65)', fontSize: 13, margin: 0, lineHeight: 1.55,
+                        color: isDark ? 'rgba(148,163,184,0.65)' : 'rgba(15,23,42,0.50)', fontSize: 13, margin: 0, lineHeight: 1.55,
                         display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
                       }}>
                         {link.description}
@@ -180,7 +183,7 @@ export function SupportPage() {
         <section>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 32 }}>
             <div style={{ width: 3, height: 24, background: '#8b5cf6', borderRadius: 2, flexShrink: 0 }} />
-            <h2 style={{ color: '#f1f5f9', fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
+            <h2 style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: '-0.02em' }}>
               {t('resources.articles')}
             </h2>
           </div>
@@ -196,8 +199,8 @@ export function SupportPage() {
               >
                 <div
                   style={{
-                    background: 'rgba(255,255,255,0.035)',
-                    border: '1px solid rgba(255,255,255,0.08)',
+                    background: isDark ? 'rgba(255,255,255,0.035)' : '#ffffff',
+                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}`,
                     borderRadius: 20,
                     overflow: 'hidden',
                     backdropFilter: 'blur(8px)',
@@ -208,12 +211,12 @@ export function SupportPage() {
                   }}
                   onMouseEnter={e => {
                     (e.currentTarget as HTMLDivElement).style.transform = 'translateY(-4px)';
-                    (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.15)';
-                    (e.currentTarget as HTMLDivElement).style.boxShadow = '0 20px 48px rgba(0,0,0,0.35)';
+                    (e.currentTarget as HTMLDivElement).style.borderColor = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.16)';
+                    (e.currentTarget as HTMLDivElement).style.boxShadow = isDark ? '0 20px 48px rgba(0,0,0,0.35)' : '0 20px 48px rgba(0,0,0,0.10)';
                   }}
                   onMouseLeave={e => {
                     (e.currentTarget as HTMLDivElement).style.transform = '';
-                    (e.currentTarget as HTMLDivElement).style.borderColor = 'rgba(255,255,255,0.08)';
+                    (e.currentTarget as HTMLDivElement).style.borderColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)';
                     (e.currentTarget as HTMLDivElement).style.boxShadow = '';
                   }}
                 >
@@ -257,25 +260,25 @@ export function SupportPage() {
                   {/* Content */}
                   <div style={{ padding: '20px 22px', flex: 1, display: 'flex', flexDirection: 'column' }}>
                     <h3 style={{
-                      color: '#f1f5f9', fontSize: 16, fontWeight: 800,
+                      color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 16, fontWeight: 800,
                       margin: '0 0 10px', letterSpacing: '-0.02em', lineHeight: 1.35,
                     }}>
                       {article.title}
                     </h3>
-                    <p style={{ color: 'rgba(148,163,184,0.70)', fontSize: 13.5, lineHeight: 1.65, margin: '0 0 auto', flex: 1 }}>
+                    <p style={{ color: isDark ? 'rgba(148,163,184,0.70)' : 'rgba(15,23,42,0.50)', fontSize: 13.5, lineHeight: 1.65, margin: '0 0 auto', flex: 1 }}>
                       {article.description}
                     </p>
                     <div style={{
                       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                       marginTop: 16, paddingTop: 14,
-                      borderTop: '1px solid rgba(255,255,255,0.07)',
+                      borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)'}`,
                     }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'rgba(148,163,184,0.55)', fontSize: 12 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: isDark ? 'rgba(148,163,184,0.55)' : 'rgba(15,23,42,0.45)', fontSize: 12 }}>
                         <BookOpen style={{ width: 13, height: 13 }} />
                         {article.readTime} {t('resources.readTime')}
                       </span>
                       <span style={{ color: '#818cf8', fontSize: 12, fontWeight: 700 }}>
-                        {t('resources.readMore')} →
+                        {t('resources.readMore')}
                       </span>
                     </div>
                   </div>

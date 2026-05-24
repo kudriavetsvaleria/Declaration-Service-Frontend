@@ -9,8 +9,6 @@ export type UserDto = {
   role: string;
   emailConfirmed: boolean;
   hasGoogleAuth: boolean;
-  countryCode: string | null;
-  dateOfBirth: string | null;    // "yyyy-MM-dd"
   lastLoginAtUtc: string | null; // ISO 8601
 };
 
@@ -39,8 +37,6 @@ export type ChangePasswordRequest = {
 export type UpdateProfileRequest = {
   firstName: string;
   lastName: string;
-  countryCode?: string | null;
-  dateOfBirth?: string | null; // "yyyy-MM-dd"
 };
 
 export function register(request: RegisterRequest) {

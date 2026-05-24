@@ -88,13 +88,25 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
 
     const currencyBreakdown: Record<string, number> = {};
     const breakdown: CalculationBreakdownItem[] = [];
+    let autoEmployerWithheld = 0;
 
     profile.incomes.forEach((income) => {
         const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive);
         const amountUAH = toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive);
 
         totalIncomeUAH += amountUAH;
-        taxPaidUAH += toUAH(income.taxWithheld || 0, income.currency, income.period, income.monthsActive);
+
+        const isUaEmployerIncome =
+            ['EMPLOYMENT', 'PENSION'].includes(income.category) &&
+            (income.sourceCountry || '').toUpperCase() === 'UA';
+
+        if (income.taxWithheld && income.taxWithheld > 0) {
+            taxPaidUAH += toUAH(income.taxWithheld, income.currency, income.period, income.monthsActive);
+        } else if (isUaEmployerIncome) {
+            const withheld = amountUAH * (UA_TAX_CONFIG.rates.standardPit + militaryLevyRate);
+            taxPaidUAH += withheld;
+            autoEmployerWithheld += withheld;
+        }
 
         if ((income.sourceCountry || '').toUpperCase() === 'UA' && income.taxPaidInUkraine) {
             taxPaidUAH += toUAH(income.taxPaidInUkraine || 0, income.taxPaidInUkraineCurrency || 'UAH');
@@ -196,6 +208,9 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         const remainingTaxUAH = Math.max(0, estimatedTaxUAH - taxPaidUAH);
         const overpayment = Math.max(0, taxPaidUAH - estimatedTaxUAH);
 
+        if (autoEmployerWithheld > 0) {
+            breakdown.push({ section: 'payment', label: 'Утримано роботодавцем (ПДФО + ВЗ)', amount: autoEmployerWithheld, currency: 'UAH', note: 'Розраховано: 18% ПДФО + 5% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.' });
+        }
         breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidUAH, currency: 'UAH' });
         breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxUAH, currency: 'UAH', note: `${fopNote}${overpayment > 0 ? ` Overpayment: ${overpayment.toFixed(2)} UAH.` : ''}` });
 
@@ -279,6 +294,9 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     const remainingTaxUAH = Math.max(0, estimatedTaxUAH - taxPaidUAH);
     const overpayment = Math.max(0, taxPaidUAH - estimatedTaxUAH);
 
+    if (autoEmployerWithheld > 0) {
+        breakdown.push({ section: 'payment', label: 'Утримано роботодавцем (ПДФО + ВЗ)', amount: autoEmployerWithheld, currency: 'UAH', note: 'Розраховано: 18% ПДФО + 5% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.' });
+    }
     breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidUAH, currency: 'UAH' });
     breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxUAH, currency: 'UAH', note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} UAH` : undefined });
 

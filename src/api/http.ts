@@ -134,6 +134,9 @@ async function doRequest<T>(path: string, init?: RequestInit): Promise<T> {
       throw new ApiException(errorMessage, res.status, errorData);
     }
 
+    if (res.status === 204 || res.headers.get('content-length') === '0') {
+      return undefined as T;
+    }
     return (await res.json()) as T;
   } catch (error) {
     if (error instanceof ApiException) throw error;

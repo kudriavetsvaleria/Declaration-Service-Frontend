@@ -9,6 +9,7 @@ import { SupportPage } from './pages/SupportPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { AdminValidationPage } from './pages/AdminValidationPage';
+import { AdminDevicePreviewPage } from './pages/AdminDevicePreviewPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -26,6 +27,7 @@ function App() {
         <Route path="profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="dashboard" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
         <Route path="admin/validation" element={<ProtectedRoute requireAdmin><AdminValidationPage /></ProtectedRoute>} />
+        <Route path="admin/device-preview" element={<ProtectedRoute requireAdmin><AdminDevicePreviewPage /></ProtectedRoute>} />
         <Route path="calculate" element={<TaxQuestionnaire />} />
         <Route path="faq" element={<FAQPage />} />
         <Route path="support" element={<SupportPage />} />

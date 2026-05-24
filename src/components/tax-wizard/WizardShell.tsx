@@ -17,6 +17,9 @@ import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from '
 import { Calculator, ArrowLeft, FlaskConical } from 'lucide-react';
 import { Link, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import type { LocalizedString } from '@/lib/tax/test-registry';
+import { useTheme } from '@/hooks/useTheme';
+import { listDeclarations, createDeclaration, updateDeclaration, deleteDeclaration } from '@/api/declarations';
+import type { DeclarationDto } from '@/api/declarations';
 
 type WizardDraft = {
     id: string;
@@ -28,15 +31,8 @@ type WizardDraft = {
 };
 
 const SESSION_DRAFT_KEY = 'tax_wizard_session_v4';
-const DRAFTS_LIMIT = 5;
-
-function getAccountDraftsKey(userId: string): string {
-    return `tax_wizard_account_${userId}_drafts_v1`;
-}
-
-function createDraftId(): string {
-    return `draft_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-}
+const WIZARD_DRAFTS_CACHE_KEY = (uid: string) => `wizard_drafts_v1_${uid}`;
+const MAX_DRAFTS = 5;
 
 function migrateLegacyCountryCode(countryCode: string): string {
     return (countryCode || '').toUpperCase() === 'CZ' ? 'UA' : countryCode;
@@ -48,6 +44,7 @@ function migrateLegacyStepId(stepId: StepId): StepId {
 }
 
 function migrateLegacyProfile(profile: TaxProfile): TaxProfile {
+    if (!profile || typeof profile !== 'object') return DEFAULT_PROFILE;
     return {
         ...profile,
         residencePeriods: (profile.residencePeriods || []).map((period) => ({
@@ -66,6 +63,27 @@ function migrateLegacyProfile(profile: TaxProfile): TaxProfile {
             taxPaidCountry: migrateLegacyCountryCode(income.taxPaidCountry || '') || undefined
         }))
     };
+}
+
+function declarationToDraft(d: DeclarationDto): WizardDraft | null {
+    if (!d.profileSnapshot) return null;
+    try {
+        const profile = migrateLegacyProfile(JSON.parse(d.profileSnapshot) as TaxProfile);
+        const stepId = d.wizardStepId ? migrateLegacyStepId(d.wizardStepId as StepId) : 'residence_country';
+        const visited: StepId[] = d.visitedSteps
+            ? (JSON.parse(d.visitedSteps) as StepId[]).map(migrateLegacyStepId)
+            : ['residence_country'];
+        return {
+            id: d.id,
+            name: d.name ?? `Чернетка ${new Date(d.updatedAtUtc ?? d.createdAtUtc).toLocaleDateString()}`,
+            profile,
+            currentStepId: stepId,
+            visitedSteps: visited,
+            updatedAt: new Date(d.updatedAtUtc ?? d.createdAtUtc).getTime(),
+        };
+    } catch {
+        return null;
+    }
 }
 
 function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
@@ -89,6 +107,8 @@ type TestCaseState = {
 export function WizardShell() {
     const { t, language } = useLanguage();
     const { isAuthenticated, user } = useAuth();
+    const { theme } = useTheme();
+    const isDark = theme === 'dark';
     const location = useLocation();
     const navigateTo = useNavigate();
     const testCaseState = (location.state as TestCaseState | null) ?? null;
@@ -108,7 +128,14 @@ export function WizardShell() {
     const [sessionHydrated, setSessionHydrated] = useState(false);
     const previousCountryRef = useRef<string>('');
     const skipCountryResetRef = useRef(false);
-    const initialLoadRef = useRef(true); // true = need to load from storage, false = persist mode
+    const initialLoadRef = useRef(true);
+    const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const isSavingRef = useRef(false);
+    const pendingDataRef = useRef<{
+        profile: TaxProfile; currentStepId: StepId; visitedSteps: StepId[];
+        activeDraftId: string | null; hasProgress: boolean; autosaveToAccount: boolean;
+        isAuthenticated: boolean; userId: string | null;
+    } | null>(null);
 
     const hasProgress =
         currentStepId !== 'residence_country' ||
@@ -139,12 +166,13 @@ export function WizardShell() {
         try {
             const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
             if (raw) {
-                const parsed = JSON.parse(raw) as { profile?: TaxProfile; currentStepId?: StepId; visitedSteps?: StepId[] };
+                const parsed = JSON.parse(raw) as { id?: string; profile?: TaxProfile; currentStepId?: StepId; visitedSteps?: StepId[] };
                 if (parsed?.profile) setProfile(migrateLegacyProfile(parsed.profile));
                 if (parsed?.currentStepId) setCurrentStepId(migrateLegacyStepId(parsed.currentStepId));
                 if (Array.isArray(parsed?.visitedSteps) && parsed.visitedSteps.length > 0) {
                     setVisitedSteps(parsed.visitedSteps.map((step) => migrateLegacyStepId(step)));
                 }
+                if (parsed?.id) setActiveDraftId(parsed.id);
             }
         } catch {
             // ignore broken session draft
@@ -153,40 +181,44 @@ export function WizardShell() {
         }
     }, []);
 
-    // Combined load-then-persist effect.
-    // First run per user: reads from localStorage (never wipes).
-    // Every subsequent run: persists current drafts state.
+    // Load drafts from API on login.
     useEffect(() => {
         if (!isAuthenticated || !user?.id) {
-            // Use functional updates so React bails out if value is already equal.
-            // setDrafts([]) would create a NEW [] each time → changes drafts dep → re-triggers this effect → infinite loop!
             setDrafts((prev) => (prev.length === 0 ? prev : []));
             setActiveDraftId((prev) => (prev === null ? prev : null));
             setAutosaveToAccount((prev) => (prev === true ? prev : true));
-            initialLoadRef.current = true; // reset so next login reloads
+            initialLoadRef.current = true;
             return;
         }
+        if (!initialLoadRef.current) return;
+        initialLoadRef.current = false;
 
-        if (initialLoadRef.current) {
-            initialLoadRef.current = false;
-            try {
-                const raw = localStorage.getItem(getAccountDraftsKey(user.id));
-                const parsed = raw ? (JSON.parse(raw) as WizardDraft[]) : [];
-                const migrated = parsed.map((draft) => ({
-                    ...draft,
-                    profile: migrateLegacyProfile(draft.profile)
-                }));
-                const sorted = [...migrated].sort((a, b) => b.updatedAt - a.updatedAt);
-                setDrafts(sorted.slice(0, DRAFTS_LIMIT));
-            } catch {
-                setDrafts((prev) => (prev.length === 0 ? prev : []));
+        // Show cached drafts immediately while API fetches
+        const userId = user.id;
+        // Remove old conflicting cache format (DeclarationDto[] stored under old key)
+        try { localStorage.removeItem(`decl_cache_v1_${userId}`); } catch {}
+        try {
+            const cached = localStorage.getItem(WIZARD_DRAFTS_CACHE_KEY(userId));
+            if (cached) {
+                const parsed = JSON.parse(cached) as WizardDraft[];
+                // Validate each draft has a proper profile object before using
+                const valid = parsed.filter(d => d && d.profile && Array.isArray(d.profile.residencePeriods));
+                if (valid.length > 0) setDrafts(valid);
             }
-            return; // don't persist on initial load — only read
-        }
+        } catch {}
 
-        // Persist on every subsequent drafts change
-        localStorage.setItem(getAccountDraftsKey(user.id), JSON.stringify(drafts.slice(0, DRAFTS_LIMIT)));
-    }, [drafts, isAuthenticated, user?.id]);
+        listDeclarations()
+            .then(items => {
+                const loaded = items
+                    .filter(d => d.status === 'Draft' && d.profileSnapshot)
+                    .map(declarationToDraft)
+                    .filter((d): d is WizardDraft => d !== null)
+                    .sort((a, b) => b.updatedAt - a.updatedAt);
+                setDrafts(loaded);
+                try { localStorage.setItem(WIZARD_DRAFTS_CACHE_KEY(userId), JSON.stringify(loaded)); } catch {}
+            })
+            .catch(() => setDrafts((prev) => (prev.length === 0 ? prev : [])));
+    }, [isAuthenticated, user?.id]);
 
     useEffect(() => {
         setVisitedSteps((prev) => (prev.includes(currentStepId) ? prev : [...prev, currentStepId]));
@@ -225,6 +257,20 @@ export function WizardShell() {
         previousCountryRef.current = selectedCountry;
     }, [selectedCountry, sessionHydrated, t]);
 
+    // Keep ProfilePage's decl_cache in sync so it shows the correct country immediately.
+    useEffect(() => {
+        if (!activeDraftId || !user?.id || !selectedCountry || !sessionHydrated) return;
+        try {
+            const ck = `decl_cache_v1_${user.id}`;
+            const raw = localStorage.getItem(ck);
+            if (!raw) return;
+            const items: Array<{ id: string; countryCode: string; _wizardUpdatedAt?: number }> = JSON.parse(raw);
+            localStorage.setItem(ck, JSON.stringify(
+                items.map(x => x.id === activeDraftId ? { ...x, countryCode: selectedCountry, _wizardUpdatedAt: Date.now() } : x)
+            ));
+        } catch {}
+    }, [selectedCountry, activeDraftId, user?.id, sessionHydrated]);
+
     // Auto-load draft from URL param ?draft=<id> (when navigating from profile cabinet).
     const draftParamLoadedRef = useRef(false);
     useEffect(() => {
@@ -233,7 +279,7 @@ export function WizardShell() {
         if (!draftId || drafts.length === 0) return;
 
         const draft = drafts.find((d) => d.id === draftId);
-        if (!draft) return;
+        if (!draft || !draft.profile) return;
 
         draftParamLoadedRef.current = true;
         skipCountryResetRef.current = true;
@@ -251,7 +297,44 @@ export function WizardShell() {
         toast.success(t('wizard.drafts.loaded') || 'Чернетку завантажено');
     }, [drafts, searchParams]);
 
-    // Autosave session + account draft.
+    // Keep pendingDataRef in sync so unmount-save has fresh values.
+    useEffect(() => {
+        pendingDataRef.current = {
+            profile, currentStepId, visitedSteps, activeDraftId,
+            hasProgress, autosaveToAccount, isAuthenticated, userId: user?.id ?? null,
+        };
+    });
+
+    // Fire an API save with the given snapshot data (fire-and-forget).
+    async function doSave(
+        snap: { profile: TaxProfile; currentStepId: StepId; visitedSteps: StepId[]; activeDraftId: string | null },
+        opts?: { onCreated?: (id: string, name: string) => void }
+    ) {
+        const snapshotStr = JSON.stringify(snap.profile);
+        const visitedStr  = JSON.stringify(snap.visitedSteps);
+        const countryCode = snap.profile.residencePeriods[0]?.country || 'UA';
+        const taxYear     = snap.profile.taxYear || new Date().getFullYear();
+
+        if (snap.activeDraftId) {
+            await updateDeclaration(snap.activeDraftId, {
+                taxYear, countryCode,
+                profileSnapshot: snapshotStr,
+                wizardStepId: snap.currentStepId,
+                visitedSteps: visitedStr,
+            });
+        } else {
+            const autoName = `Чернетка ${new Date().toLocaleDateString()}`;
+            const created  = await createDeclaration({
+                taxYear, countryCode, name: autoName,
+                profileSnapshot: snapshotStr,
+                wizardStepId: snap.currentStepId,
+                visitedSteps: visitedStr,
+            });
+            opts?.onCreated?.(created.id, created.name ?? autoName);
+        }
+    }
+
+    // Autosave: sessionStorage immediately, API debounced 800ms.
     useEffect(() => {
         if (!sessionHydrated) return;
 
@@ -263,41 +346,87 @@ export function WizardShell() {
                 SESSION_DRAFT_KEY,
                 JSON.stringify({ id: activeDraftId, name: activeDraftName, profile, currentStepId, visitedSteps, updatedAt: Date.now() })
             );
-        } catch {
-            // ignore
-        }
+        } catch { /* ignore */ }
 
         if (!isAuthenticated || !user?.id || !hasProgress || !autosaveToAccount) return;
 
-        const now = Date.now();
-
-        if (activeDraftId) {
-            // Update existing draft — setState inside updater is fine here because we call no other setState
-            setDrafts((prev) => {
-                const next = [...prev];
-                const idx = next.findIndex((d) => d.id === activeDraftId);
-                if (idx >= 0) {
-                    next[idx] = { ...next[idx], profile, currentStepId, visitedSteps, updatedAt: now };
-                    return [...next].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
+        const userId = user.id;
+        if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = setTimeout(async () => {
+            if (isSavingRef.current) return;
+            isSavingRef.current = true;
+            try {
+                await doSave({ profile, currentStepId, visitedSteps, activeDraftId }, {
+                    onCreated: (id, name) => {
+                        const newDraft: WizardDraft = {
+                            id, name, profile, currentStepId,
+                            visitedSteps: visitedSteps ?? [], updatedAt: Date.now(),
+                        };
+                        setActiveDraftId(id);
+                        setDrafts(prev => {
+                            const next = [newDraft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt);
+                            try { localStorage.setItem(WIZARD_DRAFTS_CACHE_KEY(userId), JSON.stringify(next)); } catch {}
+                            return next;
+                        });
+                    },
+                });
+                if (activeDraftId) {
+                    setDrafts(prev => {
+                        const next = prev.map(d =>
+                            d.id === activeDraftId
+                                ? { ...d, profile, currentStepId, visitedSteps: visitedSteps ?? [], updatedAt: Date.now() }
+                                : d
+                        ).sort((a, b) => b.updatedAt - a.updatedAt);
+                        try { localStorage.setItem(WIZARD_DRAFTS_CACHE_KEY(userId), JSON.stringify(next)); } catch {}
+                        return next;
+                    });
                 }
-                return prev;
-            });
-            return;
-        }
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                const isLimit = msg.includes('ліміт') || msg.includes('limit') || msg.includes('Досягнуто');
+                if (isLimit) {
+                    toast.error('Досягнуто ліміт 5 чернеток. Видаліть стару декларацію у профілі.', { duration: 6000 });
+                } else {
+                    toast.error(`Автозбереження не вдалося: ${msg}`);
+                }
+            } finally {
+                isSavingRef.current = false;
+            }
+        }, 800);
 
-        // No active draft yet: create one.
-        // IMPORTANT: setActiveDraftId is called OUTSIDE the setDrafts updater to avoid
-        // "setState inside setState updater" which crashes React 19 with "Maximum update depth exceeded".
-        if (drafts.length >= DRAFTS_LIMIT) return;
-        const newId = createDraftId();
-        const autoName = `Чернетка ${new Date().toLocaleDateString()}`;
-        const newDraft: WizardDraft = { id: newId, name: autoName, profile, currentStepId, visitedSteps, updatedAt: now };
-        setActiveDraftId(newId);
-        setDrafts((prev) => {
-            if (prev.length >= DRAFTS_LIMIT) return prev;
-            return [newDraft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT);
-        });
+        return () => {
+            if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+        };
     }, [profile, currentStepId, visitedSteps, sessionHydrated, isAuthenticated, user?.id, activeDraftId, hasProgress, autosaveToAccount]);
+
+    // Save immediately when user navigates away from the wizard.
+    useEffect(() => {
+        return () => {
+            const d = pendingDataRef.current;
+            if (!d || !d.isAuthenticated || !d.userId || !d.hasProgress || !d.autosaveToAccount) return;
+            if (autosaveTimerRef.current) {
+                clearTimeout(autosaveTimerRef.current);
+                autosaveTimerRef.current = null;
+                // Synchronously update ProfilePage's cache before the async save so it
+                // shows the correct country even if reloadDrafts() wins the race.
+                if (d.activeDraftId) {
+                    const newCC = d.profile.residencePeriods[0]?.country || 'UA';
+                    try {
+                        const ck = `decl_cache_v1_${d.userId}`;
+                        const raw = localStorage.getItem(ck);
+                        if (raw) {
+                            const items: Array<{ id: string; countryCode: string; _wizardUpdatedAt?: number }> = JSON.parse(raw);
+                            localStorage.setItem(ck, JSON.stringify(
+                                items.map(x => x.id === d.activeDraftId ? { ...x, countryCode: newCC, _wizardUpdatedAt: Date.now() } : x)
+                            ));
+                        }
+                    } catch {}
+                }
+                doSave({ profile: d.profile, currentStepId: d.currentStepId, visitedSteps: d.visitedSteps, activeDraftId: d.activeDraftId })
+                    .catch(() => {});
+            }
+        };
+    }, []);
 
     const handleLoadDraft = (draftId: string) => {
         if (draftId === '__none') {
@@ -306,7 +435,7 @@ export function WizardShell() {
             return;
         }
         const draft = drafts.find((d) => d.id === draftId);
-        if (!draft) return;
+        if (!draft || !draft.profile) return;
         skipCountryResetRef.current = true;
         setProfile(draft.profile);
         setCurrentStepId(migrateLegacyStepId(draft.currentStepId));
@@ -321,30 +450,51 @@ export function WizardShell() {
     };
 
     const handleCreateDraft = () => {
-        if (drafts.length >= DRAFTS_LIMIT) {
-            toast.error(t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.');
-            return;
-        }
         setCreateValue(`${t('wizard.drafts.manualName') || 'Чернетка'} ${new Date().toLocaleDateString()}`);
         setCreateDialogOpen(true);
     };
 
-    const confirmCreateDraft = () => {
+    const confirmCreateDraft = async () => {
         const trimmed = createValue.trim();
         if (!trimmed) return;
-        const draft: WizardDraft = {
-            id: createDraftId(),
-            name: trimmed,
-            profile,
-            currentStepId,
-            visitedSteps,
-            updatedAt: Date.now()
-        };
-        setDrafts((prev) => [draft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, DRAFTS_LIMIT));
-        setActiveDraftId(draft.id);
-        setAutosaveToAccount(true);
-        setCreateDialogOpen(false);
-        toast.success(t('wizard.drafts.saved') || 'Чернетку збережено');
+        try {
+            // Create a fresh blank declaration — no profile snapshot yet
+            const created = await createDeclaration({
+                taxYear: new Date().getFullYear(),
+                countryCode: 'UA',
+                name: trimmed,
+            });
+
+            // Reset the wizard to a completely clean state
+            skipCountryResetRef.current = true;
+            setProfile(DEFAULT_PROFILE);
+            setCurrentStepId('residence_country');
+            setVisitedSteps(['residence_country']);
+            setActiveDraftId(created.id);
+            setAutosaveToAccount(true);
+            try { sessionStorage.removeItem(SESSION_DRAFT_KEY); } catch {}
+
+            const newDraft: WizardDraft = {
+                id: created.id,
+                name: created.name ?? trimmed,
+                profile: DEFAULT_PROFILE,
+                currentStepId: 'residence_country',
+                visitedSteps: ['residence_country'],
+                updatedAt: Date.now(),
+            };
+            setDrafts(prev => [newDraft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt));
+            setCreateDialogOpen(false);
+            toast.success(t('wizard.drafts.created') || 'Нову чернетку створено');
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            const isLimit = msg.includes('ліміт') || msg.includes('Досягнуто');
+            if (isLimit) {
+                toast.error('Досягнуто ліміт 5 чернеток. Видаліть стару у профілі.', { duration: 6000 });
+            } else {
+                toast.error(t('wizard.drafts.saveError') || 'Не вдалося зберегти чернетку');
+            }
+            setCreateDialogOpen(false);
+        }
     };
 
     const handleRenameDraft = () => {
@@ -355,11 +505,22 @@ export function WizardShell() {
         setRenameDialogOpen(true);
     };
 
-    const confirmRenameDraft = () => {
+    const confirmRenameDraft = async () => {
         const trimmed = renameValue.trim();
-        if (!trimmed) return;
-        setDrafts((prev) => prev.map((d) => (d.id === activeDraftId ? { ...d, name: trimmed } : d)));
-        setRenameDialogOpen(false);
+        if (!trimmed || !activeDraftId) return;
+        try {
+            const existing = drafts.find(d => d.id === activeDraftId);
+            if (!existing) return;
+            await updateDeclaration(activeDraftId, {
+                taxYear: existing.profile.taxYear || new Date().getFullYear(),
+                countryCode: existing.profile.residencePeriods[0]?.country || 'UA',
+                name: trimmed,
+            });
+            setDrafts(prev => prev.map(d => d.id === activeDraftId ? { ...d, name: trimmed } : d));
+            setRenameDialogOpen(false);
+        } catch {
+            toast.error(t('wizard.drafts.saveError') || 'Не вдалося перейменувати чернетку');
+        }
     };
 
     const handleDeleteDraft = () => {
@@ -367,12 +528,22 @@ export function WizardShell() {
         setDeleteConfirmOpen(true);
     };
 
-    const confirmDeleteDraft = () => {
-        setDrafts((prev) => prev.filter((d) => d.id !== activeDraftId));
-        setActiveDraftId(null);
-        setAutosaveToAccount(false);
-        setDeleteConfirmOpen(false);
-        toast.success(t('wizard.drafts.deleted') || 'Чернетку видалено');
+    const confirmDeleteDraft = async () => {
+        if (!activeDraftId) return;
+        try {
+            await deleteDeclaration(activeDraftId);
+            setDrafts(prev => prev.filter(d => d.id !== activeDraftId));
+            setActiveDraftId(null);
+            setAutosaveToAccount(false);
+            setProfile(DEFAULT_PROFILE);
+            setCurrentStepId('residence_country');
+            setVisitedSteps(['residence_country']);
+            setDeleteConfirmOpen(false);
+            toast.success(t('wizard.drafts.deleted') || 'Чернетку видалено');
+        } catch {
+            toast.error(t('wizard.drafts.deleteError') || 'Не вдалося видалити чернетку');
+            setDeleteConfirmOpen(false);
+        }
     };
 
     // Derived state
@@ -479,52 +650,54 @@ export function WizardShell() {
                 <div className="ds-wiz-drafts">
                     <div className="ds-wiz-drafts-label">
                         <span>{t('wizard.drafts.count') || 'Чернетки'}</span>
-                        <span style={{ color: 'rgba(148,163,184,0.50)' }}>{drafts.length}/{DRAFTS_LIMIT}</span>
+                        <span style={{ color: 'rgba(148,163,184,0.50)' }}>{drafts.length}</span>
                     </div>
-                    <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
-                        <SelectTrigger
-                            style={{
-                                background: 'rgba(255,255,255,0.04)',
-                                border: '1px solid rgba(255,255,255,0.08)',
-                                height: 34,
-                                fontSize: 12,
-                                color: '#e2e8f0',
-                                borderRadius: 8,
-                            }}
-                        >
-                            <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="__none">{t('wizard.drafts.currentSession') || 'Поточна сесія'}</SelectItem>
-                            {drafts.map((d) => (
-                                <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
-                    <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
-                        <button
-                            className="ds-wiz-draft-btn"
-                            style={{ flex: 1 }}
-                            onClick={handleCreateDraft}
-                            disabled={drafts.length >= DRAFTS_LIMIT}
-                            title={drafts.length >= DRAFTS_LIMIT ? (t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.') : undefined}
-                        >
-                            + {t('wizard.drafts.new') || 'Нова'}
-                        </button>
-                        <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft} title={t('wizard.drafts.rename') || 'Перейменувати'}>
+                    <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
+                        <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
+                            <SelectTrigger
+                                style={{
+                                    background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
+                                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.10)'}`,
+                                    height: 34,
+                                    fontSize: 12,
+                                    color: isDark ? '#e2e8f0' : '#0f172a',
+                                    borderRadius: 8,
+                                }}
+                            >
+                                <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="__none">{t('wizard.drafts.currentSession') || 'Поточна сесія'}</SelectItem>
+                                {drafts.map((d) => (
+                                    <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft} title={t('wizard.drafts.rename') || 'Перейменувати'}
+                            style={{ width: 34, height: 34, padding: 0, flexShrink: 0 }}>
                             ✎
                         </button>
-                        <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft} title={t('wizard.drafts.delete') || 'Видалити'}>
-                            ✕
+                        <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft} title={t('wizard.drafts.delete') || 'Видалити'}
+                            style={{ width: 34, height: 34, padding: 0, flexShrink: 0 }}>
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                            </svg>
                         </button>
                     </div>
+                    <button
+                        className="ds-wiz-draft-btn"
+                        style={{ display: 'flex', width: '100%', marginTop: 7, justifyContent: 'center', fontSize: 12 }}
+                        onClick={handleCreateDraft}
+                    >
+                        + {t('wizard.drafts.create') || 'Створити'}
+                    </button>
                 </div>
             )}
         </>
     );
 
     return (
-        <div className="dark ds-wiz-shell">
+        <div className="ds-wiz-shell">
             {/* Ambient background glows */}
             <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0, overflow: 'hidden' }}>
                 <div style={{
@@ -564,7 +737,7 @@ export function WizardShell() {
                         <div className="ds-wiz-sidebar-icon">
                             <Calculator size={13} />
                         </div>
-                        <span style={{ fontSize: 14, fontWeight: 700, color: '#f1f5f9' }}>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: isDark ? '#f1f5f9' : '#0f172a' }}>
                             {t('wizard.taxWizard') || 'Податковий майстер'}
                         </span>
                     </div>
@@ -583,9 +756,9 @@ export function WizardShell() {
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
                                 <SelectTrigger style={{
-                                    flex: 1, background: 'rgba(255,255,255,0.04)',
-                                    border: '1px solid rgba(255,255,255,0.08)',
-                                    height: 32, fontSize: 12, color: '#e2e8f0', borderRadius: 8,
+                                    flex: 1, background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
+                                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.10)'}`,
+                                    height: 32, fontSize: 12, color: isDark ? '#e2e8f0' : '#0f172a', borderRadius: 8,
                                 }}>
                                     <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
                                 </SelectTrigger>
@@ -596,15 +769,25 @@ export function WizardShell() {
                                     ))}
                                 </SelectContent>
                             </Select>
-                            <button
-                                className="ds-wiz-draft-btn"
-                                onClick={handleCreateDraft}
-                                disabled={drafts.length >= DRAFTS_LIMIT}
-                                title={drafts.length >= DRAFTS_LIMIT ? (t('wizard.drafts.limitReached') || 'Досягнуто ліміту 5 чернеток. Видаліть одну, щоб створити нову.') : undefined}
-                            >+</button>
-                            <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft}>✎</button>
-                            <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft}>✕</button>
+                            <button className="ds-wiz-draft-btn" disabled={!activeDraftId} onClick={handleRenameDraft}
+                                style={{ width: 32, height: 32, padding: 0, flexShrink: 0 }}>✎</button>
+                            <button className="ds-wiz-draft-btn ds-wiz-draft-btn--danger" disabled={!activeDraftId} onClick={handleDeleteDraft}
+                                style={{ width: 32, height: 32, padding: 0, flexShrink: 0 }}>
+                                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <polyline points="3 6 5 6 21 6"/>
+                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                                    <path d="M10 11v6"/><path d="M14 11v6"/>
+                                    <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                                </svg>
+                            </button>
                         </div>
+                        <button
+                            className="ds-wiz-draft-btn"
+                            style={{ display: 'flex', width: '100%', marginTop: 6, justifyContent: 'center', fontSize: 12 }}
+                            onClick={handleCreateDraft}
+                        >
+                            + {t('wizard.drafts.create') || 'Створити'}
+                        </button>
                     </div>
                 )}
 
@@ -613,16 +796,16 @@ export function WizardShell() {
                     <div style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                         gap: 12, padding: '10px 20px',
-                        background: 'rgba(99,102,241,0.12)',
-                        borderBottom: '1px solid rgba(99,102,241,0.25)',
+                        background: isDark ? 'rgba(99,102,241,0.12)' : 'rgba(99,102,241,0.07)',
+                        borderBottom: isDark ? '1px solid rgba(99,102,241,0.25)' : '1px solid rgba(99,102,241,0.20)',
                         flexWrap: 'wrap',
                     }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <FlaskConical size={15} style={{ color: 'rgba(129,140,248,0.9)', flexShrink: 0 }} />
-                            <span style={{ fontSize: 13, color: 'rgba(199,210,254,0.9)', fontWeight: 600 }}>
+                            <FlaskConical size={15} style={{ color: isDark ? 'rgba(129,140,248,0.9)' : '#4f46e5', flexShrink: 0 }} />
+                            <span style={{ fontSize: 13, color: isDark ? 'rgba(199,210,254,0.9)' : '#3730a3', fontWeight: 600 }}>
                                 {language === 'uk' ? 'Режим перевірки тест-кейса' : 'Test case review mode'}
                                 {testCaseState.testCaseTitle && (
-                                    <span style={{ fontWeight: 400, color: 'rgba(199,210,254,0.65)', marginLeft: 6 }}>
+                                    <span style={{ fontWeight: 400, color: isDark ? 'rgba(199,210,254,0.65)' : 'rgba(55,48,163,0.70)', marginLeft: 6 }}>
                                         — {typeof testCaseState.testCaseTitle === 'string'
                                             ? testCaseState.testCaseTitle
                                             : (testCaseState.testCaseTitle as LocalizedString)[language as keyof LocalizedString]
@@ -635,9 +818,9 @@ export function WizardShell() {
                             onClick={() => navigateTo('/admin/validation')}
                             style={{
                                 padding: '5px 14px', borderRadius: 8, fontSize: 12, cursor: 'pointer',
-                                background: 'rgba(99,102,241,0.18)',
-                                border: '1px solid rgba(99,102,241,0.35)',
-                                color: '#a5b4fc',
+                                background: isDark ? 'rgba(99,102,241,0.18)' : 'rgba(99,102,241,0.10)',
+                                border: isDark ? '1px solid rgba(99,102,241,0.35)' : '1px solid rgba(99,102,241,0.30)',
+                                color: isDark ? '#a5b4fc' : '#4338ca',
                                 fontWeight: 600,
                             }}
                         >
@@ -705,7 +888,7 @@ export function WizardShell() {
                                     display: 'flex', alignItems: 'center', gap: 8,
                                 }}
                             >
-                                {t('common.next') || 'Далі'} →
+                                {t('common.next') || 'Далі'}
                             </button>
                         )}
                     </div>
@@ -718,9 +901,9 @@ export function WizardShell() {
                     <div style={{
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         marginBottom: 20, paddingBottom: 16,
-                        borderBottom: '1px solid rgba(255,255,255,0.06)',
+                        borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)'}`,
                     }}>
-                        <h2 style={{ fontSize: 15, fontWeight: 800, color: '#f1f5f9', margin: 0 }}>
+                        <h2 style={{ fontSize: 15, fontWeight: 800, color: isDark ? '#f1f5f9' : '#0f172a', margin: 0 }}>
                             {t('wizard.progress') || 'Прогрес'}
                         </h2>
                         <button
@@ -749,14 +932,14 @@ export function WizardShell() {
             {/* Create draft dialog */}
             <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
                 <DialogContent style={{
-                    background: 'rgb(8, 16, 36)',
-                    border: '1px solid rgba(255,255,255,0.10)',
+                    background: isDark ? 'rgb(8, 16, 36)' : '#ffffff',
+                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
                     borderRadius: 16,
-                    color: '#f1f5f9',
+                    color: isDark ? '#f1f5f9' : '#0f172a',
                     maxWidth: 400,
                 }}>
                     <DialogHeader>
-                        <DialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+                        <DialogTitle style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 16, fontWeight: 700 }}>
                             {t('wizard.drafts.namePrompt') || 'Назва чернетки'}
                         </DialogTitle>
                     </DialogHeader>
@@ -767,18 +950,18 @@ export function WizardShell() {
                         autoFocus
                         style={{
                             width: '100%', padding: '8px 12px',
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.12)',
-                            borderRadius: 8, color: '#f1f5f9',
+                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
+                            borderRadius: 8, color: isDark ? '#f1f5f9' : '#0f172a',
                             fontSize: 13, outline: 'none',
                         }}
                     />
                     <DialogFooter>
                         <button onClick={() => setCreateDialogOpen(false)} style={{
                             padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.10)',
-                            color: '#e2e8f0',
+                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
+                            color: isDark ? '#e2e8f0' : '#0f172a',
                         }}>
                             {t('common.cancel') || 'Скасувати'}
                         </button>
@@ -798,14 +981,14 @@ export function WizardShell() {
             {/* Rename draft dialog */}
             <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>
                 <DialogContent style={{
-                    background: 'rgb(8, 16, 36)',
-                    border: '1px solid rgba(255,255,255,0.10)',
+                    background: isDark ? 'rgb(8, 16, 36)' : '#ffffff',
+                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
                     borderRadius: 16,
-                    color: '#f1f5f9',
+                    color: isDark ? '#f1f5f9' : '#0f172a',
                     maxWidth: 400,
                 }}>
                     <DialogHeader>
-                        <DialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+                        <DialogTitle style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 16, fontWeight: 700 }}>
                             {t('wizard.drafts.renamePrompt') || 'Нова назва чернетки'}
                         </DialogTitle>
                     </DialogHeader>
@@ -816,18 +999,18 @@ export function WizardShell() {
                         autoFocus
                         style={{
                             width: '100%', padding: '8px 12px',
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.12)',
-                            borderRadius: 8, color: '#f1f5f9',
+                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
+                            borderRadius: 8, color: isDark ? '#f1f5f9' : '#0f172a',
                             fontSize: 13, outline: 'none',
                         }}
                     />
                     <DialogFooter>
                         <button onClick={() => setRenameDialogOpen(false)} style={{
                             padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.10)',
-                            color: '#e2e8f0',
+                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
+                            color: isDark ? '#e2e8f0' : '#0f172a',
                         }}>
                             {t('common.cancel') || 'Скасувати'}
                         </button>
@@ -847,25 +1030,25 @@ export function WizardShell() {
             {/* Delete draft confirmation dialog */}
             <AlertDialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
                 <AlertDialogContent style={{
-                    background: 'rgb(8, 16, 36)',
-                    border: '1px solid rgba(255,255,255,0.10)',
+                    background: isDark ? 'rgb(8, 16, 36)' : '#ffffff',
+                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
                     borderRadius: 16,
-                    color: '#f1f5f9',
+                    color: isDark ? '#f1f5f9' : '#0f172a',
                     maxWidth: 400,
                 }}>
                     <AlertDialogHeader>
-                        <AlertDialogTitle style={{ color: '#f1f5f9', fontSize: 16, fontWeight: 700 }}>
+                        <AlertDialogTitle style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 16, fontWeight: 700 }}>
                             {t('wizard.drafts.deleteConfirm') || 'Видалити чернетку?'}
                         </AlertDialogTitle>
-                        <AlertDialogDescription style={{ color: 'rgba(148,163,184,0.75)', fontSize: 13 }}>
+                        <AlertDialogDescription style={{ color: isDark ? 'rgba(148,163,184,0.75)' : '#64748b', fontSize: 13 }}>
                             «{drafts.find(d => d.id === activeDraftId)?.name}»
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel style={{
-                            background: 'rgba(255,255,255,0.06)',
-                            border: '1px solid rgba(255,255,255,0.10)',
-                            color: '#e2e8f0',
+                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
+                            color: isDark ? '#e2e8f0' : '#0f172a',
                             borderRadius: 8,
                             fontSize: 13,
                         }}>

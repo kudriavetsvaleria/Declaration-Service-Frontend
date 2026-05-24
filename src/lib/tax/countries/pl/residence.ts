@@ -47,8 +47,11 @@ export function determineResidencePL(profile: TaxProfile, _facts: TaxFacts): Res
         };
     } 
     
-    if (profile.centerOfVitalInterests === 'ABROAD') {
-        reasons.push(`Physical presence < ${daysThreshold} days and Center of Vital Interests is abroad.`);
+    if (profile.centerOfVitalInterests && profile.centerOfVitalInterests !== 'PL') {
+        const location = profile.centerOfVitalInterests === 'ABROAD'
+            ? 'abroad'
+            : `in ${profile.centerOfVitalInterests}`;
+        reasons.push(`Physical presence < ${daysThreshold} days and Center of Vital Interests is ${location}.`);
         return {
             status: 'NON_RESIDENT',
             confidence: 'MEDIUM',

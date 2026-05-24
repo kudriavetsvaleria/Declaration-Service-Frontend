@@ -1,6 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
+import { useTheme } from '../hooks/useTheme';
+import '../ds-home.css';
 
 // ── Comet signal animated with rAF (avoids SMIL reliability issues in React) ──
 const SignalComet: React.FC<{
@@ -125,6 +127,8 @@ const NODE_POS = [
 export function HomePage() {
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
   const onStart = () => navigate('/calculate');
 
   // Translated country data — computed inside component so t() is available
@@ -153,6 +157,16 @@ export function HomePage() {
     { flag: '🇺🇦', country: t('countryNames.UA') || 'Ukraine',  tax: 'ПДФО', currency: 'UAH', eurRate: 0.022,
       refund: 5040,  income: 280000, withheld: 55440, due: 50400 },
   ], [t]);
+
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 400);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const scrollToTop = useCallback(() => window.scrollTo({ top: 0, behavior: 'smooth' }), []);
 
   const [selectedCode, setSelectedCode] = useState('PL');
   const [animating, setAnimating] = useState(false);
@@ -234,7 +248,7 @@ export function HomePage() {
 
             <div className="ds-hero-ctas">
               <button className="ds-btn-primary" onClick={() => navigate('/register')}>
-                {t('auth.registerTitle') || 'Створити акаунт'} →
+                {t('auth.registerTitle') || 'Створити акаунт'} ➤
               </button>
               <button className="ds-btn-ghost" onClick={() => document.getElementById('how')?.scrollIntoView({ behavior: 'smooth' })}>
                 {t('home.howItWorks')}
@@ -289,7 +303,7 @@ export function HomePage() {
                 {HERO_CARDS.map((_, i) => (
                   <button key={i} onClick={() => { setCardVisible(false); setTimeout(() => { setCardIdx(i); setCardVisible(true); }, 320); }}
                     style={{ width: i === cardIdx ? 20 : 7, height: 7, borderRadius: 4, border: 'none', cursor: 'pointer',
-                      background: i === cardIdx ? '#3b82f6' : 'rgba(255,255,255,0.18)',
+                      background: i === cardIdx ? '#3b82f6' : (isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.15)'),
                       padding: 0, transition: 'all 0.3s ease' }} />
                 ))}
               </div>
@@ -309,7 +323,7 @@ export function HomePage() {
         {/* heading — inside container */}
         <div className="ds-container">
           <div style={{ textAlign: 'center', marginBottom: 64 }}>
-            <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.2vw,48px)', color: '#f1f5f9', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
+            <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.5vw,56px)', color: isDark ? '#f1f5f9' : 'var(--foreground)', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
               {t('home.howTitle')}&nbsp;
               <span style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
                 {t('home.howTitleAccent')}
@@ -320,11 +334,11 @@ export function HomePage() {
 
         {/* steps grid */}
         <div style={{ padding: '0 clamp(16px, 4vw, 64px)' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 2, background: 'rgba(255,255,255,0.07)', borderRadius: 20, overflow: 'hidden' }}>
+          <div className="ds-steps-grid-inner" style={{ background: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)' }}>
 
             {/* ── step 1 ── */}
-            <div style={{ background: '#070e1d', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: 'rgba(255,255,255,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>01</span>
+            <div style={{ background: isDark ? '#070e1d' : 'var(--card)', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>01</span>
               <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24, color: '#3b82f6', flexShrink: 0 }}>
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"/>
@@ -332,13 +346,13 @@ export function HomePage() {
                   <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
                 </svg>
               </div>
-              <h3 style={{ fontSize: 'clamp(16px,1.4vw,20px)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep1Title')}</h3>
-              <p style={{ fontSize: 'clamp(13px,1.1vw,15px)', color: 'rgba(148,163,184,0.7)', margin: 0, lineHeight: 1.7, maxWidth: 280 }}>{t('home.howStep1Desc')}</p>
+              <h3 style={{ fontSize: 'clamp(16px,1.6vw,24px)', fontWeight: 700, color: isDark ? '#f1f5f9' : 'var(--foreground)', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep1Title')}</h3>
+              <p style={{ fontSize: 'clamp(13px,1.15vw,17px)', color: isDark ? 'rgba(148,163,184,0.7)' : 'rgba(100,116,139,0.8)', margin: 0, lineHeight: 1.7, maxWidth: 300 }}>{t('home.howStep1Desc')}</p>
             </div>
 
             {/* ── step 2 ── */}
-            <div style={{ background: '#070e1d', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: 'rgba(255,255,255,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>02</span>
+            <div style={{ background: isDark ? '#070e1d' : 'var(--card)', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>02</span>
               <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(99,102,241,0.12)', border: '1px solid rgba(99,102,241,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24, color: '#818cf8', flexShrink: 0 }}>
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
@@ -347,21 +361,21 @@ export function HomePage() {
                   <line x1="8" y1="17" x2="13" y2="17"/>
                 </svg>
               </div>
-              <h3 style={{ fontSize: 'clamp(16px,1.4vw,20px)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep2Title')}</h3>
-              <p style={{ fontSize: 'clamp(13px,1.1vw,15px)', color: 'rgba(148,163,184,0.7)', margin: 0, lineHeight: 1.7, maxWidth: 280 }}>{t('home.howStep2Desc')}</p>
+              <h3 style={{ fontSize: 'clamp(16px,1.6vw,24px)', fontWeight: 700, color: isDark ? '#f1f5f9' : 'var(--foreground)', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep2Title')}</h3>
+              <p style={{ fontSize: 'clamp(13px,1.15vw,17px)', color: isDark ? 'rgba(148,163,184,0.7)' : 'rgba(100,116,139,0.8)', margin: 0, lineHeight: 1.7, maxWidth: 300 }}>{t('home.howStep2Desc')}</p>
             </div>
 
             {/* ── step 3 ── */}
-            <div style={{ background: '#070e1d', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: 'rgba(255,255,255,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>03</span>
+            <div style={{ background: isDark ? '#070e1d' : 'var(--card)', padding: 'clamp(52px,5vw,80px) clamp(36px,4vw,72px)', position: 'relative', overflow: 'hidden', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+              <span style={{ position: 'absolute', top: -14, right: 16, fontSize: 'clamp(90px,9vw,130px)', fontWeight: 900, color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)', lineHeight: 1, userSelect: 'none', pointerEvents: 'none' }}>03</span>
               <div style={{ width: 56, height: 56, borderRadius: 16, background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 24, color: '#34d399', flexShrink: 0 }}>
                 <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
                   <polyline points="22 4 12 14.01 9 11.01"/>
                 </svg>
               </div>
-              <h3 style={{ fontSize: 'clamp(16px,1.4vw,20px)', fontWeight: 700, color: '#f1f5f9', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep3Title')}</h3>
-              <p style={{ fontSize: 'clamp(13px,1.1vw,15px)', color: 'rgba(148,163,184,0.7)', margin: 0, lineHeight: 1.7, maxWidth: 280 }}>{t('home.howStep3Desc')}</p>
+              <h3 style={{ fontSize: 'clamp(16px,1.6vw,24px)', fontWeight: 700, color: isDark ? '#f1f5f9' : 'var(--foreground)', margin: '0 0 12px', letterSpacing: '-0.015em' }}>{t('home.howStep3Title')}</h3>
+              <p style={{ fontSize: 'clamp(13px,1.15vw,17px)', color: isDark ? 'rgba(148,163,184,0.7)' : 'rgba(100,116,139,0.8)', margin: 0, lineHeight: 1.7, maxWidth: 300 }}>{t('home.howStep3Desc')}</p>
             </div>
 
           </div>
@@ -388,11 +402,11 @@ export function HomePage() {
                   </defs>
 
                   {/* Outer decorative ring */}
-                  <circle cx="200" cy="200" r="176" stroke="rgba(255,255,255,0.05)" strokeWidth="0.6"/>
+                  <circle cx="200" cy="200" r="176" stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.18)"} strokeWidth="0.6"/>
                   {/* Main outer ring */}
-                  <circle cx="200" cy="200" r="160" stroke="rgba(255,255,255,0.18)" strokeWidth="1"/>
+                  <circle cx="200" cy="200" r="160" stroke={isDark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.45)"} strokeWidth="1"/>
                   {/* Mid ring — subtle depth */}
-                  <circle cx="200" cy="200" r="108" stroke="rgba(255,255,255,0.07)" strokeWidth="0.6" strokeDasharray="4 8"/>
+                  <circle cx="200" cy="200" r="108" stroke={isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.20)"} strokeWidth="0.6" strokeDasharray="4 8"/>
 
                   {/* Major tick marks at node positions */}
                   {COUNTRIES.map((_, i) => {
@@ -401,7 +415,7 @@ export function HomePage() {
                       <line key={'tick-major-' + i}
                         x1={200 + 153 * Math.cos(a)} y1={200 + 153 * Math.sin(a)}
                         x2={200 + 168 * Math.cos(a)} y2={200 + 168 * Math.sin(a)}
-                        stroke="rgba(255,255,255,0.38)" strokeWidth="1.2"
+                        stroke={isDark ? "rgba(255,255,255,0.38)" : "rgba(0,0,0,0.55)"} strokeWidth="1.2"
                       />
                     );
                   })}
@@ -412,7 +426,7 @@ export function HomePage() {
                       <line key={'tick-minor-' + i}
                         x1={200 + 157 * Math.cos(a)} y1={200 + 157 * Math.sin(a)}
                         x2={200 + 164 * Math.cos(a)} y2={200 + 164 * Math.sin(a)}
-                        stroke="rgba(255,255,255,0.18)" strokeWidth="0.8"
+                        stroke={isDark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.32)"} strokeWidth="0.8"
                       />
                     );
                   })}
@@ -431,7 +445,7 @@ export function HomePage() {
                       <line key={c.code}
                         x1={200 + 52  * Math.cos(a)} y1={200 + 52  * Math.sin(a)}
                         x2={200 + 160 * Math.cos(a)} y2={200 + 160 * Math.sin(a)}
-                        stroke="#ffffff"
+                        stroke={isDark ? "#ffffff" : "#000000"}
                         style={{
                           strokeOpacity: spokeOpacity,
                           strokeWidth:   spokeWidth,
@@ -451,7 +465,7 @@ export function HomePage() {
                       <circle key={c.code + '-ring'}
                         cx={200 + 160 * Math.cos(a)} cy={200 + 160 * Math.sin(a)}
                         r={lit ? 4 : 2.2}
-                        fill="#ffffff"
+                        fill={isDark ? "#ffffff" : "#000000"}
                         style={{
                           fillOpacity: lit ? 1 : 0.30,
                           transition: 'fill-opacity 0.65s cubic-bezier(0.4,0,0.2,1)',
@@ -468,7 +482,7 @@ export function HomePage() {
                       <circle key={c.code + '-mid'}
                         cx={200 + 108 * Math.cos(a)} cy={200 + 108 * Math.sin(a)}
                         r={lit ? 1.8 : 1.2}
-                        fill="#ffffff"
+                        fill={isDark ? "#ffffff" : "#000000"}
                         style={{
                           fillOpacity: lit ? 0.55 : 0.15,
                           transition: 'fill-opacity 0.65s cubic-bezier(0.4,0,0.2,1)',
@@ -521,9 +535,9 @@ export function HomePage() {
               }}>
                 {/* viewBox has 3px padding on each side so stroke (r=52.4) is never clipped */}
                 <svg width="152" height="152" viewBox="145 145 110 110" fill="none">
-                  <circle cx="200" cy="200" r="52" fill="rgba(6,14,28,0.98)" stroke="rgba(255,255,255,0.18)" strokeWidth="0.8"/>
-                  <text x="200" y="196" textAnchor="middle" fill="rgba(241,245,249,0.28)" fontSize="5.5" fontWeight="700" letterSpacing="3">DECLARATION</text>
-                  <text x="200" y="209" textAnchor="middle" fill="rgba(241,245,249,0.80)" fontSize="9.5" fontWeight="800" letterSpacing="2">SERVICE</text>
+                  <circle cx="200" cy="200" r="52" fill={isDark ? "rgba(6,14,28,0.98)" : "rgba(240,248,255,0.98)"} stroke={isDark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.15)"} strokeWidth="0.8"/>
+                  <text x="200" y="196" textAnchor="middle" fill={isDark ? "rgba(241,245,249,0.28)" : "rgba(30,41,59,0.35)"} fontSize="5.5" fontWeight="700" letterSpacing="3">DECLARATION</text>
+                  <text x="200" y="209" textAnchor="middle" fill={isDark ? "rgba(241,245,249,0.80)" : "rgba(30,41,59,0.85)"} fontSize="9.5" fontWeight="800" letterSpacing="2">SERVICE</text>
                 </svg>
               </div>
 
@@ -584,7 +598,7 @@ export function HomePage() {
       </section>
 
       {/* ══ FEATURES STRIP ══ */}
-      <section style={{ borderTop: '1px solid rgba(255,255,255,0.06)', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,255,255,0.018)', padding: '52px 0' }}>
+      <section style={{ borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0'}`, borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#e2e8f0'}`, background: isDark ? 'rgba(255,255,255,0.018)' : '#f8fafc', padding: '88px 0' }}>
         <style>{`
           @keyframes ds-pulse-blue   { 0%,100%{ box-shadow:0 0 0 0 rgba(59,130,246,0.35) }  60%{ box-shadow:0 0 0 14px rgba(59,130,246,0) } }
           @keyframes ds-pulse-indigo { 0%,100%{ box-shadow:0 0 0 0 rgba(129,140,248,0.35) } 60%{ box-shadow:0 0 0 14px rgba(129,140,248,0) } }
@@ -594,31 +608,39 @@ export function HomePage() {
           @keyframes ds-check-draw   { 0%{ stroke-dashoffset:30 } 100%{ stroke-dashoffset:0 } }
         `}</style>
         <div className="ds-container">
-          <div style={{ display: 'flex' }}>
+          <div style={{ textAlign: 'center', marginBottom: 64 }}>
+            <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.5vw,56px)', color: isDark ? '#f1f5f9' : 'var(--foreground)', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
+              {t('home.featSectionTitle')}&nbsp;
+              <span style={{ background: 'linear-gradient(90deg,#3b82f6,#818cf8)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
+                {t('home.featSectionTitleAccent')}
+              </span>
+            </h2>
+          </div>
+          <div className="ds-features-row">
 
             {/* ── item 1: Privacy ── */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px', borderRight: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px', borderRight: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)'}` }}>
               <div style={{ width: 54, height: 54, borderRadius: '50%', background: 'rgba(59,130,246,0.1)', border: '1px solid rgba(59,130,246,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6', marginBottom: 20, animation: 'ds-pulse-blue 2.8s ease-in-out infinite' }}>
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'ds-bob 3.5s ease-in-out infinite' }}>
                   <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
                 </svg>
               </div>
-              <div style={{ fontSize: 38, fontWeight: 900, color: '#f1f5f9', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>100%</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#e2e8f0', marginBottom: 6 }}>{t('home.feat1Title')}</div>
-              <div style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', lineHeight: 1.6, maxWidth: 200 }}>{t('home.feat1li2')}</div>
+              <div style={{ fontSize: 'clamp(38px, 3.2vw, 52px)', fontWeight: 900, color: isDark ? '#f1f5f9' : 'var(--foreground)', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>100%</div>
+              <div style={{ fontSize: 'clamp(15px, 1.15vw, 18px)', fontWeight: 600, color: isDark ? '#e2e8f0' : 'var(--foreground)', marginBottom: 6 }}>{t('home.feat1Title')}</div>
+              <div style={{ fontSize: 'clamp(13px, 1vw, 15px)', color: isDark ? 'rgba(148,163,184,0.55)' : 'rgba(100,116,139,0.7)', lineHeight: 1.6, maxWidth: 240 }}>{t('home.feat1li2')}</div>
             </div>
 
             {/* ── item 2: Speed ── */}
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px', borderRight: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '0 40px', borderRight: `1px solid ${isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)'}` }}>
               <div style={{ width: 54, height: 54, borderRadius: '50%', background: 'rgba(129,140,248,0.1)', border: '1px solid rgba(129,140,248,0.22)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#818cf8', marginBottom: 20, animation: 'ds-pulse-indigo 2.8s ease-in-out infinite 0.9s' }}>
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                   <circle cx="12" cy="12" r="10"/>
                   <polyline points="12 6 12 12 16 14" style={{ transformOrigin: '12px 12px', animation: 'ds-clock-hand 4s linear infinite' }}/>
                 </svg>
               </div>
-              <div style={{ fontSize: 38, fontWeight: 900, color: '#f1f5f9', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>≈ 10</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#e2e8f0', marginBottom: 6 }}>{t('home.feat2Title')}</div>
-              <div style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', lineHeight: 1.6, maxWidth: 200 }}>{t('home.feat2li1')}</div>
+              <div style={{ fontSize: 'clamp(38px, 3.2vw, 52px)', fontWeight: 900, color: isDark ? '#f1f5f9' : 'var(--foreground)', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>≈ 10</div>
+              <div style={{ fontSize: 'clamp(15px, 1.15vw, 18px)', fontWeight: 600, color: isDark ? '#e2e8f0' : 'var(--foreground)', marginBottom: 6 }}>{t('home.feat2Title')}</div>
+              <div style={{ fontSize: 'clamp(13px, 1vw, 15px)', color: isDark ? 'rgba(148,163,184,0.55)' : 'rgba(100,116,139,0.7)', lineHeight: 1.6, maxWidth: 240 }}>{t('home.feat2li1')}</div>
             </div>
 
             {/* ── item 3: Coverage ── */}
@@ -630,26 +652,45 @@ export function HomePage() {
                   <polyline points="9 15 11 17 15 13" strokeDasharray="30" strokeDashoffset="0" style={{ animation: 'ds-check-draw 1.2s ease-out infinite 2s' }}/>
                 </svg>
               </div>
-              <div style={{ fontSize: 38, fontWeight: 900, color: '#f1f5f9', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>6</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: '#e2e8f0', marginBottom: 6 }}>{t('home.feat3Title')}</div>
-              <div style={{ fontSize: 13, color: 'rgba(148,163,184,0.55)', lineHeight: 1.6, maxWidth: 200 }}>{t('home.feat3li3')}</div>
+              <div style={{ fontSize: 'clamp(38px, 3.2vw, 52px)', fontWeight: 900, color: isDark ? '#f1f5f9' : 'var(--foreground)', letterSpacing: '-0.04em', lineHeight: 1, marginBottom: 8 }}>6</div>
+              <div style={{ fontSize: 'clamp(15px, 1.15vw, 18px)', fontWeight: 600, color: isDark ? '#e2e8f0' : 'var(--foreground)', marginBottom: 6 }}>{t('home.feat3Title')}</div>
+              <div style={{ fontSize: 'clamp(13px, 1vw, 15px)', color: isDark ? 'rgba(148,163,184,0.55)' : 'rgba(100,116,139,0.7)', lineHeight: 1.6, maxWidth: 240 }}>{t('home.feat3li3')}</div>
             </div>
 
           </div>
         </div>
       </section>
 
-      {/* ══ CTA ══ */}
-      <section className="ds-cta">
-        <div className="ds-cta-glow" />
-        <div className="ds-cta-inner">
-          <h2 className="ds-cta-title">{t('home.ctaTitle')}</h2>
-          <p className="ds-cta-sub">{t('home.ctaSub')}</p>
-          <button className="ds-btn-primary ds-btn-lg" onClick={onStart}>
-            {t('home.ctaButton')} →
-          </button>
-        </div>
-      </section>
+      {/* ══ SCROLL TO TOP ══ */}
+      <button
+        onClick={scrollToTop}
+        aria-label="Прокрутити вгору"
+        style={{
+          position: 'fixed',
+          bottom: 32,
+          right: 32,
+          zIndex: 9999,
+          width: 48,
+          height: 48,
+          borderRadius: '50%',
+          border: 'none',
+          cursor: 'pointer',
+          background: 'linear-gradient(135deg,#3b82f6,#6366f1)',
+          color: '#fff',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxShadow: '0 4px 20px rgba(59,130,246,0.45)',
+          opacity: showScrollTop ? 1 : 0,
+          pointerEvents: showScrollTop ? 'auto' : 'none',
+          transform: showScrollTop ? 'translateY(0)' : 'translateY(12px)',
+          transition: 'opacity 0.3s ease, transform 0.3s ease',
+        }}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="18 15 12 9 6 15"/>
+        </svg>
+      </button>
 
     </div>
   );

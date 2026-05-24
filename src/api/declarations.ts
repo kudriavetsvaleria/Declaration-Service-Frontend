@@ -11,11 +11,19 @@ export type DeclarationDto = {
   createdAtUtc: string;
   updatedAtUtc?: string;
   submittedAtUtc?: string;
+  name?: string;
+  profileSnapshot?: string;
+  wizardStepId?: string;
+  visitedSteps?: string;
 };
 
 export type CreateDeclarationRequest = {
   taxYear: number;
   countryCode: string;
+  name?: string;
+  profileSnapshot?: string;
+  wizardStepId?: string;
+  visitedSteps?: string;
 };
 
 export function createDeclaration(req?: CreateDeclarationRequest) {
@@ -36,6 +44,10 @@ export function getDeclaration(id: string) {
 export type UpdateDeclarationRequest = {
   taxYear: number;
   countryCode: string;
+  name?: string;
+  profileSnapshot?: string;
+  wizardStepId?: string;
+  visitedSteps?: string;
 };
 
 export function updateDeclaration(id: string, req: UpdateDeclarationRequest) {
@@ -43,6 +55,10 @@ export function updateDeclaration(id: string, req: UpdateDeclarationRequest) {
     method: "PUT",
     body: JSON.stringify(req),
   });
+}
+
+export function deleteDeclaration(id: string): Promise<void> {
+  return api<void>(`/api/v1/declarations/${id}`, { method: "DELETE" });
 }
 
 export function submitDeclaration(id: string) {
