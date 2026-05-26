@@ -95,7 +95,9 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'financial_assistance': { id: 'financial_assistance', title: 'Benefits and Assistance' },
     'deductions_intro': { id: 'deductions_intro', title: 'Deductions Overview' },
     'deductions_credits': { id: 'deductions_credits', title: 'Credits and Assets' },
-    'deductions_fop': { id: 'deductions_fop', title: 'FOP Details' },
+    'deductions_fop': { id: 'deductions_fop', title: 'ФОП' },
+    'fop_group': { id: 'fop_group', title: 'Група ФОП' },
+    'fop_financials': { id: 'fop_financials', title: 'Доходи ФОП' },
     'family_status': { id: 'family_status', title: 'Family Status' },
     'deductions_children': { id: 'deductions_children', title: 'Children Deductions' },
     'deductions_disability': { id: 'deductions_disability', title: 'Disability Deduction' },
@@ -120,10 +122,14 @@ export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
             // Country must be selected
             return profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country;
         case 'income_intro':
+            if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
+            if (!isPlFilingModeCompatible(profile)) return false;
+            return profile.incomes.length > 0 && profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category));
         case 'income_list':
             if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
             if (!isPlFilingModeCompatible(profile)) return false;
-            return profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category));
+            if (!profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category))) return false;
+            return profile.incomes.length > 0 && profile.incomes.some(i => !!i.grossAmount && i.grossAmount > 0);
         
         default:
             // For other steps, check if country is selected first (required prerequisite)
@@ -225,12 +231,12 @@ export function getTreeNodes(currentStep: StepId, profile: TaxProfile, visitedSt
         const relevant = isStepRelevant(stepId, profile);
         const visited = visitedSet.has(stepId);
 
-        // Keep previously visited nodes visible even when they become irrelevant.
-        if (!relevant && !visited) return;
+        // Hide irrelevant steps entirely — even if previously visited.
+        if (!relevant) return;
 
         const isAhead = visited && currentIndex >= 0 && index > currentIndex;
-        // Red conflict: visited but genuinely invalid or became irrelevant
-        const hasConflict = visited && (!relevant || !isStepValid(stepId, profile));
+        // Red conflict: visited, relevant, but now invalid (e.g. missing required field)
+        const hasConflict = visited && !isStepValid(stepId, profile);
         // Gray skipped: visited, valid, but sits ahead of current position (navigated back)
         const isSkipped = isAhead && !hasConflict;
 

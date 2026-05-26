@@ -2,19 +2,20 @@ import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { ES_TAX_CONFIG, ES_REGIONAL_BRACKETS, ES_COMMUNITY_NAMES } from './config';
+import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 
 const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
 
-function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const multiplier = period === 'MONTH'
         ? Math.min(12, Math.max(1, monthsActive || 12))
-        : 1;
+        : yearFraction;
     return (amount || 0) * multiplier;
 }
 
-function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const rate = (ES_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'EUR'] || 1;
-    return toAnnual(amount, period, monthsActive) * rate;
+    return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
 function progressiveTaxES(baseAmount: number): number {
@@ -49,9 +50,24 @@ function regionalTaxES(baseAmount: number, community: string): number {
     return Math.max(0, tax);
 }
 
-function savingsTaxES(baseAmount: number): number {
+// ES savings (capital gains) brackets by tax year.
+// 2023 LFI added two new top brackets (27% / 28%) for amounts above 200k and 300k EUR.
+// Sources: AEAT / Ley de PGE 2023.
+type EsBracket = { from: number; to: number; rate: number };
+
+function getEsSavingsBrackets(taxYear: number): EsBracket[] {
+    if (taxYear >= 2023) return ES_TAX_CONFIG.savingsBrackets; // 19/21/23/27/28%
+    return [                                                    // ≤2022: 19/21/23/26%
+        { from: 0,      to: 6000,    rate: 0.19 },
+        { from: 6000,   to: 50000,   rate: 0.21 },
+        { from: 50000,  to: 200000,  rate: 0.23 },
+        { from: 200000, to: Infinity, rate: 0.26 },
+    ];
+}
+
+function savingsTaxES(baseAmount: number, taxYear: number): number {
     const b = Math.max(0, baseAmount);
-    const brackets = ES_TAX_CONFIG.savingsBrackets;
+    const brackets = getEsSavingsBrackets(taxYear);
     let tax = 0;
 
     for (const bracket of brackets) {
@@ -103,23 +119,34 @@ export function calculateDeductionsES(profile: TaxProfile, taxableIncome: number
 
 export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
+    const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'ES');
+    const isResident = isTaxResident(profile, 'ES');
 
     let totalIncomeEUR = 0;
     let taxPaidEUR = 0;
     let specialBaseEUR = 0;
     let regularIncomeEUR = 0;
     let employmentIncomeEUR = 0;
+    let outOfScopeEUR = 0;
     const currencyBreakdown: Record<string, number> = {};
     const breakdown: CalculationBreakdownItem[] = [];
 
     profile.incomes.forEach((income) => {
-        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive);
-        const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive);
+        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
+        const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
+        const inScope = isIncomeInScope(income.sourceCountry, 'ES', isResident);
+
         totalIncomeEUR += grossEUR;
 
         const curr = income.currency || 'EUR';
         currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
-        taxPaidEUR += toEUR(income.taxWithheld || 0, income.currency, income.period, income.monthsActive);
+
+        if (!inScope) {
+            outOfScopeEUR += grossEUR;
+            return; // Non-residents not taxed on non-ES-source income
+        }
+
+        taxPaidEUR += toEUR(income.taxWithheld || 0, income.currency, income.period, income.monthsActive, yearFraction);
 
         if (SPECIAL_INCOME_CATEGORIES.includes(income.category)) {
             specialBaseEUR += grossEUR;
@@ -130,6 +157,16 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
             }
         }
     });
+
+    if (!isResident && outOfScopeEUR > 0) {
+        breakdown.push({
+            section: 'income',
+            label: 'Non-resident status',
+            amount: 0,
+            currency: 'EUR',
+            note: `Less than 183 days in Spain — only Spain-sourced income is subject to Spanish tax (IRPF). Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`
+        });
+    }
 
     breakdown.push({ section: 'income', label: 'Total gross income', amount: totalIncomeEUR, currency: 'EUR', note: 'Converted from all declared currencies.' });
 
@@ -143,7 +180,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     breakdown.push({ section: 'deduction', label: 'Employment expense allowance / personal allowance / deductions', amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
     const regularTaxEUR = progressiveTaxES(taxableRegularEUR);
-    const savingsTaxEUR = savingsTaxES(specialBaseEUR);
+    const savingsTaxEUR = savingsTaxES(specialBaseEUR, profile.taxYear);
 
     const community = profile.autonomousCommunity || '';
     const communityName = ES_COMMUNITY_NAMES[community] || community;

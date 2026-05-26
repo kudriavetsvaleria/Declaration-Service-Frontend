@@ -330,7 +330,26 @@ export function AdminValidationPage() {
 
   return (
     <div style={{ background: isDark ? "#06101f" : "#f1f5f9", minHeight: "100vh" }}>
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px", display: "flex", flexDirection: "column", gap: 20 }}>
+      <style>{`
+        @media (max-width: 640px) {
+          .adm-stats { flex-direction: column !important; align-items: flex-start !important; gap: 10px !important; }
+          .adm-stats-pills { display: flex; flex-wrap: wrap; gap: 12px; }
+          .adm-stats-right { flex-wrap: wrap !important; margin-left: 0 !important; gap: 8px !important; }
+          .adm-prog { min-width: 100px !important; }
+          .adm-divider { display: none !important; }
+          .adm-card-row { flex-wrap: wrap !important; padding: 8px 10px !important; gap: 6px !important; }
+          .adm-card-year { display: none !important; }
+          .adm-card-open { padding: 4px 8px !important; font-size: 10px !important; }
+          .adm-grid-3 { grid-template-columns: 1fr !important; }
+          .adm-grid-2 { grid-template-columns: 1fr !important; }
+          .adm-outer { padding: 16px 12px !important; }
+        }
+        @media (max-width: 480px) {
+          .adm-card-delta { font-size: 10px !important; }
+          .adm-card-title { font-size: 12px !important; }
+        }
+      `}</style>
+      <div className="adm-outer" style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 20px", display: "flex", flexDirection: "column", gap: 20 }}>
 
         {/* ══ HEADER ══════════════════════════════════════════════════════════ */}
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
@@ -364,7 +383,7 @@ export function AdminValidationPage() {
 
         {/* ══ STATS + FILTER ═══════════════════════════════════════════════════ */}
         <Card style={{ padding: "10px 16px", border: `1px solid ${border}`, background: isDark ? "#0d1a30" : "#ffffff" }}>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0 }}>
+          <div className="adm-stats" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0 }}>
 
             {/* Stat pills */}
             {([
@@ -388,7 +407,7 @@ export function AdminValidationPage() {
             </div>
 
             {/* Divider */}
-            <div style={{ width: 1, height: 24, background: border, margin: "0 16px", flexShrink: 0 }} />
+            <div className="adm-divider" style={{ width: 1, height: 24, background: border, margin: "0 16px", flexShrink: 0 }} />
 
             {/* Country filter */}
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -422,7 +441,7 @@ export function AdminValidationPage() {
           <p style={{ fontSize: 10, fontWeight: 700, color: mutedTxt, textTransform: "uppercase", letterSpacing: "0.07em", margin: "0 0 10px" }}>
             {lbl.critDeltas}
           </p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 8 }}>
             {criticalDeltas.map((r, i) => {
               const isOk = Math.abs(r.delta) <= r.item.manual.tolerance;
               return (
@@ -545,7 +564,7 @@ export function AdminValidationPage() {
                 <Card key={item.id} style={{ border: `1px solid ${isCardExpanded ? (isDark ? "rgba(99,102,241,0.30)" : "rgba(99,102,241,0.20)") : border}`, background: isDark ? "#0d1a30" : "#ffffff", overflow: "hidden", transition: "border-color 0.2s" }}>
 
                   {/* ── Collapsed row ── */}
-                  <div style={{ display: "flex", alignItems: "center" }}>
+                  <div className="adm-card-row" style={{ display: "flex", alignItems: "center" }}>
                     <button
                       onClick={() => toggleCard(item.id)}
                       style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, padding: "11px 16px", background: "transparent", border: "none", cursor: "pointer", textAlign: "left", minWidth: 0 }}
@@ -555,11 +574,11 @@ export function AdminValidationPage() {
                       <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 6px", borderRadius: 4, background: cardBg, border: `1px solid ${border}`, color: mutedTxt, flexShrink: 0 }}>
                         {item.countryCode}
                       </span>
-                      <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: headTxt, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      <span className="adm-card-title" style={{ flex: 1, fontSize: 13, fontWeight: 600, color: headTxt, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {getLocalized(item.title, language)}
                       </span>
-                      <span style={{ fontSize: 11, color: mutedTxt, flexShrink: 0 }}>{item.taxYear}</span>
-                      <span style={{ fontSize: 12, fontWeight: 700, flexShrink: 0, color: isOk ? (isDark ? "#4ade80" : "#16a34a") : (isDark ? "#f87171" : "#dc2626") }}>
+                      <span className="adm-card-year" style={{ fontSize: 11, color: mutedTxt, flexShrink: 0 }}>{item.taxYear}</span>
+                      <span className="adm-card-delta" style={{ fontSize: 12, fontWeight: 700, flexShrink: 0, color: isOk ? (isDark ? "#4ade80" : "#16a34a") : (isDark ? "#f87171" : "#dc2626") }}>
                         {formatCurrency(delta, item.manual.currency)}
                       </span>
                       <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 5, flexShrink: 0, ...statusStyle[status] }}>
@@ -568,6 +587,7 @@ export function AdminValidationPage() {
                     </button>
                     <div style={{ paddingRight: 12, flexShrink: 0 }}>
                       <button
+                        className="adm-card-open"
                         onClick={() => openInQuestionnaire(item)}
                         style={{
                           fontSize: 11, padding: "4px 10px", borderRadius: 6, cursor: "pointer",
@@ -591,7 +611,7 @@ export function AdminValidationPage() {
                       </p>
 
                       {/* Tax amounts */}
-                      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                      <div className="adm-grid-3" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
                         <MetricBox isDark={isDark} label={lbl.manual} value={formatCurrency(item.manual.estimatedTax, item.manual.currency)} />
                         <MetricBox isDark={isDark} label={lbl.system} value={formatCurrency(siteTax, item.manual.currency)} />
                         <MetricBox isDark={isDark} label={lbl.delta}
@@ -602,13 +622,13 @@ export function AdminValidationPage() {
                       </div>
 
                       {/* Filing verdicts */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <div className="adm-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                         <MetricBox isDark={isDark} label={lbl.expVerdict} value={expectedVerdict || "N/A"} />
                         <MetricBox isDark={isDark} label={lbl.sysVerdict} value={systemVerdict} valueColor={filingMatch ? "green" : "red"} />
                       </div>
 
                       {/* Why verdict + Confidence */}
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                      <div className="adm-grid-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                         <SectionBox isDark={isDark} title={lbl.whyVerdict}>
                           <ReasonsList reasons={filingReasons} isDark={isDark} />
                         </SectionBox>

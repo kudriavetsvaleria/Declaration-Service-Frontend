@@ -5,6 +5,7 @@ import { assessCalculationConfidence } from '../../confidence';
 import { PL_TAX_CONFIG } from './config';
 import { analyzeDTT } from '../../treaties';
 import { getCurrentLanguage } from '@/i18n/currentLanguage';
+import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 
 function l(uk: string, en: string): string {
     return getCurrentLanguage() === 'uk' ? uk : en;
@@ -20,15 +21,15 @@ function getRate(currency?: string): number {
     return (EXCHANGE_RATES as Record<string, number>)[currency || 'PLN'] || 1;
 }
 
-function getAnnualAmount(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function getAnnualAmount(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const multiplier = period === 'MONTH'
         ? Math.min(12, Math.max(1, monthsActive || 12))
-        : 1;
+        : yearFraction;
     return (amount || 0) * multiplier;
 }
 
-function toPLN(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
-    return getAnnualAmount(amount, period, monthsActive) * getRate(currency);
+function toPLN(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
+    return getAnnualAmount(amount, period, monthsActive, yearFraction) * getRate(currency);
 }
 
 function isUnder26OnTaxYearEnd(birthDate: string | undefined, taxYear: number): boolean {
@@ -64,6 +65,8 @@ function calculateProgressiveTax(baseAmount: number): number {
  */
 export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
+    const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'PL');
+    const isResident = isTaxResident(profile, 'PL');
     let totalIncomePLN = 0;
     let regularIncomePLN = 0;
     let specialIncomeTaxBasePLN = 0;
@@ -71,6 +74,7 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     let foreignIncomePLN = 0;
     let youthReliefEligibleIncomePLN = 0;
     let lumpSumCoreIncomePLN = 0;
+    let outOfScopePLN = 0;
 
     let dividendIncomePLN = 0;
     let rentIncomePLN = 0;
@@ -81,15 +85,22 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
     const breakdown: CalculationBreakdownItem[] = [];
 
     profile.incomes.forEach((income) => {
-        const annualAmount = getAnnualAmount(income.grossAmount || 0, income.period, income.monthsActive);
+        const annualAmount = getAnnualAmount(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const sourceCountry = (income.sourceCountry || '').toUpperCase();
         const currency = income.currency || 'PLN';
+        const inScope = isIncomeInScope(income.sourceCountry, 'PL', isResident);
 
         const grossPLN = annualAmount * getRate(currency);
-        taxPaidPLN += toPLN(income.taxWithheld || 0, currency, income.period, income.monthsActive);
 
         totalIncomePLN += grossPLN;
         currencyBreakdown[currency] = (currencyBreakdown[currency] || 0) + annualAmount;
+
+        if (!inScope) {
+            outOfScopePLN += grossPLN;
+            return; // Non-residents not taxed on non-PL-source income
+        }
+
+        taxPaidPLN += toPLN(income.taxWithheld || 0, currency, income.period, income.monthsActive, yearFraction);
 
         if (sourceCountry && sourceCountry !== 'PL') {
             foreignIncomePLN += grossPLN;
@@ -118,6 +129,19 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
         }
     });
 
+    if (!isResident && outOfScopePLN > 0) {
+        breakdown.push({
+            section: 'income',
+            label: l('Статус нерезидента', 'Non-resident status'),
+            amount: 0,
+            currency: 'PLN',
+            note: l(
+                `Менше 183 днів у Польщі — до бази оподаткування включаються лише доходи з польських джерел. Виключено доходи з іноземних джерел: ${outOfScopePLN.toFixed(2)} PLN.`,
+                `Less than 183 days in Poland — only Poland-sourced income is included in the tax base. Excluded foreign-source income: ${outOfScopePLN.toFixed(2)} PLN.`
+            )
+        });
+    }
+
     breakdown.push({
         section: 'income',
         label: l('Загальний брутто-дохід', 'Total gross income'),
@@ -132,7 +156,7 @@ export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
 
     const hasSelfInsuredIncome =
         profile.isSelfInsured === 'YES' ||
-        profile.incomes.some((i) => SELF_INSURED_CATEGORIES.includes(i.category));
+        profile.incomes.some((i) => SELF_INSURED_CATEGORIES.includes(i.category) && isIncomeInScope(i.sourceCountry, 'PL', isResident));
 
     if (hasSelfInsuredIncome) {
         const paidContributions = Math.max(0, profile.socialInsurance?.contributionsPaidInPL || 0);

@@ -30,51 +30,34 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                 <Card className="p-6">
                     <CardContent className="space-y-6 p-0">
                         <div className="space-y-3">
-                            <Label className="text-base font-semibold">{t('wizard.familyStatus.filingMode') || 'Filing Mode'}</Label>
-                            <p className="text-sm text-slate-600 mb-4">
-                                {t('wizard.familyStatus.filingModeDesc') || 'Choose whether you file as individual or with spouse/dependents.'}
+                            <Label className="text-base font-semibold">{t('wizard.familyStatus.filingMode') || 'Режим подання'}</Label>
+                            <p className="text-sm text-muted-foreground mb-4">
+                                {t('wizard.familyStatus.filingModeDesc') || 'Оберіть, чи подаєтеся ви індивідуально, чи разом з подружжям/утриманцями.'}
                             </p>
-                            <RadioGroup
-                                value={profile.filingMode || 'INDIVIDUAL'}
-                                onValueChange={(val: 'INDIVIDUAL' | 'JOINT_SPOUSE' | 'SINGLE_PARENT') => 
-                                    setProfile(prev => ({ ...prev, filingMode: val }))
-                                }
-                                className="space-y-3"
-                            >
-                                <div className="flex items-start space-x-3 p-3 border border-slate-200 rounded-lg hover:bg-blue-50 cursor-pointer">
-                                    <RadioGroupItem value="INDIVIDUAL" id="fm-individual" className="mt-1" />
-                                    <div className="flex-1">
-                                        <Label htmlFor="fm-individual" className="font-medium cursor-pointer">
-                                            {t('wizard.familyStatus.single') || 'Single / Individual'}
-                                        </Label>
-                                        <p className="text-sm text-slate-500">
-                                            {t('wizard.familyStatus.singleDesc') || 'Filing as unmarried individual without dependents.'}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-start space-x-3 p-3 border border-slate-200 rounded-lg hover:bg-blue-50 cursor-pointer">
-                                    <RadioGroupItem value="JOINT_SPOUSE" id="fm-joint" className="mt-1" />
-                                    <div className="flex-1">
-                                        <Label htmlFor="fm-joint" className="font-medium cursor-pointer">
-                                            {t('wizard.familyStatus.married') || 'Married / Joint Filing'}
-                                        </Label>
-                                        <p className="text-sm text-slate-500">
-                                            {t('wizard.familyStatus.marriedDesc') || 'Filing jointly with spouse (may affect tax brackets and deductions).'}
-                                        </p>
-                                    </div>
-                                </div>
-                                <div className="flex items-start space-x-3 p-3 border border-slate-200 rounded-lg hover:bg-blue-50 cursor-pointer">
-                                    <RadioGroupItem value="SINGLE_PARENT" id="fm-parent" className="mt-1" />
-                                    <div className="flex-1">
-                                        <Label htmlFor="fm-parent" className="font-medium cursor-pointer">
-                                            {t('wizard.familyStatus.singleParent') || 'Single Parent'}
-                                        </Label>
-                                        <p className="text-sm text-slate-500">
-                                            {t('wizard.familyStatus.singleParentDesc') || 'Single parent with dependent children (may qualify for additional benefits).'}
-                                        </p>
-                                    </div>
-                                </div>
-                            </RadioGroup>
+                            <div className="space-y-3">
+                                {([
+                                    { value: 'INDIVIDUAL', label: t('wizard.familyStatus.single') || 'Неодружений / Індивідуально', desc: t('wizard.familyStatus.singleDesc') || 'Подача як неодружена особа без утриманців.' },
+                                    { value: 'JOINT_SPOUSE', label: t('wizard.familyStatus.married') || 'Одружений / Спільна подача', desc: t('wizard.familyStatus.marriedDesc') || 'Спільна подача з подружжям (може впливати на ставки та пільги).' },
+                                    { value: 'SINGLE_PARENT', label: t('wizard.familyStatus.singleParent') || 'Одинокий батько/мати', desc: t('wizard.familyStatus.singleParentDesc') || 'Одинокий батько/мати з утримуваними дітьми (може мати додаткові пільги).' },
+                                ] as const).map(option => {
+                                    const isSelected = (profile.filingMode || 'INDIVIDUAL') === option.value;
+                                    return (
+                                        <div
+                                            key={option.value}
+                                            className={`flex items-start gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                            onClick={() => setProfile(prev => ({ ...prev, filingMode: option.value }))}
+                                        >
+                                            <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                            </div>
+                                            <div className="flex-1">
+                                                <p className="font-medium text-sm">{option.label}</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">{option.desc}</p>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
                     </CardContent>
                 </Card>
@@ -188,70 +171,277 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
         );
     }
 
+    // ── Step 1: ФОП yes/no ────────────────────────────────────────────────────
     if (stepId === 'deductions_fop') {
         if (!isUkraine) {
             return <div className="text-sm text-muted-foreground">{t('wizard.fop.notApplicable') || 'Цей крок не застосовується для обраної країни.'}</div>;
         }
 
         return (
-            <Card className="p-6 border-slate-200">
-                <CardContent className="space-y-5 p-0">
-                    <div>
-                        <h4 className="text-base font-semibold text-slate-900 mb-2">{t('wizard.fop.title') || 'ФОП / підприємницька діяльність'}</h4>
-                        <p className="text-sm text-slate-600">{t('wizard.fop.subtitle') || 'Якщо ви зареєстровані як ФОП в Україні, виберіть режим оподаткування, щоб розрахунок показував окремі ставки, ліміти та внески.'}</p>
-                    </div>
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">
+                        {t('wizard.fop.pageTitle') || 'ФОП / Підприємницька діяльність'}
+                    </h3>
+                    <p className="text-slate-600">
+                        {t('wizard.fop.pageSubtitle') || 'Скажіть, чи зареєстровані ви як ФОП. Від цього залежить, які питання про доходи ми поставимо далі.'}
+                    </p>
+                </div>
 
-                    <div className="space-y-3">
-                        <Label className="text-base font-semibold">{t('wizard.fop.status') || 'Ви зареєстровані як ФОП?'}</Label>
-                        <RadioGroup
-                            value={profile.entrepreneurStatus || 'NONE'}
-                            onValueChange={(val: 'NONE' | 'FOP') => setProfile(prev => ({ ...prev, entrepreneurStatus: val }))}
-                            className="flex flex-col space-y-2 md:flex-row md:space-y-0 md:space-x-6"
-                        >
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="NONE" id="fop-none" />
-                                <Label htmlFor="fop-none">{t('wizard.fop.no') || 'Ні'}</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="FOP" id="fop-yes" />
-                                <Label htmlFor="fop-yes">{t('wizard.fop.yes') || 'Так'}</Label>
-                            </div>
-                        </RadioGroup>
-                    </div>
-
-                    {profile.entrepreneurStatus === 'FOP' && (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                            <div className="space-y-2">
-                                <Label>{t('wizard.fop.group') || 'Група ФОП'}</Label>
-                                <Select
-                                    value={profile.fopGroup || '3'}
-                                    onValueChange={(val: '1' | '2' | '3' | 'GENERAL') => setProfile(prev => ({ ...prev, fopGroup: val }))}
+                <Card className="p-6">
+                    <CardContent className="space-y-3 p-0">
+                        {([
+                            {
+                                value: 'NONE' as const,
+                                label: t('wizard.fop.no') || 'Ні, я не є ФОП',
+                                desc: t('wizard.fop.noDesc') || 'Далі запитаємо про джерела та суми доходів у звичайному режимі.'
+                            },
+                            {
+                                value: 'FOP' as const,
+                                label: t('wizard.fop.yes') || 'Так, я зареєстрований(а) як ФОП',
+                                desc: t('wizard.fop.yesDesc') || 'Далі запитаємо групу та виручку. Кроки стандартного вводу доходів буде пропущено.'
+                            },
+                        ]).map(option => {
+                            const isSelected = (profile.entrepreneurStatus || 'NONE') === option.value;
+                            return (
+                                <div
+                                    key={option.value}
+                                    className={`flex items-start gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                    onClick={() => setProfile(prev => ({ ...prev, entrepreneurStatus: option.value }))}
                                 >
-                                    <SelectTrigger><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="1">1</SelectItem>
-                                        <SelectItem value="2">2</SelectItem>
-                                        <SelectItem value="3">3</SelectItem>
-                                        <SelectItem value="GENERAL">{t('wizard.fop.generalSystem') || 'Загальна система'}</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label className="text-sm">{t('wizard.fop.vat') || 'Платник ПДВ?'}</Label>
-                                <div className="flex items-center justify-between rounded-md border px-3 py-2 h-10 bg-slate-50">
-                                    <span className="text-sm text-slate-600">{profile.fopVatRegistered ? (t('common.yes') || 'Так') : (t('common.no') || 'Ні')}</span>
-                                    <Switch checked={profile.fopVatRegistered || false} onCheckedChange={(checked) => setProfile(prev => ({ ...prev, fopVatRegistered: checked }))} />
+                                    <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                        {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                    </div>
+                                    <div className="flex-1">
+                                        <p className="font-medium text-sm">{option.label}</p>
+                                        <p className="text-xs text-muted-foreground mt-0.5">{option.desc}</p>
+                                    </div>
                                 </div>
-                            </div>
+                            );
+                        })}
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
 
-                            <div className="md:col-span-2 text-xs text-slate-500 bg-slate-50 border rounded-md p-3">
-                                {t('wizard.fop.note') || 'Групи 1–2 мають фіксований щомісячний платіж, група 3 рахується від доходу, загальна система рахує податок із чистого доходу.'}
+    // ── Step 2a: ФОП group + VAT ──────────────────────────────────────────────
+    if (stepId === 'fop_group') {
+        const fopGroup = profile.fopGroup || '3';
+        const isGroup3 = fopGroup === '3';
+
+        const fopGroupOptions: { value: '1' | '2' | '3' | 'GENERAL'; label: string; limits: string; rates: string; tooltip?: string }[] = [
+            {
+                value: '1',
+                label: 'Група 1',
+                limits: 'Ліміт: 1 336 000 грн/рік',
+                rates: 'Фіксовано: 800 грн/міс єдиний податок + 800 грн/міс військовий збір'
+            },
+            {
+                value: '2',
+                label: 'Група 2',
+                limits: 'Ліміт: 6 672 000 грн/рік',
+                rates: 'Фіксовано: 1 600 грн/міс єдиний податок + 800 грн/міс військовий збір'
+            },
+            {
+                value: '3',
+                label: 'Група 3',
+                limits: 'Ліміт: 9 336 000 грн/рік',
+                rates: profile.fopVatRegistered
+                    ? '3% від виручки (платник ПДВ) + 1% військового збору'
+                    : '5% від виручки + 1% військового збору'
+            },
+            {
+                value: 'GENERAL',
+                label: 'Загальна система',
+                limits: 'Ліміт доходу — не встановлено',
+                rates: '18% ПДФО + 5% військового збору від чистого прибутку (доходи − витрати)',
+                tooltip: 'Ви залишаєтесь зареєстрованим підприємцем, але замість єдиного податку платите 18% ПДФО + 5% військового збору — і лише з чистого прибутку (виручка мінус документально підтверджені витрати). Якщо витрати великі (обладнання, оренда, зарплати) — це вигідніше, ніж 5% групи 3 від усієї виручки. Обирають також при перевищенні ліміту групи 3 або якщо клієнти потребують повної бухгалтерії.'
+            }
+        ];
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">
+                        {t('wizard.fop.groupTitle') || 'Група ФОП'}
+                    </h3>
+                    <p className="text-slate-600">
+                        {t('wizard.fop.groupSubtitle') || 'Оберіть групу єдиного податку або загальну систему. Ставки та ліміти вказані для 2025 року.'}
+                    </p>
+                </div>
+
+                <Card className="p-6">
+                    <CardContent className="space-y-3 p-0">
+                        {fopGroupOptions.map(option => {
+                            const isSelected = fopGroup === option.value;
+                            return (
+                                <div
+                                    key={option.value}
+                                    className={`flex items-start gap-3 p-4 rounded-lg border-2 cursor-pointer transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                    onClick={() => setProfile(prev => ({ ...prev, fopGroup: option.value }))}
+                                >
+                                    <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                        {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                    </div>
+                                    <div className="flex-1">
+                                        <div className="flex items-center gap-1.5">
+                                            <p className="font-medium text-sm">{option.label}</p>
+                                            {option.tooltip && (
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <button
+                                                            type="button"
+                                                            className="text-muted-foreground hover:text-foreground transition-colors"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
+                                                            <Info className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent className="max-w-sm text-xs leading-relaxed" side="right">
+                                                        {option.tooltip}
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            )}
+                                        </div>
+                                        <p className="text-xs font-medium text-slate-700 mt-0.5">{option.limits}</p>
+                                        <p className="text-xs text-muted-foreground mt-0.5">{option.rates}</p>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </CardContent>
+                </Card>
+
+                {/* VAT toggle — only for Group 3 */}
+                {isGroup3 && (
+                    <Card className="p-6">
+                        <CardContent className="p-0">
+                            <div className="flex items-center justify-between">
+                                <div className="space-y-0.5">
+                                    <Label className="text-base font-semibold">
+                                        {t('wizard.fop.vat') || 'Платник ПДВ'}
+                                    </Label>
+                                    <p className="text-sm text-muted-foreground">
+                                        {t('wizard.fop.vatDesc') || 'Ставка єдиного податку знижується з 5% до 3%, але потрібна реєстрація платником ПДВ і щомісячна звітність.'}
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={profile.fopVatRegistered || false}
+                                    onCheckedChange={(checked) => setProfile(prev => ({ ...prev, fopVatRegistered: checked }))}
+                                />
                             </div>
+                        </CardContent>
+                    </Card>
+                )}
+            </div>
+        );
+    }
+
+    // ── Step 2b: ФОП financials (revenue / expenses / USC) ────────────────────
+    if (stepId === 'fop_financials') {
+        const fopGroup = profile.fopGroup || '3';
+        const isGeneralSystem = fopGroup === 'GENERAL';
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-slate-200 pb-4">
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">
+                        {t('wizard.fop.financialsTitle') || 'Доходи та внески ФОП'}
+                    </h3>
+                    <p className="text-slate-600">
+                        {isGeneralSystem
+                            ? (t('wizard.fop.financialsSubtitleGeneral') || 'Для загальної системи вкажіть виручку та підтверджені витрати — податок рахується з чистого прибутку.')
+                            : (t('wizard.fop.financialsSubtitle') || 'Вкажіть річний оборот і фактично сплачений ЄСВ. Єдиний податок та військовий збір порахуємо автоматично.')}
+                    </p>
+                </div>
+
+                <Card className="p-6">
+                    <CardContent className="space-y-6 p-0">
+                        {/* Annual revenue */}
+                        <div className="space-y-2">
+                            <Label htmlFor="fop-revenue" className="text-sm font-semibold">
+                                {isGeneralSystem
+                                    ? (t('wizard.fop.grossRevenue') || 'Річна виручка (до вирахування витрат), грн')
+                                    : (t('wizard.fop.annualRevenue') || 'Річний оборот ФОП (виручка), грн')}
+                            </Label>
+                            <Input
+                                id="fop-revenue"
+                                type="number"
+                                min="0"
+                                placeholder="0"
+                                value={profile.fopAnnualRevenue ?? ''}
+                                onChange={(e) => setProfile(prev => ({ ...prev, fopAnnualRevenue: parseFloat(e.target.value) || 0 }))}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {isGeneralSystem
+                                    ? (t('wizard.fop.grossRevenueHint') || 'Усі надходження від діяльності до вирахування будь-яких витрат.')
+                                    : (t('wizard.fop.annualRevenueHint') || 'Сума всіх надходжень від підприємницької діяльності за рік.')}
+                            </p>
                         </div>
-                    )}
-                </CardContent>
-            </Card>
+
+                        {/* Expenses — General system only */}
+                        {isGeneralSystem && (
+                            <div className="space-y-2">
+                                <Label htmlFor="fop-expenses" className="text-sm font-semibold">
+                                    {t('wizard.fop.annualExpenses') || 'Підтверджені витрати за рік, грн'}
+                                </Label>
+                                <Input
+                                    id="fop-expenses"
+                                    type="number"
+                                    min="0"
+                                    placeholder="0"
+                                    value={profile.fopAnnualExpenses ?? ''}
+                                    onChange={(e) => setProfile(prev => ({ ...prev, fopAnnualExpenses: parseFloat(e.target.value) || 0 }))}
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    {t('wizard.fop.annualExpensesHint') || 'Документально підтверджені витрати, пов\'язані з діяльністю. Чистий прибуток = виручка − витрати.'}
+                                </p>
+                            </div>
+                        )}
+
+                        {/* USC (ЄСВ) override */}
+                        <div className="space-y-2">
+                            <Label htmlFor="fop-usc" className="text-sm font-semibold flex items-center gap-1.5">
+                                {t('wizard.fop.uscActual') || 'Фактично сплачений ЄСВ за рік, грн'}
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <button type="button" className="text-slate-400 hover:text-slate-600">
+                                            <Info className="w-3.5 h-3.5" />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs text-xs leading-relaxed">
+                                        {t('wizard.fop.uscTooltip') || 'Мінімум ЄСВ: 22% від мінімальної зарплати (8 000 грн) = 1 760 грн/міс = 21 120 грн/рік (2025). Якщо залишити порожнім — порахуємо мінімум автоматично.'}
+                                    </TooltipContent>
+                                </Tooltip>
+                            </Label>
+                            <Input
+                                id="fop-usc"
+                                type="number"
+                                min="0"
+                                placeholder={profile.taxYear >= 2025 ? '21 120 (мінімум за 2025 р.)' : '0'}
+                                value={profile.fopUscActual ?? ''}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? undefined : parseFloat(e.target.value) || 0;
+                                    setProfile(prev => ({ ...prev, fopUscActual: val }));
+                                }}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {t('wizard.fop.uscHint') || 'Необов\'язково. Залиште порожнім, щоб використати мінімальне нарахування.'}
+                            </p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card className="p-4 bg-blue-50 border-blue-200">
+                    <div className="flex gap-3">
+                        <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                        <p className="text-sm text-blue-900">
+                            {t('wizard.fop.financialsNote') || 'Єдиний податок, військовий збір та ЄСВ будуть розраховані та показані окремими рядками у підсумку.'}
+                        </p>
+                    </div>
+                </Card>
+            </div>
         );
     }
 

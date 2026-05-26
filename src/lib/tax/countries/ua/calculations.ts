@@ -2,19 +2,21 @@ import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { UA_TAX_CONFIG } from './config';
+import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 
 const STANDARD_CATEGORIES = ['EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'ROYALTY', 'PENSION', 'OTHER'];
+const EMPLOYER_USC_RATE = 0.22; // ЄСВ — зобов'язання роботодавця
 
-function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const multiplier = period === 'MONTH'
         ? Math.min(12, Math.max(1, monthsActive || 12))
-        : 1;
+        : yearFraction;
     return (amount || 0) * multiplier;
 }
 
-function toUAH(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function toUAH(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const rate = (UA_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'UAH'] || 1;
-    return toAnnual(amount, period, monthsActive) * rate;
+    return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
 function getMilitaryLevyRate(taxYear: number): number {
@@ -71,11 +73,15 @@ export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number
 export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
     const militaryLevyRate = getMilitaryLevyRate(profile.taxYear);
+    const mlPct = (militaryLevyRate * 100).toFixed(0);
     const isFop = profile.entrepreneurStatus === 'FOP';
     const fopGroup = profile.fopGroup || '3';
+    const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'UA');
+    const isResident = isTaxResident(profile, 'UA');
 
     let totalIncomeUAH = 0;
     let taxPaidUAH = 0;
+    let outOfScopeUAH = 0;
 
     let standardBaseUAH = 0;
     let dividendBaseUAH = 0;
@@ -86,13 +92,17 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     let interestTaxUAH = 0;
     let propertySaleTaxUAH = 0;
 
+    // Track UA employment/pension income to show employer ЄСВ info
+    let uaEmploymentIncomeUAH = 0;
+
     const currencyBreakdown: Record<string, number> = {};
     const breakdown: CalculationBreakdownItem[] = [];
     let autoEmployerWithheld = 0;
 
     profile.incomes.forEach((income) => {
-        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive);
-        const amountUAH = toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive);
+        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
+        const amountUAH = toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
+        const inScope = isIncomeInScope(income.sourceCountry, 'UA', isResident);
 
         totalIncomeUAH += amountUAH;
 
@@ -100,13 +110,21 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
             ['EMPLOYMENT', 'PENSION'].includes(income.category) &&
             (income.sourceCountry || '').toUpperCase() === 'UA';
 
-        if (income.taxWithheld && income.taxWithheld > 0) {
-            taxPaidUAH += toUAH(income.taxWithheld, income.currency, income.period, income.monthsActive);
-        } else if (isUaEmployerIncome) {
+        if (isUaEmployerIncome) {
+            uaEmploymentIncomeUAH += amountUAH;
+        }
+
+        // Only count explicitly entered withholding for in-scope income.
+        // isUaEmployerIncome implies sourceCountry === 'UA', so it is always in scope.
+        if (inScope && income.taxWithheld && income.taxWithheld > 0) {
+            taxPaidUAH += toUAH(income.taxWithheld, income.currency, income.period, income.monthsActive, yearFraction);
+        } else if (isUaEmployerIncome && income.hasProofOfTax) {
+            // Auto-calculate withheld for confirmed UA employer income
             const withheld = amountUAH * (UA_TAX_CONFIG.rates.standardPit + militaryLevyRate);
             taxPaidUAH += withheld;
             autoEmployerWithheld += withheld;
         }
+        // If hasProofOfTax is false (toggle OFF) — do not assume any withholding
 
         if ((income.sourceCountry || '').toUpperCase() === 'UA' && income.taxPaidInUkraine) {
             taxPaidUAH += toUAH(income.taxPaidInUkraine || 0, income.taxPaidInUkraineCurrency || 'UAH');
@@ -114,6 +132,11 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
 
         const curr = income.currency || 'UAH';
         currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
+
+        if (!inScope) {
+            outOfScopeUAH += amountUAH;
+            return; // Non-residents not taxed on non-UA-source income
+        }
 
         if (STANDARD_CATEGORIES.includes(income.category)) {
             standardBaseUAH += amountUAH;
@@ -136,7 +159,37 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         }
     });
 
-    breakdown.push({ section: 'income', label: 'Total gross income', amount: totalIncomeUAH, currency: 'UAH', note: 'Converted from all declared currencies.' });
+    if (!isResident && outOfScopeUAH > 0) {
+        breakdown.push({
+            section: 'income',
+            label: 'Статус нерезидента',
+            amount: 0,
+            currency: 'UAH',
+            note: `Менше 183 днів в Україні — до бази оподаткування включаються лише доходи з українських джерел. Виключено доходи з іноземних джерел: ${outOfScopeUAH.toFixed(2)} грн.`
+        });
+    }
+
+    breakdown.push({
+        section: 'income',
+        label: 'Загальний валовий дохід',
+        amount: totalIncomeUAH,
+        currency: 'UAH',
+        note: 'Усі задекларовані доходи, перераховані в гривні.'
+    });
+
+    // ЄСВ роботодавця — інформаційний рядок (не впливає на суму до сплати працівником)
+    if (!isFop && uaEmploymentIncomeUAH > 0) {
+        const employerUscUAH = uaEmploymentIncomeUAH * EMPLOYER_USC_RATE;
+        breakdown.push({
+            section: 'social',
+            label: 'ЄСВ роботодавця (22%)',
+            amount: employerUscUAH,
+            base: uaEmploymentIncomeUAH,
+            rate: EMPLOYER_USC_RATE,
+            currency: 'UAH',
+            note: 'Зобов\'язання роботодавця — сплачується поверх вашої зарплати. У вашій декларації не відображається і до сплати не включається.'
+        });
+    }
 
     if (isFop) {
         const fopRevenueUAH = profile.fopAnnualRevenue && profile.fopAnnualRevenue > 0
@@ -146,9 +199,8 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         let fopMilitaryUAH = 0;
         let fopNote = '';
 
-        // ЄСВ (unified social contribution): mandatory from 2025 (exemption removed).
-        // Minimum: 22% of minimum monthly wage (8,000 UAH) = 1,760 UAH/month.
-        // If the user has entered their actual paid ЄСВ, use that; otherwise use the statutory minimum.
+        // ЄСВ (єдиний соціальний внесок): обов'язковий з 2025 р. (пільгу скасовано).
+        // Мінімум: 22% від мінімальної зарплати (8 000 грн) = 1 760 грн/місяць.
         const USC_MONTHLY_UAH = 1760;
         const uscMinimum = profile.taxYear >= 2025 ? USC_MONTHLY_UAH * 12 : 0;
         const fopUscUAH = (profile.fopUscActual !== undefined && profile.fopUscActual >= 0)
@@ -161,46 +213,107 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
             const annualMilitaryLevy = config.militaryLevyMonthly * 12;
             fopTaxUAH = annualSingleTax;
             fopMilitaryUAH = annualMilitaryLevy;
-            fopNote = `Fixed monthly taxation for FOP group ${fopGroup}. Revenue limit: ${config.annualRevenueLimit.toLocaleString('en-US', { maximumFractionDigits: 0 })} UAH.`;
+            fopNote = `ФОП гр. ${fopGroup} — фіксоване оподаткування. Ліміт доходу: ${config.annualRevenueLimit.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} грн.`;
 
-            breakdown.push({ section: 'fop', label: `FOP group ${fopGroup} single tax`, amount: annualSingleTax, base: fopRevenueUAH, currency: 'UAH', note: `Fixed monthly tax of ${config.singleTaxMonthly.toFixed(2)} UAH multiplied by 12 months.` });
-            breakdown.push({ section: 'fop', label: `FOP group ${fopGroup} military levy`, amount: annualMilitaryLevy, base: fopRevenueUAH, currency: 'UAH', note: `Fixed monthly levy of ${config.militaryLevyMonthly.toFixed(2)} UAH multiplied by 12 months.` });
+            breakdown.push({
+                section: 'fop',
+                label: `ФОП гр. ${fopGroup}: єдиний податок`,
+                amount: annualSingleTax,
+                base: fopRevenueUAH,
+                currency: 'UAH',
+                note: `Фіксований місячний платіж ${config.singleTaxMonthly.toFixed(2)} грн × 12 місяців.`
+            });
+            breakdown.push({
+                section: 'fop',
+                label: `ФОП гр. ${fopGroup}: військовий збір`,
+                amount: annualMilitaryLevy,
+                base: fopRevenueUAH,
+                currency: 'UAH',
+                note: `Фіксований місячний збір ${config.militaryLevyMonthly.toFixed(2)} грн × 12 місяців.`
+            });
             if (fopRevenueUAH > config.annualRevenueLimit) {
-                breakdown.push({ section: 'fop', label: 'Revenue limit exceeded', amount: fopRevenueUAH - config.annualRevenueLimit, currency: 'UAH', note: `Declared revenue exceeds the group ${fopGroup} annual limit.` });
+                breakdown.push({
+                    section: 'fop',
+                    label: 'Перевищено ліміт доходу',
+                    amount: fopRevenueUAH - config.annualRevenueLimit,
+                    currency: 'UAH',
+                    note: `Задекларований дохід перевищує річний ліміт для гр. ${fopGroup}.`
+                });
             }
         } else if (fopGroup === '3') {
             const singleTaxRate = profile.fopVatRegistered ? UA_TAX_CONFIG.fop.group3.vatSingleTaxRate : UA_TAX_CONFIG.fop.group3.singleTaxRate;
             fopTaxUAH = fopRevenueUAH * singleTaxRate;
             fopMilitaryUAH = fopRevenueUAH * UA_TAX_CONFIG.fop.group3.militaryLevyRate;
-            fopNote = `Group 3 at ${(singleTaxRate * 100).toFixed(0)}% single tax${profile.fopVatRegistered ? ' with VAT registration' : ' without VAT'} and 1% military levy.`;
+            fopNote = `ФОП гр. 3: єдиний податок ${(singleTaxRate * 100).toFixed(0)}%${profile.fopVatRegistered ? ' (з ПДВ)' : ' (без ПДВ)'} та 1% військового збору.`;
 
-            breakdown.push({ section: 'fop', label: 'FOP group 3 single tax', amount: fopTaxUAH, rate: singleTaxRate, base: fopRevenueUAH, currency: 'UAH' });
-            breakdown.push({ section: 'fop', label: 'FOP group 3 military levy', amount: fopMilitaryUAH, rate: UA_TAX_CONFIG.fop.group3.militaryLevyRate, base: fopRevenueUAH, currency: 'UAH' });
+            breakdown.push({
+                section: 'fop',
+                label: 'ФОП гр. 3: єдиний податок',
+                amount: fopTaxUAH,
+                rate: singleTaxRate,
+                base: fopRevenueUAH,
+                currency: 'UAH'
+            });
+            breakdown.push({
+                section: 'fop',
+                label: 'ФОП гр. 3: військовий збір',
+                amount: fopMilitaryUAH,
+                rate: UA_TAX_CONFIG.fop.group3.militaryLevyRate,
+                base: fopRevenueUAH,
+                currency: 'UAH'
+            });
             if (fopRevenueUAH > UA_TAX_CONFIG.fop.group3.annualRevenueLimit) {
-                breakdown.push({ section: 'fop', label: 'Revenue limit exceeded', amount: fopRevenueUAH - UA_TAX_CONFIG.fop.group3.annualRevenueLimit, currency: 'UAH', note: 'Declared revenue exceeds the group 3 annual limit.' });
+                breakdown.push({
+                    section: 'fop',
+                    label: 'Перевищено ліміт доходу',
+                    amount: fopRevenueUAH - UA_TAX_CONFIG.fop.group3.annualRevenueLimit,
+                    currency: 'UAH',
+                    note: 'Задекларований дохід перевищує річний ліміт для гр. 3.'
+                });
             }
         } else {
             const fopExpenses = Math.max(0, profile.fopAnnualExpenses || 0);
             const taxableBase = Math.max(0, fopRevenueUAH - fopExpenses);
             fopTaxUAH = taxableBase * UA_TAX_CONFIG.fop.general.pitRate;
             fopMilitaryUAH = taxableBase * UA_TAX_CONFIG.fop.general.militaryLevyRate;
-            fopNote = 'General system: personal income tax on net income plus military levy.';
+            fopNote = 'Загальна система: ПДФО з чистого доходу + військовий збір.';
 
-            breakdown.push({ section: 'fop', label: 'General system taxable base', amount: taxableBase, base: fopRevenueUAH, currency: 'UAH', note: `Revenue minus declared expenses (${fopExpenses.toFixed(2)} UAH).` });
-            breakdown.push({ section: 'fop', label: 'General system PIT', amount: fopTaxUAH, base: taxableBase, rate: UA_TAX_CONFIG.fop.general.pitRate, currency: 'UAH' });
-            breakdown.push({ section: 'fop', label: 'General system military levy', amount: fopMilitaryUAH, base: taxableBase, rate: UA_TAX_CONFIG.fop.general.militaryLevyRate, currency: 'UAH' });
+            breakdown.push({
+                section: 'fop',
+                label: 'Загальна система: оподатковувана база',
+                amount: taxableBase,
+                base: fopRevenueUAH,
+                currency: 'UAH',
+                note: `Дохід мінус витрати (${fopExpenses.toFixed(2)} грн).`
+            });
+            breakdown.push({
+                section: 'fop',
+                label: 'Загальна система: ПДФО (18%)',
+                amount: fopTaxUAH,
+                base: taxableBase,
+                rate: UA_TAX_CONFIG.fop.general.pitRate,
+                currency: 'UAH'
+            });
+            breakdown.push({
+                section: 'fop',
+                label: `Загальна система: військовий збір (${mlPct}%)`,
+                amount: fopMilitaryUAH,
+                base: taxableBase,
+                rate: UA_TAX_CONFIG.fop.general.militaryLevyRate,
+                currency: 'UAH'
+            });
         }
 
         if (fopUscUAH > 0) {
             const uscIsActual = profile.fopUscActual !== undefined && profile.fopUscActual >= 0;
             breakdown.push({
                 section: 'fop',
-                label: 'Unified Social Contribution (ЄСВ)',
+                label: 'ЄСВ (єдиний соціальний внесок)',
                 amount: fopUscUAH,
                 currency: 'UAH',
                 note: uscIsActual
-                    ? `Actual ЄСВ entered by user. Statutory minimum: ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} UAH/month × 12 = ${uscMinimum.toLocaleString('uk-UA')} UAH.`
-                    : `Statutory minimum: 22% of min wage (8,000 UAH) = ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} UAH/month × 12. Enter actual paid amount for precision.`
+                    ? `Фактична сума ЄСВ, введена вами. Мінімум: ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} грн/місяць × 12 = ${uscMinimum.toLocaleString('uk-UA')} грн.`
+                    : `Мінімальний ЄСВ: 22% від мінімальної зарплати (8 000 грн) = ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} грн/місяць × 12. Введіть фактичну суму для точного розрахунку.`
             });
         }
 
@@ -209,10 +322,22 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         const overpayment = Math.max(0, taxPaidUAH - estimatedTaxUAH);
 
         if (autoEmployerWithheld > 0) {
-            breakdown.push({ section: 'payment', label: 'Утримано роботодавцем (ПДФО + ВЗ)', amount: autoEmployerWithheld, currency: 'UAH', note: 'Розраховано: 18% ПДФО + 5% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.' });
+            breakdown.push({
+                section: 'payment',
+                label: 'Утримано роботодавцем (ПДФО + ВЗ)',
+                amount: autoEmployerWithheld,
+                currency: 'UAH',
+                note: `Розраховано автоматично: 18% ПДФО + ${mlPct}% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.`
+            });
         }
-        breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidUAH, currency: 'UAH' });
-        breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxUAH, currency: 'UAH', note: `${fopNote}${overpayment > 0 ? ` Overpayment: ${overpayment.toFixed(2)} UAH.` : ''}` });
+        breakdown.push({ section: 'payment', label: 'Вже сплачено / утримано', amount: taxPaidUAH, currency: 'UAH' });
+        breakdown.push({
+            section: 'summary',
+            label: 'До сплати (залишок)',
+            amount: remainingTaxUAH,
+            currency: 'UAH',
+            note: `${fopNote}${overpayment > 0 ? ` Переплата: ${overpayment.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн.` : ''}`
+        });
 
         return {
             totalIncomeBGN: totalIncomeUAH,
@@ -265,12 +390,61 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     const militaryTaxBase = taxableStandardUAH + dividendBaseUAH + interestBaseUAH + propertySaleBaseUAH;
     const militaryLevyUAH = militaryTaxBase * militaryLevyRate;
 
-    breakdown.push({ section: 'deduction', label: 'Standard deductions', amount: appliedDeduction, base: standardBaseUAH, currency: 'UAH', note: 'Includes Ukrainian deductions and credits allowed on the standard system.' });
-    breakdown.push({ section: 'tax', label: 'PIT', amount: standardPitUAH, base: taxableStandardUAH, rate: UA_TAX_CONFIG.rates.standardPit, currency: 'UAH' });
-    if (dividendTaxUAH > 0) breakdown.push({ section: 'tax', label: 'Dividend tax', amount: dividendTaxUAH, base: dividendBaseUAH, currency: 'UAH' });
-    if (interestTaxUAH > 0) breakdown.push({ section: 'tax', label: 'Interest tax', amount: interestTaxUAH, base: interestBaseUAH, rate: UA_TAX_CONFIG.rates.interest, currency: 'UAH' });
-    if (propertySaleTaxUAH > 0) breakdown.push({ section: 'tax', label: 'Property sale tax', amount: propertySaleTaxUAH, base: propertySaleBaseUAH, currency: 'UAH' });
-    breakdown.push({ section: 'tax', label: 'Military levy', amount: militaryLevyUAH, base: militaryTaxBase, rate: militaryLevyRate, currency: 'UAH' });
+    if (appliedDeduction > 0) {
+        breakdown.push({
+            section: 'deduction',
+            label: 'Податкові відрахування',
+            amount: appliedDeduction,
+            base: standardBaseUAH,
+            currency: 'UAH',
+            note: 'Включає допустимі відрахування (освіта, інвалідність, пожертви, добровільні внески).'
+        });
+    }
+
+    breakdown.push({
+        section: 'tax',
+        label: 'ПДФО (18%)',
+        amount: standardPitUAH,
+        base: taxableStandardUAH,
+        rate: UA_TAX_CONFIG.rates.standardPit,
+        currency: 'UAH'
+    });
+    if (dividendTaxUAH > 0) {
+        breakdown.push({
+            section: 'tax',
+            label: 'Податок на дивіденди',
+            amount: dividendTaxUAH,
+            base: dividendBaseUAH,
+            currency: 'UAH'
+        });
+    }
+    if (interestTaxUAH > 0) {
+        breakdown.push({
+            section: 'tax',
+            label: 'Податок на відсотки',
+            amount: interestTaxUAH,
+            base: interestBaseUAH,
+            rate: UA_TAX_CONFIG.rates.interest,
+            currency: 'UAH'
+        });
+    }
+    if (propertySaleTaxUAH > 0) {
+        breakdown.push({
+            section: 'tax',
+            label: 'Податок з продажу майна',
+            amount: propertySaleTaxUAH,
+            base: propertySaleBaseUAH,
+            currency: 'UAH'
+        });
+    }
+    breakdown.push({
+        section: 'tax',
+        label: `Військовий збір (ВЗ ${mlPct}%)`,
+        amount: militaryLevyUAH,
+        base: militaryTaxBase,
+        rate: militaryLevyRate,
+        currency: 'UAH'
+    });
 
     let foreignTaxCreditUAH = 0;
     if (profile.foreignTaxRelief?.method === 'CREDIT' && profile.foreignTaxRelief.foreignTaxPaid > 0) {
@@ -282,11 +456,11 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
 
         breakdown.push({
             section: 'credit',
-            label: 'Foreign tax credit',
+            label: 'Залік іноземного податку',
             amount: foreignTaxCreditUAH,
             base: profile.foreignTaxRelief.foreignTaxPaid,
             currency: 'UAH',
-            note: 'Limited to total PIT.'
+            note: 'Обмежено сумою ПДФО.'
         });
     }
 
@@ -295,10 +469,22 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     const overpayment = Math.max(0, taxPaidUAH - estimatedTaxUAH);
 
     if (autoEmployerWithheld > 0) {
-        breakdown.push({ section: 'payment', label: 'Утримано роботодавцем (ПДФО + ВЗ)', amount: autoEmployerWithheld, currency: 'UAH', note: 'Розраховано: 18% ПДФО + 5% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.' });
+        breakdown.push({
+            section: 'payment',
+            label: 'Утримано роботодавцем (ПДФО + ВЗ)',
+            amount: autoEmployerWithheld,
+            currency: 'UAH',
+            note: `Розраховано автоматично: 18% ПДФО + ${mlPct}% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.`
+        });
     }
-    breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidUAH, currency: 'UAH' });
-    breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxUAH, currency: 'UAH', note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} UAH` : undefined });
+    breakdown.push({ section: 'payment', label: 'Вже сплачено / утримано', amount: taxPaidUAH, currency: 'UAH' });
+    breakdown.push({
+        section: 'summary',
+        label: 'До сплати (залишок)',
+        amount: remainingTaxUAH,
+        currency: 'UAH',
+        note: overpayment > 0 ? `Переплата: ${overpayment.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн` : undefined
+    });
 
     return {
         totalIncomeBGN: totalIncomeUAH,

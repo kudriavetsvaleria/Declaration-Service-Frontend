@@ -389,7 +389,7 @@ export function HomePage() {
           <div className="ds-orbit-layout">
 
             {/* Left: static outer wrapper — holds dimensions, never rotates */}
-            <div style={{ position: 'relative', width: '570px', height: '570px', flexShrink: 0 }}>
+            <div className="ds-orbit-disc" style={{ position: 'relative', width: '570px', height: '570px', flexShrink: 0 }}>
 
               {/* Rotating disc */}
               <div className="ds-orbit-wrap" style={{ transform: `rotate(${rotation}deg)`, position: 'absolute', inset: 0, width: '100%', height: '100%' }}>

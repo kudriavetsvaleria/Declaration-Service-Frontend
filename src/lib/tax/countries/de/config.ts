@@ -6,7 +6,7 @@ export const DE_TAX_CONFIG = {
     thresholds: {
         daysThreshold: 183,
         loansDeclarable: 5000,
-        basicAllowance: 12096 // Grundfreibetrag 2025: 12,096 EUR (2024: 11,784; 2023: 11,604)
+        basicAllowance: 12096 // Grundfreibetrag 2025: 12,096 EUR (2024: 11,784; 2023: 10,908). Year-specific logic in getDeBrackets().
     },
     investmentIncomeTaxRate: 0.26375,
     exchangeRates: {

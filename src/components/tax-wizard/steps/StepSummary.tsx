@@ -7,7 +7,7 @@ import { deriveFacts } from '@/lib/tax/facts';
 import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
 import { ObligationResult, ResidenceResult } from '@/lib/tax/types';
 import { TaxCalculationResult } from '@/lib/tax/calculations';
-import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, MapPin, ClipboardList, Download, ChevronRight } from 'lucide-react';
+import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, MapPin, ClipboardList, Download, ChevronRight, Scale } from 'lucide-react';
 import { calculateTax as calculateTaxBackend } from '@/api/declarations';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
@@ -50,6 +50,7 @@ const SECTION_LABELS: Record<string, { uk: string; en: string }> = {
     deduction: { uk: 'Вирахування', en: 'Deduction' },
     tax:       { uk: 'Податок',     en: 'Tax' },
     social:    { uk: 'Соціальні',   en: 'Social' },
+    fop:       { uk: 'ФОП',         en: 'FOP' },
     credit:    { uk: 'Залік',       en: 'Credit' },
     payment:   { uk: 'Оплата',      en: 'Payment' },
     summary:   { uk: 'Підсумок',    en: 'Summary' },
@@ -182,6 +183,37 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const mainPitForm = obligations.annexes.find(a => a === 'PIT-28' || a === 'PIT-36' || a === 'PIT-37');
+
+    // ── Skipped deductions hints ───────────────────────────────────────────────
+    type DeductionHint = { stepId: StepId; label: string; description: string };
+    const skippedHints: DeductionHint[] = [];
+    const uk = language === 'uk';
+
+    if (countryCode === 'BG') {
+        if (profile.deductions.children.length === 0)
+            skippedHints.push({ stepId: 'deductions_children', label: uk ? 'Пільга на дітей' : 'Children Deduction', description: uk ? 'До 18 000 BGN вирахування за дітей до 18 років' : 'Up to 18,000 BGN for children under 18' });
+        if (!profile.deductions.hasDisability)
+            skippedHints.push({ stepId: 'deductions_disability', label: uk ? 'Пільга з інвалідності' : 'Disability Deduction', description: uk ? '7 920 BGN при ступені інвалідності 50%+' : '7,920 BGN for 50%+ disability' });
+        if (!profile.deductions.mortgageInterest.hasMortgage)
+            skippedHints.push({ stepId: 'deductions_mortgage', label: uk ? 'Іпотечні відсотки' : 'Mortgage Interest', description: uk ? 'Вирахування відсотків для молодих сімей до 35 р.' : 'Interest deduction for young families under 35' });
+        if (!profile.deductions.education.hasEducationExpenses)
+            skippedHints.push({ stepId: 'deductions_education', label: uk ? 'Витрати на навчання' : 'Education Expenses', description: uk ? 'До 5 000 BGN за витрати на освіту' : 'Up to 5,000 BGN for education expenses' });
+        if (profile.deductions.voluntaryContributions.pension === 0 && profile.deductions.voluntaryContributions.health === 0)
+            skippedHints.push({ stepId: 'deductions_voluntary', label: uk ? 'Добровільні внески' : 'Voluntary Contributions', description: uk ? 'Пенсійні та медичні внески зменшують базу оподаткування' : 'Voluntary pension & health contributions reduce taxable base' });
+        if (profile.deductions.donations.length === 0)
+            skippedHints.push({ stepId: 'deductions_donations', label: uk ? 'Благодійні пожертви' : 'Charitable Donations', description: uk ? 'До 5% від доходу за пожертви на публічні організації' : 'Up to 5% of income for charitable donations' });
+        if (!profile.deductions.homeRenovation.hasRenovation)
+            skippedHints.push({ stepId: 'deductions_renovation', label: uk ? 'Ремонт житла' : 'Home Renovation', description: uk ? 'До 2 000 BGN за ремонт основного місця проживання' : 'Up to 2,000 BGN for primary residence renovation' });
+    } else if (countryCode === 'PL') {
+        if (profile.deductions.children.length === 0)
+            skippedHints.push({ stepId: 'deductions_children', label: uk ? 'Пільга на дітей' : 'Children Deduction', description: uk ? 'До 2 700 PLN на кожну дитину' : 'Up to 2,700 PLN per child' });
+        if (!profile.deductions.hasDisability)
+            skippedHints.push({ stepId: 'deductions_disability', label: uk ? 'Пільга з інвалідності' : 'Disability Deduction', description: uk ? '1 000–2 000 PLN при ступені інвалідності 50%+' : '1,000–2,000 PLN for 50%+ disability' });
+        if (!profile.deductions.medical?.hasMedicalExpenses)
+            skippedHints.push({ stepId: 'deductions_medical', label: uk ? 'Медичні витрати' : 'Medical Expenses', description: uk ? 'До 7 500 PLN на рік за медичні витрати' : 'Up to 7,500 PLN per year for medical expenses' });
+        if (!profile.deductions.pension?.hasPensionContributions)
+            skippedHints.push({ stepId: 'deductions_pension', label: uk ? 'Внески IKZE/IKE' : 'IKZE/IKE Contributions', description: uk ? 'До 8 000 PLN (IKZE) та 12 000 PLN (IKE) у пенсійні фонди' : 'Up to 8,000 PLN (IKZE) / 12,000 PLN (IKE) pension funds' });
+    }
     const regimeLabel = profile.taxRegime === 'FLAT_RATE'
         ? '19%'
         : profile.taxRegime === 'LUMP_SUM'
@@ -224,6 +256,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                         {t('common.edit') || 'Редагувати'}
                     </Button>
                 </div>
+                <div className="overflow-x-auto">
                 <Table>
                     <TableBody>
                         {profile.incomes.length === 0 ? (
@@ -255,6 +288,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                         ))}
                     </TableBody>
                 </Table>
+                </div>
             </div>
         </div>
     );
@@ -276,6 +310,43 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
             {!showResult && (
                 <>
                     <InputDataTables />
+
+                    {skippedHints.length > 0 && (
+                        <div className="w-full border border-blue-500/25 bg-blue-500/5 rounded-md overflow-hidden">
+                            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-blue-500/15 bg-blue-500/8">
+                                <Info className="w-4 h-4 text-blue-400 shrink-0" />
+                                <div>
+                                    <p className="text-sm font-semibold text-blue-500 dark:text-blue-400">
+                                        {uk ? 'Можливі пільги не заповнено' : 'Potential deductions not filled in'}
+                                    </p>
+                                    <p className="text-xs text-blue-500/70 dark:text-blue-400/70 mt-0.5">
+                                        {uk
+                                            ? 'Якщо маєте право — поверніться та заповніть, щоб зменшити суму податку.'
+                                            : 'If you qualify — go back and fill them in to reduce your tax liability.'}
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="divide-y divide-blue-500/10">
+                                {skippedHints.map((hint) => (
+                                    <div key={hint.stepId} className="flex items-center gap-3 px-4 py-3">
+                                        <div className="flex-1 min-w-0">
+                                            <p className="text-sm font-medium text-foreground">{hint.label}</p>
+                                            <p className="text-xs text-muted-foreground mt-0.5">{hint.description}</p>
+                                        </div>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="shrink-0 h-7 text-xs text-blue-500 dark:text-blue-400 hover:text-blue-600 hover:bg-blue-500/10"
+                                            onClick={() => onJump && onJump(hint.stepId)}
+                                        >
+                                            {uk ? 'Заповнити' : 'Fill in'}
+                                            <ChevronRight className="w-3 h-3 ml-1" />
+                                        </Button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
 
                     <div className="flex flex-col items-center pt-4 pb-8 space-y-4">
                         {/* Validation gate */}
@@ -327,11 +398,11 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
                         <Button
                             size="lg"
-                            className="px-8 py-6 text-base font-medium"
+                            className="w-full sm:w-auto h-auto py-4 px-6 sm:py-5 sm:px-8 text-base font-medium whitespace-normal text-center"
                             onClick={onCalculate}
                             disabled={isCalculating || !canCalculate}
                         >
-                            <Calculator className="w-5 h-5 mr-2" />
+                            <Calculator className="w-5 h-5 shrink-0" />
                             {isCalculating
                                 ? (t('wizard.summary.calculating') || 'Розраховується...')
                                 : (t('wizard.summary.calculateButton') || 'Розрахувати податкові зобов\'язання')}
@@ -651,6 +722,49 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                     </div>
                                 )}
 
+                                {/* ЄСВ informational block — Ukraine only */}
+                                {(() => {
+                                    if (countryCode !== 'UA') return null;
+                                    const uaEmployerIncomes = profile.incomes.filter(inc =>
+                                        ['EMPLOYMENT', 'PENSION'].includes(inc.category) &&
+                                        (inc.sourceCountry || countryCode).toUpperCase() === 'UA'
+                                    );
+                                    if (uaEmployerIncomes.length === 0) return null;
+                                    const totalEsv = uaEmployerIncomes.reduce((sum, inc) => {
+                                        const months = (inc.period || 'YEAR') === 'MONTH'
+                                            ? Math.min(12, Math.max(1, inc.monthsActive || 12))
+                                            : 1;
+                                        const annual = (inc.grossAmount || 0) * months;
+                                        return inc.currency === 'UAH' ? sum + annual * 0.22 : sum;
+                                    }, 0);
+                                    if (totalEsv === 0) return null;
+                                    return (
+                                        <div className="mb-4 pb-4 border-b border-border/50">
+                                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
+                                                {language === 'uk' ? 'Додаткова інформація' : 'Additional Information'}
+                                            </p>
+                                            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-500/10 border border-blue-500/20">
+                                                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-400" />
+                                                <div className="flex-1">
+                                                    <div className="flex justify-between items-center">
+                                                        <span className="text-sm text-foreground">
+                                                            {language === 'uk' ? 'Орієнтовна сума ЄСВ (22%)' : 'Estimated USC (22%)'}
+                                                        </span>
+                                                        <span className="font-mono text-sm font-semibold text-foreground">
+                                                            ~{formatAmount(totalEsv)} UAH
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs text-muted-foreground mt-1">
+                                                        {language === 'uk'
+                                                            ? 'Нараховується роботодавцем окремо поверх зарплати і не входить до вашої декларації.'
+                                                            : 'Charged by the employer on top of salary. Not included in your personal tax return.'}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+
                                 {/* Step-by-step breakdown (collapsible subsection) */}
                                 {breakdown.length > 0 && (
                                     <div className="mt-4 pt-4 border-t border-border/50">
@@ -735,7 +849,174 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             </AccordionContent>
                         </AccordionItem>
 
-                        {/* ── 3. Статус резидентства ───────────────────────── */}
+                        {/* ── 3. ДПО / DTT ────────────────────────────────── */}
+                        {calc.dtt?.hasTreaty && (() => {
+                            const dtt = calc.dtt!;
+
+                            const scenarioLabel: Record<string, string> = {
+                                RESIDENT_LOCAL_EMPLOYER:   uk ? 'Резидент з місцевим роботодавцем' : 'Resident with local employer',
+                                REMOTE_WORKER_UA_EMPLOYER: uk ? 'Дистанційна робота для UA роботодавця' : 'Remote work for Ukrainian employer',
+                                TEMPORARY_PROTECTION:      uk ? 'Тимчасовий захист (EU Directive)' : 'Temporary Protection status',
+                                PASSIVE_INCOME_ONLY:       uk ? 'Лише пасивний дохід' : 'Passive income only',
+                                DUAL_RESIDENT_TIEBREAKER:  uk ? 'Подвійне резидентство' : 'Dual residency tie-breaker',
+                                UA_RESIDENT_FOREIGN_INCOME:uk ? 'Резидент UA з іноземним доходом' : 'UA resident with foreign income',
+                                UNKNOWN:                   uk ? 'Сценарій невизначено' : 'Scenario unknown',
+                            };
+
+                            const outcomeConfig: Record<string, { label: string; color: string }> = {
+                                PAY_HOST_COUNTRY_ONLY:    { label: uk ? `Податок лише в ${dtt.hostCountry}` : `Tax in ${dtt.hostCountry} only`,                                              color: 'text-blue-400' },
+                                PAY_HOST_COUNTRY_CREDIT_UA:{ label: uk ? `Податок у ${dtt.hostCountry} + залік в UA` : `Tax in ${dtt.hostCountry} + credit in UA`,                          color: 'text-amber-400' },
+                                PAY_UA_ONLY:              { label: uk ? 'Податок лише в Україні' : 'Tax in Ukraine only',                                                                    color: 'text-green-400' },
+                                SPLIT_LIABILITY:          { label: uk ? 'Зобов\'язання розподілені між країнами' : 'Liability split between countries',                                      color: 'text-orange-400' },
+                                CONSULT_SPECIALIST:       { label: uk ? 'Потрібна консультація фахівця' : 'Professional advice required',                                                    color: 'text-red-400' },
+                                UNKNOWN:                  { label: uk ? 'Результат невизначено' : 'Outcome unknown',                                                                          color: 'text-muted-foreground' },
+                            };
+
+                            const reliefLabel: Record<string, string> = {
+                                CREDIT:    uk ? 'Залік (Art. 23B) — податок сплачений за кордоном зараховується в UA' : 'Credit method (Art. 23B)',
+                                EXEMPTION: uk ? 'Звільнення (Art. 23A) — дохід звільнено від UA податку' : 'Exemption method (Art. 23A)',
+                                NONE:      uk ? 'Метод усунення не визначено' : 'No relief method identified',
+                            };
+
+                            const outcome = outcomeConfig[dtt.taxOutcome] ?? outcomeConfig.UNKNOWN;
+
+                            return (
+                                <AccordionItem value="dtt" className="border rounded-lg overflow-hidden">
+                                    <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
+                                        <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                                            <Scale className="w-4 h-4 text-muted-foreground" />
+                                            {uk ? 'Договір про уникнення подвійного оподаткування' : 'Double Taxation Treaty'}
+                                        </span>
+                                    </AccordionTrigger>
+                                    <AccordionContent className="px-4 pb-5 pt-2 space-y-4">
+
+                                        {/* Treaty header */}
+                                        <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
+                                            <p className="text-sm font-semibold text-foreground mb-1">
+                                                {uk ? `Україна — ${dtt.treaty?.hostCountryName ?? dtt.hostCountry}` : `Ukraine — ${dtt.treaty?.hostCountryName ?? dtt.hostCountry}`}
+                                                {dtt.treaty?.inForceYear && (
+                                                    <span className="text-xs font-normal text-muted-foreground ml-2">
+                                                        ({uk ? 'чинний з' : 'in force since'} {dtt.treaty.inForceYear})
+                                                    </span>
+                                                )}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {uk ? 'Сценарій:' : 'Scenario:'}{' '}
+                                                <span className="font-medium text-foreground">{scenarioLabel[dtt.scenario] ?? dtt.scenario}</span>
+                                            </p>
+                                        </div>
+
+                                        {/* Tax outcome */}
+                                        <div className="space-y-2">
+                                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                                                {uk ? 'Висновок' : 'Outcome'}
+                                            </p>
+                                            <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/20 border border-border/40">
+                                                <Info className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground" />
+                                                <div className="space-y-1">
+                                                    <p className={`text-sm font-semibold ${outcome.color}`}>{outcome.label}</p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {reliefLabel[dtt.ukraineRelieveMethod] ?? dtt.ukraineRelieveMethod}
+                                                    </p>
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {uk ? `Днів у ${dtt.hostCountry}:` : `Days in ${dtt.hostCountry}:`}{' '}
+                                                        <span className={`font-medium ${dtt.daysInHostCountry >= 183 ? 'text-amber-400' : 'text-foreground'}`}>
+                                                            {dtt.daysInHostCountry}
+                                                            {dtt.daysInHostCountry >= 183 ? ' (≥183 — резидент)' : ' (<183)'}
+                                                        </span>
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Art. 15 exception note */}
+                                        {dtt.art15ExceptionPossible && (
+                                            <div className="flex items-start gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/20 text-xs text-green-400">
+                                                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                                                <span>
+                                                    {uk
+                                                        ? 'Art. 15 пар. 2 може застосовуватись: дохід від роботи на UA роботодавця оподатковується лише в Україні (менше 183 днів, відсутній місцевий роботодавець).'
+                                                        : 'Art. 15 para 2 may apply: income from work for a Ukrainian employer taxed only in Ukraine (under 183 days, no local employer).'}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                        {/* Reasons */}
+                                        {dtt.reasons.length > 0 && (
+                                            <div className="space-y-1.5">
+                                                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                                                    {uk ? 'Підстави' : 'Reasoning'}
+                                                </p>
+                                                <ul className="space-y-1.5">
+                                                    {dtt.reasons.map((r, i) => (
+                                                        <li key={i} className="text-xs text-muted-foreground flex items-start gap-2">
+                                                            <span className="text-muted-foreground/40 mt-0.5 shrink-0">•</span>
+                                                            <span>{r}</span>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
+
+                                        {/* Passive income withholding table */}
+                                        {dtt.incomeAnalysis.length > 0 && (
+                                            <div className="space-y-2">
+                                                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                                                    {uk ? 'Утримання на пасивний дохід' : 'Passive income withholding'}
+                                                </p>
+                                                <div className="rounded-lg border border-border/50 overflow-hidden">
+                                                    {dtt.incomeAnalysis.map((ia, i) => (
+                                                        <div key={i} className="flex items-center justify-between px-3 py-2 text-xs border-b border-border/30 last:border-0">
+                                                            <span className="text-muted-foreground">{ia.category}</span>
+                                                            <div className="flex items-center gap-3 text-right">
+                                                                <span className="text-muted-foreground/70">
+                                                                    {uk ? 'Нац.:' : 'Dom.:'} {ia.domesticWithholdingRate != null ? `${(ia.domesticWithholdingRate * 100).toFixed(0)}%` : '—'}
+                                                                </span>
+                                                                <span className="text-muted-foreground/70">
+                                                                    {uk ? 'ДПО:' : 'DTT:'} {ia.treatyWithholdingRate != null ? `${(ia.treatyWithholdingRate * 100).toFixed(0)}%` : '—'}
+                                                                </span>
+                                                                {ia.potentialOverwithholding && (
+                                                                    <Badge className="text-[10px] bg-amber-500/20 text-amber-400 border-amber-500/30">
+                                                                        {uk ? 'Зайве утримання' : 'Over-withheld'}
+                                                                    </Badge>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Warnings */}
+                                        {dtt.warnings.length > 0 && (
+                                            <div className="space-y-1.5">
+                                                {dtt.warnings.map((w, i) => (
+                                                    <div key={i} className="flex items-start gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-xs text-amber-400">
+                                                        <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                                                        <span>{w}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        {/* Professional advice notice */}
+                                        {dtt.requiresProfessionalAdvice && (
+                                            <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-400">
+                                                <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                                                <span>
+                                                    {uk
+                                                        ? 'Ситуація є складною — рекомендується консультація з податковим фахівцем або юристом.'
+                                                        : 'This situation is complex — professional tax advice is recommended.'}
+                                                </span>
+                                            </div>
+                                        )}
+
+                                    </AccordionContent>
+                                </AccordionItem>
+                            );
+                        })()}
+
+                        {/* ── 5. Статус резидентства ───────────────────────── */}
                         <AccordionItem value="residence" className="border rounded-lg overflow-hidden">
                             <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                 <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -763,7 +1044,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             </AccordionContent>
                         </AccordionItem>
 
-                        {/* ── 4. Вхідні дані ───────────────────────────────── */}
+                        {/* ── 6. Вхідні дані ───────────────────────────────── */}
                         <AccordionItem value="inputs" className="border rounded-lg overflow-hidden">
                             <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                 <span className="flex items-center gap-2 text-sm font-semibold text-foreground">

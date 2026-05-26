@@ -26,8 +26,11 @@ export function getWizardGroupsUA(): WizardGroup[] {
             id: 'income',
             title: 'Income',
             steps: [
-                'income_intro',
-                'income_list',
+                'deductions_fop',       // Step 1: FOP yes/no — gates the entire income flow
+                'fop_group',            // Step 2a: FOP group + VAT (only if FOP=YES)
+                'fop_financials',       // Step 2b: revenue / expenses / USC (only if FOP=YES)
+                'income_intro',         // Step 2c: income category selection (only if FOP=NO)
+                'income_list',          // Step 2d: income amounts (only if FOP=NO)
                 'assets_ukraine',
                 'social_insurance',
                 'financial_assistance'
@@ -38,7 +41,6 @@ export function getWizardGroupsUA(): WizardGroup[] {
             title: 'Deductions & Credits',
             steps: [
                 'deductions_credits',
-                'deductions_fop',
                 'family_status',
                 'deductions_children',
                 'deductions_disability',
@@ -58,13 +60,28 @@ export function getWizardGroupsUA(): WizardGroup[] {
 }
 
 export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
+    const isFop = profile.entrepreneurStatus === 'FOP';
+
     switch (stepId) {
         case 'work_mismatch_details':
             return !!profile.hasWorkLocationMismatch;
 
+        // ── FOP branch (YES) ──────────────────────────────────────────────────
+        case 'fop_group':
+        case 'fop_financials':
+            return isFop;
+
+        // ── Regular income branch (NO) ────────────────────────────────────────
+        case 'income_intro':
+            // Hidden by default — only shown when user is NOT a FOP
+            return !isFop;
+
         case 'income_list':
+            // Hidden by default — only shown when user is NOT a FOP and has income
+            if (isFop) return false;
             return hasIncome(profile);
 
+        // ─────────────────────────────────────────────────────────────────────
         case 'assets_ukraine':
             return true;
 

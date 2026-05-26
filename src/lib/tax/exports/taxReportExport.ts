@@ -331,6 +331,23 @@ ol.steps li:last-child{border-bottom:none}
   .page{padding:20px 24px;max-width:100%}
   a{color:#222!important}
 }
+@media(max-width:600px){
+  .page{padding:20px 14px}
+  .hd-top{flex-direction:column;gap:8px}
+  .hd-ref{text-align:left}
+  .meta{grid-template-columns:repeat(2,1fr)}
+  .meta-cell:nth-child(3){border-right:1px solid #ccc}
+  .meta-cell:nth-child(2),.meta-cell:nth-child(4),.meta-cell:nth-child(6){border-right:none}
+  .meta-cell:nth-child(3){border-top:1px solid #ccc}
+  .result{flex-direction:column;gap:12px}
+  .res-table{max-width:100%;width:100%}
+  .res-main .res-amount{font-size:18px}
+  table{font-size:10px}
+  th,td{padding:4px 5px}
+  .mono{font-size:9.5px}
+  .sum-table{font-size:11px}
+  .sum-table td{padding:5px 7px}
+}
 </style>
 </head>
 <body>

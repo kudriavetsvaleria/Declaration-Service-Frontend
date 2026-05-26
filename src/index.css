@@ -924,6 +924,42 @@
   100% { box-shadow: 0 0  0px  0px rgba(var(--nrgb), 0); }
 }
 
+/* ── Orbit responsive: tablet + mobile ── */
+@media (max-width: 1023px) {
+  .ds-orbit-layout {
+    grid-template-columns: 1fr;
+    max-width: 500px;
+    margin: 0 auto;
+    gap: 0;
+  }
+  .ds-orbit-disc {
+    display: none;
+  }
+  .ds-orbit-panel {
+    width: 100%;
+  }
+  .ds-opanel-bottom {
+    padding: 24px 28px 36px;
+  }
+}
+@media (max-width: 480px) {
+  .ds-orbit-layout {
+    max-width: 100%;
+  }
+  .ds-opanel-head {
+    padding: 20px 20px 16px;
+  }
+  .ds-opanel-desc {
+    padding: 14px 20px;
+  }
+  .ds-opanel-facts {
+    padding: 14px 18px;
+  }
+  .ds-opanel-bottom {
+    padding: 20px 20px 30px;
+  }
+}
+
 /* ── Info panel — card style ── */
 .ds-orbit-panel {
   background: rgba(8, 16, 36, 0.92);
@@ -1390,6 +1426,7 @@
 .ds-wiz-shell {
   background: #06101f;
   height: calc(100vh - 64px);
+  height: calc(100dvh - 64px);
   overflow: hidden;
   display: flex;
 }
@@ -1401,6 +1438,7 @@
   background: rgba(255,255,255,0.018);
   border-right: 1px solid rgba(255,255,255,0.055);
   height: calc(100vh - 64px);
+  height: calc(100dvh - 64px);
   position: sticky;
   top: 0;
   display: flex;
@@ -1682,11 +1720,19 @@
   overflow-y: auto;
 }
 
-@media (max-width: 767px) {
+/* Tablet + Mobile: hide sidebar, show mobile header */
+@media (max-width: 1023px) {
   .ds-wiz-sidebar { display: none !important; }
   .ds-wiz-mob-header { display: flex; }
   .ds-wiz-mob-drafts { display: block; }
-  .ds-wiz-card { padding: 22px 18px; border-radius: 16px; }
-  .ds-wiz-content { padding: 18px 16px 0; }
-  .ds-wiz-footer { padding: 11px 16px; }
+  .ds-wiz-card { padding: 28px 24px; border-radius: 18px; }
+  .ds-wiz-content { padding: 24px 24px 0; }
+  .ds-wiz-footer { padding: 12px 24px; }
+}
+
+/* Phone: tighter padding */
+@media (max-width: 480px) {
+  .ds-wiz-card { padding: 20px 16px; border-radius: 16px; }
+  .ds-wiz-content { padding: 16px 14px 0; }
+  .ds-wiz-footer { padding: 10px 14px; }
 }

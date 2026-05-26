@@ -5,7 +5,6 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { Plus, Trash2, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -240,17 +239,14 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     </div>
                                 )}
                                 
-                                {isEligible && age !== null && (
-                                    <div className="mt-4 pt-4 border-t">
+                                <div className="mt-3 pt-3 border-t flex items-center justify-between">
+                                    {isEligible && age !== null ? (
                                         <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
-                                            ✓ {t('wizard.deductions.eligible') || 'Eligible for deduction'}
+                                            ✓ {t('wizard.deductions.eligible') || 'Може отримати пільгу'}
                                         </Badge>
-                                    </div>
-                                )}
-                                
-                                <div className="mt-4 flex justify-end">
-                                    <Button variant="ghost" size="sm" onClick={() => removeChild(index)} className="text-red-600">
-                                        <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.remove') || 'Remove'}
+                                    ) : <span />}
+                                    <Button variant="ghost" size="sm" onClick={() => removeChild(index)} className="text-red-500 hover:text-red-600 hover:bg-red-50">
+                                        <Trash2 className="w-3.5 h-3.5 mr-1.5" /> {t('wizard.remove') || 'Видалити'}
                                     </Button>
                                 </div>
                             </Card>
@@ -258,9 +254,9 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                     })}
                 </div>
 
-                <div className="pt-4 border-t">
+                <div>
                     <Button variant="outline" onClick={addChild}>
-                        <Plus className="w-4 h-4 mr-2" /> {t('wizard.deductions.addChild') || 'Add Child'}
+                        <Plus className="w-4 h-4 mr-2" /> {t('wizard.deductions.addChild') || 'Додати дитину'}
                     </Button>
                 </div>
 
@@ -270,7 +266,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <div className="flex justify-between items-center">
                                 <span className="font-semibold text-green-800">{t('wizard.deductions.totalChildrenDeduction') || 'Total Children Deduction'}:</span>
                                 <span className="text-xl font-bold text-green-900">
-                                    {getChildDeduction().toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}
+                                    {getChildDeduction().toLocaleString('en-US', { minimumFractionDigits: 2 })}
                                 </span>
                             </div>
                         </CardContent>
@@ -291,31 +287,40 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
                 <Card>
                     <CardContent className="p-6 space-y-6">
-                        <div className="space-y-2">
+                        <div className="space-y-3">
                             <Label className="text-base font-semibold flex items-center gap-2">
-                                {t('wizard.deductions.disabilityQuestion') || 'Do you or your dependents have a disability of 50% or more?'}
-                                <Info className="w-4 h-4 text-slate-400" />
+                                {t('wizard.deductions.disabilityQuestion') || 'Чи маєте ви або ваші утриманці інвалідність 50% або більше?'}
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <button type="button" className="text-slate-400 hover:text-slate-600">
+                                            <Info className="w-4 h-4" />
+                                        </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                        {t('wizard.help.disability') || 'Official disability certificate (50%+) required for this deduction.'}
+                                    </TooltipContent>
+                                </Tooltip>
                             </Label>
-                            <RadioGroup
-                                value={profile.deductions.hasDisability ? 'YES' : 'NO'}
-                                onValueChange={(val) => setProfile(prev => ({
-                                    ...prev,
-                                    deductions: {
-                                        ...prev.deductions,
-                                        hasDisability: val === 'YES'
-                                    }
-                                }))}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="dis-yes" />
-                                    <Label htmlFor="dis-yes" className="cursor-pointer">{t('common.yes') || 'Yes'}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="dis-no" />
-                                    <Label htmlFor="dis-no" className="cursor-pointer">{t('common.no') || 'No'}</Label>
-                                </div>
-                            </RadioGroup>
+                            <div className="flex gap-3">
+                                {([
+                                    { value: 'YES', label: t('common.yes') || 'Так' },
+                                    { value: 'NO', label: t('common.no') || 'Ні' },
+                                ] as const).map(option => {
+                                    const isSelected = (profile.deductions.hasDisability ? 'YES' : 'NO') === option.value;
+                                    return (
+                                        <div
+                                            key={option.value}
+                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all select-none ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                            onClick={() => setProfile(prev => ({ ...prev, deductions: { ...prev.deductions, hasDisability: option.value === 'YES' } }))}
+                                        >
+                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                            </div>
+                                            <span className="text-sm font-medium">{option.label}</span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
 
                         {profile.deductions.hasDisability && (
@@ -355,69 +360,60 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
                 <Card>
                     <CardContent className="p-6 space-y-6">
-                        <div className="space-y-2">
-                            <Label className="text-base font-semibold">{t('wizard.deductions.hasMortgage') || 'Do you have a mortgage?'}</Label>
-                            <RadioGroup
-                                value={profile.deductions.mortgageInterest.hasMortgage ? 'YES' : 'NO'}
-                                onValueChange={(val) => setProfile(prev => ({
-                                    ...prev,
-                                    deductions: {
-                                        ...prev.deductions,
-                                        mortgageInterest: {
-                                            ...prev.deductions.mortgageInterest,
-                                            hasMortgage: val === 'YES'
-                                        }
-                                    }
-                                }))}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="mort-yes" />
-                                    <Label htmlFor="mort-yes" className="cursor-pointer">{t('common.yes') || 'Yes'}</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="mort-no" />
-                                    <Label htmlFor="mort-no" className="cursor-pointer">{t('common.no') || 'No'}</Label>
-                                </div>
-                            </RadioGroup>
+                        <div className="space-y-3">
+                            <Label className="text-base font-semibold">{t('wizard.deductions.hasMortgage') || 'Чи є у вас іпотека?'}</Label>
+                            <div className="flex gap-3">
+                                {([
+                                    { value: 'YES', label: t('common.yes') || 'Так' },
+                                    { value: 'NO', label: t('common.no') || 'Ні' },
+                                ] as const).map(option => {
+                                    const isSelected = (profile.deductions.mortgageInterest.hasMortgage ? 'YES' : 'NO') === option.value;
+                                    return (
+                                        <div
+                                            key={option.value}
+                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all select-none ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                            onClick={() => setProfile(prev => ({ ...prev, deductions: { ...prev.deductions, mortgageInterest: { ...prev.deductions.mortgageInterest, hasMortgage: option.value === 'YES' } } }))}
+                                        >
+                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                            </div>
+                                            <span className="text-sm font-medium">{option.label}</span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
 
                         {profile.deductions.mortgageInterest.hasMortgage && (
                             <div className="space-y-4 pt-4 border-t animate-in fade-in">
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-semibold flex items-center gap-2">
-                                        {t('wizard.deductions.isYoungFamily') || 'Are you under 35 years old?'}
-                                        <Info className="w-4 h-4 text-slate-400" />
-                                    </Label>
-                                    <RadioGroup
-                                        value={profile.deductions.mortgageInterest.isYoungFamily ? 'YES' : 'NO'}
-                                        onValueChange={(val) => setProfile(prev => ({
-                                            ...prev,
-                                            deductions: {
-                                                ...prev.deductions,
-                                                mortgageInterest: {
-                                                    ...prev.deductions.mortgageInterest,
-                                                    isYoungFamily: val === 'YES'
-                                                }
-                                            }
-                                        }))}
-                                        className="flex gap-6"
-                                    >
-                                        <div className="flex items-center space-x-2">
-                                            <RadioGroupItem value="YES" id="young-yes" />
-                                            <Label htmlFor="young-yes" className="cursor-pointer">{t('common.yes') || 'Yes'}</Label>
-                                        </div>
-                                        <div className="flex items-center space-x-2">
-                                            <RadioGroupItem value="NO" id="young-no" />
-                                            <Label htmlFor="young-no" className="cursor-pointer">{t('common.no') || 'No'}</Label>
-                                        </div>
-                                    </RadioGroup>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.isYoungFamily') || 'Вам немає 35 років?'}</Label>
+                                    <div className="flex gap-3">
+                                        {([
+                                            { value: 'YES', label: t('common.yes') || 'Так' },
+                                            { value: 'NO', label: t('common.no') || 'Ні' },
+                                        ] as const).map(option => {
+                                            const isSelected = (profile.deductions.mortgageInterest.isYoungFamily ? 'YES' : 'NO') === option.value;
+                                            return (
+                                                <div
+                                                    key={option.value}
+                                                    className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all select-none ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                                    onClick={() => setProfile(prev => ({ ...prev, deductions: { ...prev.deductions, mortgageInterest: { ...prev.deductions.mortgageInterest, isYoungFamily: option.value === 'YES' } } }))}
+                                                >
+                                                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                        {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                                    </div>
+                                                    <span className="text-sm font-medium">{option.label}</span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
                                 </div>
 
                                 {profile.deductions.mortgageInterest.isYoungFamily && (
                                     <>
                                         <div className="space-y-2">
-                                            <Label className="text-sm font-semibold">{t('wizard.deductions.mortgageInterest') || 'Annual Mortgage Interest Paid'}</Label>
+                                            <Label className="text-sm font-semibold">{t('wizard.deductions.mortgageInterest') || 'Річні відсотки по іпотеці'}</Label>
                                             <Input
                                                 type="number"
                                                 min="0"
@@ -437,30 +433,27 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                             />
                                         </div>
                                         <div className="space-y-2">
-                                            <Label className="text-sm font-semibold">{t('wizard.deductions.propertyType') || 'Property Type'}</Label>
-                                            <RadioGroup
-                                                value={profile.deductions.mortgageInterest.propertyType || 'PRIMARY'}
-                                                onValueChange={(val) => setProfile(prev => ({
-                                                    ...prev,
-                                                    deductions: {
-                                                        ...prev.deductions,
-                                                        mortgageInterest: {
-                                                            ...prev.deductions.mortgageInterest,
-                                                            propertyType: val as 'PRIMARY' | 'SECONDARY'
-                                                        }
-                                                    }
-                                                }))}
-                                                className="flex gap-6"
-                                            >
-                                                <div className="flex items-center space-x-2">
-                                                    <RadioGroupItem value="PRIMARY" id="prop-primary" />
-                                                    <Label htmlFor="prop-primary" className="cursor-pointer">{t('wizard.deductions.primaryResidence') || 'Primary Residence'}</Label>
-                                                </div>
-                                                <div className="flex items-center space-x-2">
-                                                    <RadioGroupItem value="SECONDARY" id="prop-secondary" />
-                                                    <Label htmlFor="prop-secondary" className="cursor-pointer">{t('wizard.deductions.secondaryResidence') || 'Secondary Residence'}</Label>
-                                                </div>
-                                            </RadioGroup>
+                                            <Label className="text-sm font-semibold">{t('wizard.deductions.propertyType') || 'Тип нерухомості'}</Label>
+                                            <div className="flex gap-3">
+                                                {([
+                                                    { value: 'PRIMARY', label: t('wizard.deductions.primaryResidence') || 'Основне місце проживання' },
+                                                    { value: 'SECONDARY', label: t('wizard.deductions.secondaryResidence') || 'Друге житло' },
+                                                ] as const).map(option => {
+                                                    const isSelected = (profile.deductions.mortgageInterest.propertyType || 'PRIMARY') === option.value;
+                                                    return (
+                                                        <div
+                                                            key={option.value}
+                                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all select-none ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                                            onClick={() => setProfile(prev => ({ ...prev, deductions: { ...prev.deductions, mortgageInterest: { ...prev.deductions.mortgageInterest, propertyType: option.value } } }))}
+                                                        >
+                                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                                {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                                            </div>
+                                                            <span className="text-sm font-medium">{option.label}</span>
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
                                         </div>
                                     </>
                                 )}
@@ -590,7 +583,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <div className="flex justify-between items-center">
                                 <span className="font-semibold text-blue-800">{t('wizard.deductions.totalEducationExpenses') || 'Total Education Expenses'}:</span>
                                 <span className="text-xl font-bold text-blue-900">
-                                    {profile.deductions.education.expenses.reduce((sum, e) => sum + (e.amount || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} {currency}
+                                    {profile.deductions.education.expenses.reduce((sum, e) => sum + (e.amount || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
                                 </span>
                             </div>
                         </CardContent>
@@ -766,31 +759,28 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
                 <Card>
                     <CardContent className="p-6 space-y-6">
-                        <div className="space-y-2">
-                            <Label className="text-base font-semibold">Did you renovate your home with a contractor?</Label>
-                            <RadioGroup
-                                value={profile.deductions.homeRenovation.hasRenovation ? 'YES' : 'NO'}
-                                onValueChange={(val) => setProfile(prev => ({
-                                    ...prev,
-                                    deductions: {
-                                        ...prev.deductions,
-                                        homeRenovation: {
-                                            ...prev.deductions.homeRenovation,
-                                            hasRenovation: val === 'YES'
-                                        }
-                                    }
-                                }))}
-                                className="flex gap-6"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="YES" id="renov-yes" />
-                                    <Label htmlFor="renov-yes" className="cursor-pointer">Yes</Label>
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <RadioGroupItem value="NO" id="renov-no" />
-                                    <Label htmlFor="renov-no" className="cursor-pointer">No</Label>
-                                </div>
-                            </RadioGroup>
+                        <div className="space-y-3">
+                            <Label className="text-base font-semibold">{t('wizard.deductions.renovationQuestion') || 'Чи робили ви ремонт із ліцензованим підрядником?'}</Label>
+                            <div className="flex gap-3">
+                                {([
+                                    { value: 'YES', label: t('common.yes') || 'Так' },
+                                    { value: 'NO', label: t('common.no') || 'Ні' },
+                                ] as const).map(option => {
+                                    const isSelected = (profile.deductions.homeRenovation.hasRenovation ? 'YES' : 'NO') === option.value;
+                                    return (
+                                        <div
+                                            key={option.value}
+                                            className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all select-none ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                            onClick={() => setProfile(prev => ({ ...prev, deductions: { ...prev.deductions, homeRenovation: { ...prev.deductions.homeRenovation, hasRenovation: option.value === 'YES' } } }))}
+                                        >
+                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                            </div>
+                                            <span className="text-sm font-medium">{option.label}</span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
                         </div>
 
                         {profile.deductions.homeRenovation.hasRenovation && (

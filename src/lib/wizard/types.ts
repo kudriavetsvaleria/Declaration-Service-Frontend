@@ -17,6 +17,8 @@ export type StepId =
     | 'deductions_intro'
     | 'deductions_credits'
     | 'deductions_fop'
+    | 'fop_group'
+    | 'fop_financials'
     | 'family_status'
     | 'deductions_children'
     | 'deductions_disability'

@@ -2,45 +2,50 @@ import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { DE_TAX_CONFIG } from './config';
+import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 
 const SELF_INSURED_CATEGORIES = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER'];
 const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
 
-function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const multiplier = period === 'MONTH'
         ? Math.min(12, Math.max(1, monthsActive || 12))
-        : 1;
+        : yearFraction;
     return (amount || 0) * multiplier;
 }
 
-function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number): number {
+function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const rate = (DE_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'EUR'] || 1;
-    return toAnnual(amount, period, monthsActive) * rate;
+    return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
-function progressiveTaxDE(baseAmount: number): number {
+// EStG §32a year-specific bracket thresholds (cold-progression adjustments).
+// Sources: Jahressteuergesetz 2022/2023, Inflationsausgleichsgesetz 2024, Steuerfortentwicklungsgesetz 2025.
+interface DeBrackets { b1: number; b2: number; b3: number; coefA: number; coefB: number; }
+
+function getDeBrackets(taxYear: number): DeBrackets {
+    if (taxYear >= 2025) return { b1: 12096, b2: 17443, b3: 68480, coefA: 979.18, coefB: 192.59 };
+    if (taxYear === 2024) return { b1: 11784, b2: 17005, b3: 66760, coefA: 941.74, coefB: 191.73 };
+    // 2023 and earlier (Grundfreibetrag raised to 10,908 per JStG 2022)
+    return { b1: 10908, b2: 15999, b3: 62809, coefA: 979.18, coefB: 192.59 };
+}
+
+function progressiveTaxDE(baseAmount: number, taxYear: number): number {
     const b = Math.max(0, baseAmount);
-    // 2025 bracket thresholds (EStG §32a, +2.6% cold-progression adjustment vs 2023).
-    const b1 = DE_TAX_CONFIG.thresholds.basicAllowance; // 12,096 EUR
-    const b2 = 17443;   // end of zone 1  (2023: 17,005)
-    const b3 = 68480;   // end of zone 2  (2023: 66,760)
-    const b4 = 277826;  // start of 45%   (unchanged)
+    const { b1, b2, b3, coefA, coefB } = getDeBrackets(taxYear);
+    const b4 = 277826; // start of 45% zone — unchanged since 2007
 
     if (b <= b1) return 0;
     if (b <= b2) {
-        // Zone 1: 14% → ~24%, polynomial (y = (b - b1) / 10,000)
         const y = (b - b1) / 10000;
-        return (979.18 * y + 1400) * y;
+        return (coefA * y + 1400) * y;
     }
-    // Tax at end of zone 1, used as constant for zone 2
-    const taxAtB2 = (() => { const y = (b2 - b1) / 10000; return (979.18 * y + 1400) * y; })();
+    const taxAtB2 = (() => { const y = (b2 - b1) / 10000; return (coefA * y + 1400) * y; })();
     if (b <= b3) {
-        // Zone 2: ~24% → 42%, polynomial (z = (b - b2) / 10,000)
         const z = (b - b2) / 10000;
-        return (192.59 * z + 2397) * z + taxAtB2;
+        return (coefB * z + 2397) * z + taxAtB2;
     }
-    // Tax at end of zone 2, used to derive flat-zone constants
-    const taxAtB3 = (() => { const z = (b3 - b2) / 10000; return (192.59 * z + 2397) * z + taxAtB2; })();
+    const taxAtB3 = (() => { const z = (b3 - b2) / 10000; return (coefB * z + 2397) * z + taxAtB2; })();
     const c3 = 0.42 * b3 - taxAtB3;
     if (b <= b4) {
         return 0.42 * b - c3;
@@ -84,24 +89,34 @@ export function calculateDeductionsDE(profile: TaxProfile, taxableIncome: number
 
 export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
+    const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'DE');
+    const isResident = isTaxResident(profile, 'DE');
 
     let totalIncomeEUR = 0;
     let taxPaidEUR = 0;
     let specialBaseEUR = 0;
     let regularIncomeEUR = 0;
     let employmentIncomeEUR = 0;
+    let outOfScopeEUR = 0;
     const currencyBreakdown: Record<string, number> = {};
     const breakdown: CalculationBreakdownItem[] = [];
 
     profile.incomes.forEach((income) => {
-        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive);
-        const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive);
+        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
+        const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
+        const inScope = isIncomeInScope(income.sourceCountry, 'DE', isResident);
+
         totalIncomeEUR += grossEUR;
 
         const curr = income.currency || 'EUR';
         currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
 
-        taxPaidEUR += toEUR(income.taxWithheld || 0, income.currency, income.period, income.monthsActive);
+        if (!inScope) {
+            outOfScopeEUR += grossEUR;
+            return; // Non-residents not taxed on non-DE-source income
+        }
+
+        taxPaidEUR += toEUR(income.taxWithheld || 0, income.currency, income.period, income.monthsActive, yearFraction);
 
         if (SPECIAL_INCOME_CATEGORIES.includes(income.category)) {
             specialBaseEUR += grossEUR;
@@ -113,11 +128,21 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
         }
     });
 
+    if (!isResident && outOfScopeEUR > 0) {
+        breakdown.push({
+            section: 'income',
+            label: 'Non-resident status',
+            amount: 0,
+            currency: 'EUR',
+            note: `Less than 183 days in Germany — only Germany-sourced income is subject to German tax. Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`
+        });
+    }
+
     breakdown.push({ section: 'income', label: 'Total gross income', amount: totalIncomeEUR, currency: 'EUR', note: 'Converted from all declared currencies.' });
 
     const hasSelfInsured =
         profile.isSelfInsured === 'YES' ||
-        profile.incomes.some((i) => SELF_INSURED_CATEGORIES.includes(i.category));
+        profile.incomes.some((i) => SELF_INSURED_CATEGORIES.includes(i.category) && isIncomeInScope(i.sourceCountry, 'DE', isResident));
 
     let socialSecurityEUR = 0;
     let healthInsuranceEUR = 0;
@@ -138,7 +163,7 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({ section: 'deduction', label: 'Employment allowance / deductions', amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
-    const regularTaxEUR = Math.max(0, progressiveTaxDE(taxableRegularEUR));
+    const regularTaxEUR = Math.max(0, progressiveTaxDE(taxableRegularEUR, profile.taxYear));
     const solidaritySurchargeEUR = regularTaxEUR > 18130 ? (regularTaxEUR - 18130) * 0.055 : 0;
     const investmentTaxEUR = specialBaseEUR * DE_TAX_CONFIG.investmentIncomeTaxRate;
 

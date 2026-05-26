@@ -35,7 +35,7 @@ export function SupportPage() {
 
   const officialLinks = [
     { key: 'eu',    title: t('resources.linkEU'),        description: t('resources.linkEUDesc'),        icon: Globe,    url: 'https://taxation-customs.ec.europa.eu/index_en',                                  colorKey: 'eu' },
-    { key: 'bg',    title: t('resources.linkBG'),        description: t('resources.linkBGDesc'),        icon: Landmark, url: 'https://nra.bg/',                                                                  colorKey: 'bg' },
+    { key: 'bg',    title: t('resources.linkBG'),        description: t('resources.linkBGDesc'),        icon: Landmark, url: 'https://portal.nra.bg/',                                                                  colorKey: 'bg' },
     { key: 'pl',    title: t('resources.linkPL'),        description: t('resources.linkPLDesc'),        icon: Landmark, url: 'https://www.podatki.gov.pl/en/',                                                  colorKey: 'pl' },
     { key: 'de',    title: t('resources.linkDE'),        description: t('resources.linkDEDesc'),        icon: Landmark, url: 'https://www.bundesfinanzministerium.de/Web/EN/Home/home.html',                   colorKey: 'de' },
     { key: 'es',    title: t('resources.linkES'),        description: t('resources.linkESDesc'),        icon: Landmark, url: 'https://sede.agenciatributaria.gob.es/',                                         colorKey: 'es' },
@@ -43,18 +43,18 @@ export function SupportPage() {
     { key: 'ua',    title: t('resources.linkUA'),        description: t('resources.linkUADesc'),        icon: Landmark, url: 'https://tax.gov.ua/',                                                             colorKey: 'ua' },
     { key: 'euCtz', title: t('resources.linkEUCitizen'), description: t('resources.linkEUCitizenDesc'), icon: Globe,    url: 'https://europa.eu/youreurope/citizens/work/taxes/income-taxes-abroad/index_en.htm', colorKey: 'euCtz' },
     { key: 'vies',  title: t('resources.linkVIES'),      description: t('resources.linkVIESDesc'),      icon: Globe,    url: 'https://ec.europa.eu/taxation_customs/vies/',                                     colorKey: 'vies' },
-    { key: 'cz',    title: t('resources.linkCZ'),         description: t('resources.linkCZDesc'),         icon: Landmark, url: 'https://www.financnisprava.cz/en',                                                  colorKey: 'cz' },
+    { key: 'cz',    title: t('resources.linkCZ'),         description: t('resources.linkCZDesc'),         icon: Landmark, url: 'https://financnisprava.gov.cz/en/index',                                            colorKey: 'cz' },
     { key: 'oecd',  title: t('resources.linkOECD'),       description: t('resources.linkOECDDesc'),       icon: Globe,    url: 'https://www.oecd.org/tax/',                                                         colorKey: 'oecd' },
     { key: 'it',    title: t('resources.linkIT'),         description: t('resources.linkITDesc'),         icon: Landmark, url: 'https://www.agenziaentrate.gov.it/portale/web/english',                             colorKey: 'it' },
   ];
 
   const articles = [
     { title: t('resources.guide1'), description: t('resources.guide1Desc'), readTime: 10, category: t('resources.catCrossBorder'), gradient: ARTICLE_GRADIENTS[0], url: 'https://europa.eu/youreurope/citizens/work/taxes/income-taxes-abroad/index_en.htm' },
-    { title: t('resources.guide2'), description: t('resources.guide2Desc'), readTime: 8,  category: t('resources.catTreaties'),    gradient: ARTICLE_GRADIENTS[1], url: 'https://taxation-customs.ec.europa.eu/taxation-1/double-taxation_en' },
+    { title: t('resources.guide2'), description: t('resources.guide2Desc'), readTime: 8,  category: t('resources.catTreaties'),    gradient: ARTICLE_GRADIENTS[1], url: 'https://europa.eu/youreurope/citizens/work/taxes/double-taxation/index_en.htm' },
     { title: t('resources.guide3'), description: t('resources.guide3Desc'), readTime: 12, category: t('resources.catForms'),       gradient: ARTICLE_GRADIENTS[2], url: 'https://www.podatki.gov.pl/pit/' },
     { title: t('resources.guide4'), description: t('resources.guide4Desc'), readTime: 9,  category: t('resources.catForms'),       gradient: ARTICLE_GRADIENTS[3], url: 'https://www.impots.gouv.fr/international-en' },
     { title: t('resources.guide5'), description: t('resources.guide5Desc'), readTime: 7,  category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[4], url: 'https://sede.agenciatributaria.gob.es/' },
-    { title: t('resources.guide6'), description: t('resources.guide6Desc'), readTime: 11, category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[5], url: 'https://nra.bg/' },
+    { title: t('resources.guide6'), description: t('resources.guide6Desc'), readTime: 11, category: t('resources.catFiling'),      gradient: ARTICLE_GRADIENTS[5], url: 'https://portal.nra.bg/' },
     { title: t('resources.guide7'), description: t('resources.guide7Desc'), readTime: 8,  category: t('resources.catTax'),         gradient: ARTICLE_GRADIENTS[6], url: 'https://www.elster.de/eportal/start' },
     { title: t('resources.guide8'), description: t('resources.guide8Desc'), readTime: 6,  category: t('resources.catTreaties'),    gradient: ARTICLE_GRADIENTS[7], url: 'https://tax.gov.ua/diyalnist-/mizhnarodna-diyalnist/mizhnarodne-opodatkuvannya/' },
   ];

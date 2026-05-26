@@ -92,7 +92,7 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     if (stepId === 'tax_class' || stepId === 'tax_regime') return StepResidence;
     if (stepId.startsWith('income_')) return StepIncome;
     if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance') return StepIncome;
-    if (stepId === 'deductions_intro' || stepId === 'deductions_credits' || stepId === 'deductions_fop' || stepId === 'family_status') return StepDeductions;
+    if (stepId === 'deductions_intro' || stepId === 'deductions_credits' || stepId === 'deductions_fop' || stepId === 'fop_group' || stepId === 'fop_financials' || stepId === 'family_status') return StepDeductions;
     if (stepId.startsWith('deductions_')) return StepDeductionsExtended;
     if (stepId === 'summary') return StepSummary;
     return null;
@@ -867,7 +867,6 @@ export function WizardShell() {
                             onClick={handleBack}
                             disabled={!hasPrev}
                             style={{
-                                padding: '10px 22px', fontSize: 14,
                                 opacity: hasPrev ? 1 : 0.28,
                                 cursor: hasPrev ? 'pointer' : 'default',
                                 display: 'flex', alignItems: 'center', gap: 8,
@@ -882,7 +881,6 @@ export function WizardShell() {
                                 onClick={handleNext}
                                 disabled={!canNext}
                                 style={{
-                                    padding: '10px 28px', fontSize: 14,
                                     opacity: canNext ? 1 : 0.40,
                                     cursor: canNext ? 'pointer' : 'default',
                                     display: 'flex', alignItems: 'center', gap: 8,
@@ -897,7 +895,7 @@ export function WizardShell() {
 
             {/* ─── MOBILE SIDEBAR OVERLAY ─── */}
             {isSidebarOpen && (
-                <div className="ds-wiz-mob-overlay md:hidden">
+                <div className="ds-wiz-mob-overlay lg:hidden">
                     <div style={{
                         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                         marginBottom: 20, paddingBottom: 16,

@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StepProps } from '@/lib/wizard/types';
-import { Plus, Trash2, Info } from 'lucide-react';
+import { Plus, Trash2, Info, ChevronsUpDown, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,12 +15,134 @@ import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 
 const INCOME_CATEGORIES: Array<TaxProfile['incomes'][0]['category']> = [
-    'EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'
+    'EMPLOYMENT', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'PENSION', 'ROYALTY', 'PROPERTY_SALE'
 ];
 
 const CURRENCIES = ['BGN', 'EUR', 'USD', 'PLN', 'GBP', 'UAH'];
+
+// Maximum reasonable total withholding rate per source country (PIT + mandatory employee social/health contributions).
+// Used to detect obviously incorrect taxWithheld entries.
+const MAX_WITHHOLDING_RATE: Record<string, number> = {
+    UA: 0.23,  // 18% ПДФО + 5% ВЗ (військовий збір з 2025)
+    BG: 0.28,  // 10% PIT + 13.18% ДОО + 3.2% ЗО = 26.38%
+    PL: 0.58,  // 32% PIT + 9.76% пенс. + 1.5% інвал. + 9% NFZ ≈ 52–55%
+    DE: 0.70,  // 45% PIT + 5.5% солід. надбавка + ~20% SS ≈ 67%
+    FR: 0.75,  // 45% PIT + ~28% SS (CSG/CRDS + пенсія + ін.) ≈ 73%
+    ES: 0.58,  // 47% PIT + ~8.15% SS (загальний + безробіття) ≈ 55%
+    CZ: 0.38,  // 23% PIT + 7.1% пенс. + 4.5% здоров. = 34.6%
+    SK: 0.43,  // 25% PIT + 9.4% SS + 4% здоров. = 38.4%
+    RO: 0.48,  // 10% PIT + 25% CAS + 10% CASS = 45%
+    HU: 0.36,  // 15% PIT + 18.5% SS = 33.5%
+    AT: 0.75,  // до 55% PIT + ~18% SS = 73%
+    NL: 0.58,  // 49.5% PIT + ~5.3% ZVW = 54.8%
+    BE: 0.66,  // до 54.5% PIT + 13.07% SS = 63%
+    IT: 0.57,  // до 47.5% PIT + ~10% INPS = 53%
+    SE: 0.65,  // до 57% PIT + 7% пенсія = 64%
+    CH: 0.52,  // до 36% PIT + ~13% SS (кантонально) ≈ 49%
+    NO: 0.50,  // 47.4% PIT + 7.8% NI = 55%, але типово ~47%
+    DK: 0.58,  // до 55.9% PIT (включно з комун.) + ~0% SS (низькі)
+    FI: 0.65,  // до 51.5% PIT + ~10% SS = 61%
+    PT: 0.60,  // 48% PIT + 11% SS = 59%
+    GR: 0.55,  // 44% PIT + ~14% SS = 58% (але зазвичай менше)
+    LT: 0.38,  // 32% PIT + 12.52% SS = 44%
+    LV: 0.38,  // 31% PIT + 10.5% SS = 41.5%
+    EE: 0.35,  // 20% PIT + 2% + 1.6% SS = 23.6% (роботодавець платить 33%)
+    HR: 0.50,  // 35.4% PIT + 20% SS (але SS переважно роботодавець)
+    SI: 0.68,  // до 50% PIT + 22.1% SS = 72%
+    LU: 0.60,  // до 45.78% PIT + ~12.45% SS = 58%
+};
+const FALLBACK_MAX_WITHHOLDING = 0.65; // Запасне значення для невідомих країн
+
+const SOURCE_COUNTRIES: { code: string; name: string }[] = [
+    { code: 'UA', name: 'Ukraine' },
+    { code: 'AT', name: 'Austria' },
+    { code: 'BE', name: 'Belgium' },
+    { code: 'BG', name: 'Bulgaria' },
+    { code: 'HR', name: 'Croatia' },
+    { code: 'CY', name: 'Cyprus' },
+    { code: 'CZ', name: 'Czech Republic' },
+    { code: 'DK', name: 'Denmark' },
+    { code: 'EE', name: 'Estonia' },
+    { code: 'FI', name: 'Finland' },
+    { code: 'FR', name: 'France' },
+    { code: 'DE', name: 'Germany' },
+    { code: 'GR', name: 'Greece' },
+    { code: 'HU', name: 'Hungary' },
+    { code: 'IE', name: 'Ireland' },
+    { code: 'IT', name: 'Italy' },
+    { code: 'LV', name: 'Latvia' },
+    { code: 'LT', name: 'Lithuania' },
+    { code: 'LU', name: 'Luxembourg' },
+    { code: 'MT', name: 'Malta' },
+    { code: 'NL', name: 'Netherlands' },
+    { code: 'PL', name: 'Poland' },
+    { code: 'PT', name: 'Portugal' },
+    { code: 'RO', name: 'Romania' },
+    { code: 'SK', name: 'Slovakia' },
+    { code: 'SI', name: 'Slovenia' },
+    { code: 'ES', name: 'Spain' },
+    { code: 'SE', name: 'Sweden' },
+    { code: 'CH', name: 'Switzerland' },
+    { code: 'NO', name: 'Norway' },
+    { code: 'GB', name: 'United Kingdom' },
+    { code: 'US', name: 'United States' },
+    { code: 'CA', name: 'Canada' },
+    { code: 'AU', name: 'Australia' },
+    { code: 'IL', name: 'Israel' },
+    { code: 'TR', name: 'Turkey' },
+    { code: 'AE', name: 'UAE' },
+];
+
+interface CountryComboboxProps {
+    value: string;
+    onChange: (code: string) => void;
+    placeholder?: string;
+}
+function CountryCombobox({ value, onChange, placeholder = 'Select country…' }: CountryComboboxProps) {
+    const [open, setOpen] = useState(false);
+    const selected = SOURCE_COUNTRIES.find(c => c.code === value);
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+                <button
+                    type="button"
+                    className="flex items-center justify-between w-full h-10 px-3 py-2 text-sm bg-white border border-slate-200 rounded-md shadow-sm hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                    <span className={selected ? 'text-slate-900' : 'text-slate-400'}>
+                        {selected ? `${selected.code} — ${selected.name}` : placeholder}
+                    </span>
+                    <ChevronsUpDown className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 p-0" align="start">
+                <Command>
+                    <CommandInput placeholder="Search country…" />
+                    <CommandList>
+                        <CommandEmpty>No country found.</CommandEmpty>
+                        <CommandGroup>
+                            {SOURCE_COUNTRIES.map(c => (
+                                <CommandItem
+                                    key={c.code}
+                                    value={`${c.code} ${c.name}`}
+                                    onSelect={() => { onChange(c.code); setOpen(false); }}
+                                >
+                                    <Check className={`mr-2 w-4 h-4 ${value === c.code ? 'opacity-100' : 'opacity-0'}`} />
+                                    <span className="font-mono text-xs mr-2 text-slate-500">{c.code}</span>
+                                    {c.name}
+                                </CommandItem>
+                            ))}
+                        </CommandGroup>
+                    </CommandList>
+                </Command>
+            </PopoverContent>
+        </Popover>
+    );
+}
+
 const EMPTY_UKRAINE_ASSETS = {
     hasProperty: false,
     hasBankAccounts: false,
@@ -623,6 +745,20 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         // Categories where user might self-pay or have withholding
         const showTaxInput = (cat: string) => ['FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'].includes(cat);
 
+        // Build a map of country → months of residence (approx, from periods)
+        const residenceMonthsMap: Record<string, number> = {};
+        for (const period of profile.residencePeriods) {
+            const cc = period.country.toUpperCase();
+            const start = new Date(period.start);
+            const end = new Date(period.end);
+            const days = Math.max(0, Math.round((end.getTime() - start.getTime()) / 86_400_000));
+            residenceMonthsMap[cc] = (residenceMonthsMap[cc] || 0) + days;
+        }
+        // Convert accumulated days → capped months
+        for (const cc of Object.keys(residenceMonthsMap)) {
+            residenceMonthsMap[cc] = Math.min(12, Math.ceil(residenceMonthsMap[cc] / 30.44));
+        }
+
         return (
             <div className="space-y-8 animate-in fade-in max-w-5xl">
                 <div className="border-b border-slate-200 pb-4">
@@ -634,172 +770,170 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     {profile.incomes.map((income, index) => {
                         const isEmployerPaid = isEmployerPaidCategory(income.category);
                         const canShowTax = showTaxInput(income.category);
+                        // Ukraine: employment income from UA source — employer pays ЄСВ on top, employee pays ПДФО+ВЗ
+                        const isUaSource = (income.sourceCountry || countryCode).toUpperCase() === 'UA';
+                        const isUaEmployer = isUkraine && isEmployerPaid && isUaSource;
+                        // Months-in-country context for the months-active field
+                        const srcCountry = (income.sourceCountry || countryCode).toUpperCase();
+                        const isSameCountry = srcCountry === countryCode;
+                        const residenceMonthsForCountry = residenceMonthsMap[countryCode] ?? 12;
+                        const hasPartialResidence = residenceMonthsForCountry < 12;
+                        const activeMonths = income.monthsActive ?? 12;
+                        const monthsExceedResidence = isSameCountry && hasPartialResidence && activeMonths > residenceMonthsForCountry;
+                        // Tax withheld validation
+                        const annualGross = (income.grossAmount || 0) * ((income.period || 'YEAR') === 'MONTH' ? activeMonths : 1);
+                        const maxWithholdingRate = MAX_WITHHOLDING_RATE[srcCountry] ?? FALLBACK_MAX_WITHHOLDING;
+                        const maxReasonableTax = annualGross * maxWithholdingRate;
+                        const withheldExceedsIncome = income.taxWithheld > 0 && income.taxWithheld > annualGross;
+                        const withheldSeemsHigh = !withheldExceedsIncome && income.taxWithheld > 0 && annualGross > 0 && income.taxWithheld > maxReasonableTax * 1.05;
 
                         return (
-                            <Card key={income.id} className="p-6 border-l-4 border-l-primary shadow-sm hover:shadow-md transition-shadow">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <Card key={income.id} className="overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+                                <div className="grid grid-cols-1 md:grid-cols-2">
 
-                                    {/* Row 1: Category & Country */}
-                                    <div className="space-y-2">
-                                        <Label className="text-sm font-semibold text-slate-700">{t('wizard.income.category') || 'Income Category'}</Label>
-                                        <Select
-                                            value={income.category}
-                                            onValueChange={(val: any) => {
-                                                if (!isCategoryAllowed(val) && isPoland) {
-                                                    setProfile(prev => {
-                                                        const newIncomes = [...prev.incomes];
-                                                        newIncomes[index] = { ...newIncomes[index], category: val };
-                                                        return { ...prev, taxRegime: 'PROGRESSIVE', incomes: newIncomes };
-                                                    });
-                                                    return;
-                                                }
-                                                updateIncome(index, 'category', val);
-                                            }}
-                                        >
-                                            <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
-                                            <SelectContent>
-                                                {INCOME_CATEGORIES.map(cat => (
-                                                    <SelectItem key={cat} value={cat} disabled={!isCategoryAllowed(cat)}>
-                                                        {t(`wizard.income.cat.${cat}`) || cat}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                        {isPoland && !isCategoryAllowed(income.category) && (
-                                            <p className="text-xs text-amber-700">
-                                                {t('wizard.income.categoryConflict') || 'Ця категорія не сумісна з обраним режимом. Змініть категорію або податковий режим.'}
-                                            </p>
-                                        )}
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label className="text-sm font-semibold text-slate-700">{tr('wizard.income.foreignSourceToggle', 'Дохід з іншої країни')}</Label>
-                                        <div className="flex items-center space-x-2">
-                                            <Switch
-                                                checked={income.sourceCountry != null && income.sourceCountry.toUpperCase() !== countryCode.toUpperCase()}
-                                                onCheckedChange={(checked) => {
-                                                    if (checked) {
-                                                        updateIncome(index, 'sourceCountry', '');
-                                                    } else {
-                                                        updateIncome(index, 'sourceCountry', countryCode.toUpperCase());
+                                    {/* LEFT COLUMN: Category + Income Amount + Months + Annual */}
+                                    <div className="p-6 space-y-5">
+
+                                        {/* Category */}
+                                        <div className="space-y-2">
+                                            <Label className="text-sm font-semibold text-slate-700">{t('wizard.income.category') || 'Категорія'}</Label>
+                                            <Select
+                                                value={income.category}
+                                                onValueChange={(val: any) => {
+                                                    if (!isCategoryAllowed(val) && isPoland) {
+                                                        setProfile(prev => {
+                                                            const newIncomes = [...prev.incomes];
+                                                            newIncomes[index] = { ...newIncomes[index], category: val };
+                                                            return { ...prev, taxRegime: 'PROGRESSIVE', incomes: newIncomes };
+                                                        });
+                                                        return;
                                                     }
+                                                    updateIncome(index, 'category', val);
                                                 }}
-                                                id={`foreign-source-${index}`}
-                                            />
-                                            <Label htmlFor={`foreign-source-${index}`} className="text-sm font-normal text-slate-500">
-                                                {income.sourceCountry != null && income.sourceCountry.toUpperCase() !== countryCode.toUpperCase()
-                                                    ? tr('wizard.income.foreignSourceActive', 'Вказати країну джерела')
-                                                    : tr('wizard.income.defaultSourceCountry', `За замовчуванням: ${countryCode}`)}
+                                            >
+                                                <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    {INCOME_CATEGORIES.map(cat => (
+                                                        <SelectItem key={cat} value={cat} disabled={!isCategoryAllowed(cat)}>
+                                                            {t(`wizard.income.cat.${cat}`) || cat}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            {isPoland && !isCategoryAllowed(income.category) && (
+                                                <p className="text-xs text-amber-700">
+                                                    {t('wizard.income.categoryConflict') || 'Ця категорія не сумісна з обраним режимом. Змініть категорію або податковий режим.'}
+                                                </p>
+                                            )}
+                                        </div>
+
+                                        {/* Income amount */}
+                                        <div className="space-y-2">
+                                            <Label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                                {isEmployerPaid
+                                                    ? (t('wizard.income.net_label') || 'Чистий дохід (після утримань)')
+                                                    : (t('wizard.income.gross_label') || 'Валовий дохід (до утримань)')}
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                            <Info className="w-4 h-4" />
+                                                        </button>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                        {t('wizard.help.grossNet') || 'Gross is before tax and deductions. Net is take-home amount after withholdings.'}
+                                                    </TooltipContent>
+                                                </Tooltip>
                                             </Label>
+                                            <div className="flex gap-2">
+                                                <Select
+                                                    value={income.currency || countryCurrency}
+                                                    onValueChange={(val: any) => updateIncome(index, 'currency', val)}
+                                                >
+                                                    <SelectTrigger className="w-[80px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                                    </SelectContent>
+                                                </Select>
+                                                <Input
+                                                    type="number" min="0" step="0.01"
+                                                    value={income.grossAmount || ''}
+                                                    onChange={(e) => updateIncome(index, 'grossAmount', parseFloat(e.target.value) || 0)}
+                                                    placeholder="0.00"
+                                                    className="h-10 text-base flex-1"
+                                                />
+                                                <Select
+                                                    value={income.period || 'YEAR'}
+                                                    onValueChange={(val: 'MONTH' | 'YEAR') => {
+                                                        setProfile(prev => {
+                                                            const newIncomes = [...prev.incomes];
+                                                            const current = newIncomes[index];
+                                                            newIncomes[index] = {
+                                                                ...current,
+                                                                period: val,
+                                                                monthsActive: val === 'MONTH'
+                                                                    ? Math.min(12, Math.max(1, current.monthsActive || 12))
+                                                                    : current.monthsActive
+                                                            };
+                                                            return { ...prev, incomes: newIncomes };
+                                                        });
+                                                    }}
+                                                >
+                                                    <SelectTrigger className="w-[120px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
+                                                    <SelectContent>
+                                                        <SelectItem value="MONTH">{t('wizard.income.period.month') || 'Місяць'}</SelectItem>
+                                                        <SelectItem value="YEAR">{t('wizard.income.period.year') || 'Рік'}</SelectItem>
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                            {isEmployerPaid && (
+                                                <div className="p-3 bg-blue-50 border border-blue-200 rounded-md text-xs text-blue-800">
+                                                    {isUaEmployer
+                                                        ? tr('wizard.income.ua_employer_note', 'Введіть суму доходу з довідки 1-ДФ (нарахований дохід) або суму, яку отримали на руки.')
+                                                        : t('wizard.income.employer_note')}
+                                                </div>
+                                            )}
                                         </div>
 
-                                        {income.sourceCountry != null && income.sourceCountry.toUpperCase() !== countryCode.toUpperCase() && (
-                                            <Input
-                                                value={(income.sourceCountry || '').toUpperCase()}
-                                                onChange={(e) => updateIncome(index, 'sourceCountry', e.target.value.toUpperCase())}
-                                                placeholder="US, DE, UA…"
-                                                className="uppercase h-10 max-w-[120px]"
-                                                maxLength={2}
-                                            />
-                                        )}
-                                    </div>
-
-                                    {/* Row 2: Income Amount - Conditional Label */}
-                                    <div className="space-y-2">
-                                        <Label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                            {isEmployerPaid
-                                                ? (t('wizard.income.net_label') || "Net Income (after deductions)")
-                                                : (t('wizard.income.gross_label') || "Gross Income (before tax)")}
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <button type="button" className="text-slate-400 hover:text-slate-600">
-                                                        <Info className="w-4 h-4" />
-                                                    </button>
-                                                </TooltipTrigger>
-                                                <TooltipContent className="max-w-sm text-xs leading-relaxed">
-                                                    {t('wizard.help.grossNet') || 'Gross is before tax and deductions. Net is take-home amount after withholdings. For some categories we may convert net to gross for tax calculation.'}
-                                                </TooltipContent>
-                                            </Tooltip>
-                                        </Label>
-                                        <div className="flex gap-2">
-                                            <Select
-                                                value={income.currency || countryCurrency}
-                                                onValueChange={(val: any) => updateIncome(index, 'currency', val)}
-                                            >
-                                                <SelectTrigger className="w-[100px] h-10"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                                                </SelectContent>
-                                            </Select>
-                                            <Input
-                                                type="number"
-                                                min="0"
-                                                step="0.01"
-                                                value={income.grossAmount || ''}
-                                                onChange={(e) => updateIncome(index, 'grossAmount', parseFloat(e.target.value) || 0)}
-                                                placeholder="0.00"
-                                                className="h-10 text-base flex-1"
-                                            />
-                                            <Select
-                                                value={income.period || 'YEAR'}
-                                                onValueChange={(val: 'MONTH' | 'YEAR') => {
-                                                    setProfile(prev => {
-                                                        const newIncomes = [...prev.incomes];
-                                                        const current = newIncomes[index];
-                                                        newIncomes[index] = {
-                                                            ...current,
-                                                            period: val,
-                                                            monthsActive: val === 'MONTH'
-                                                                ? Math.min(12, Math.max(1, current.monthsActive || 12))
-                                                                : current.monthsActive
-                                                        };
-                                                        return { ...prev, incomes: newIncomes };
-                                                    });
-                                                }}
-                                            >
-                                                <SelectTrigger className="w-[100px] h-10"><SelectValue /></SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="MONTH">{t('wizard.income.period.month') || 'Month'}</SelectItem>
-                                                    <SelectItem value="YEAR">{t('wizard.income.period.year') || 'Year'}</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                        <p className="text-xs text-slate-500">
-                                            {t('wizard.income.period.hint') || 'Виберіть, чи це сума за місяць чи за рік'}
-                                        </p>
+                                        {/* Months active + annual sum (only for MONTH period) */}
                                         {(income.period || 'YEAR') === 'MONTH' && (
-                                            <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                                            <div className="space-y-2">
                                                 <Label className="text-xs font-semibold text-slate-700">
-                                                    {t('wizard.income.months_active_label') || 'How many months did you receive this income?'}
+                                                    {t('wizard.income.months_active_label') || 'Скільки місяців ви отримували цей дохід?'}
                                                 </Label>
                                                 <div className="flex items-center gap-2">
                                                     <Input
-                                                        type="number"
-                                                        min="1"
-                                                        max="12"
-                                                        value={income.monthsActive || 12}
+                                                        type="number" min="1" max="12"
+                                                        value={activeMonths}
                                                         onChange={(e) => {
                                                             const raw = parseInt(e.target.value || '12', 10);
-                                                            const clamped = Number.isFinite(raw) ? Math.min(12, Math.max(1, raw)) : 12;
-                                                            updateIncome(index, 'monthsActive', clamped);
+                                                            updateIncome(index, 'monthsActive', Number.isFinite(raw) ? Math.min(12, Math.max(1, raw)) : 12);
                                                         }}
-                                                        className="h-9 w-28"
+                                                        className={`h-9 w-28 ${monthsExceedResidence ? 'border-amber-400 focus-visible:ring-amber-400' : ''}`}
                                                     />
-                                                    <span className="text-xs text-slate-500">
-                                                        {t('wizard.income.months_active_hint') || '1-12 months'}
-                                                    </span>
+                                                    {isSameCountry && hasPartialResidence ? (
+                                                        <span className={`text-xs ${monthsExceedResidence ? 'text-amber-600 font-medium' : 'text-slate-500'}`}>
+                                                            {t('wizard.income.months_of_residence_hint', { months: String(residenceMonthsForCountry), country: countryCode })}
+                                                            {monthsExceedResidence && ' ⚠'}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-xs text-slate-500">
+                                                            {t('wizard.income.months_active_hint') || '1–12 місяців'}
+                                                        </span>
+                                                    )}
                                                 </div>
-                                                <p className="text-xs text-slate-600">
-                                                    {t('wizard.income.months_active_annual_preview') || 'Annualized amount'}: {' '}
-                                                    <span className="font-medium">
-                                                        {((income.grossAmount || 0) * (income.monthsActive || 12)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                <p className="text-sm text-slate-700">
+                                                    {t('wizard.income.months_active_annual_preview') || 'Річна сума'}:{' '}
+                                                    <span className="font-semibold">
+                                                        {((income.grossAmount || 0) * activeMonths).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                                     </span>
                                                 </p>
                                             </div>
                                         )}
 
-                                        {/* BG PROPERTY_SALE: type + holding period → exemption logic */}
+
+                                        {/* BG PROPERTY_SALE */}
                                         {income.category === 'PROPERTY_SALE' && countryCode === 'BG' && (
-                                            <div className="mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-md animate-in fade-in space-y-3">
+                                            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-md animate-in fade-in space-y-3">
                                                 <Label className="text-xs font-semibold text-emerald-900 block">
                                                     Деталі продажу нерухомості (Art. 13 ЗДДФЛ)
                                                 </Label>
@@ -823,171 +957,231 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     <div className="space-y-1">
                                                         <Label className="text-xs">Років у власності</Label>
                                                         <Input
-                                                            type="number" min="0" step="0.5"
-                                                            placeholder="напр. 4"
-                                                            className="h-9"
+                                                            type="number" min="0" step="0.5" placeholder="напр. 4" className="h-9"
                                                             value={income.propertyHoldingYears ?? ''}
                                                             onChange={(e) => updateIncome(index, 'propertyHoldingYears', parseFloat(e.target.value) || 0)}
                                                         />
                                                     </div>
                                                     <div className="space-y-1 sm:col-span-2">
-                                                        <Label className="text-xs">Ціна придбання (BGN, необов'язково — для розрахунку приросту)</Label>
+                                                        <Label className="text-xs">Ціна придбання (BGN, необов&apos;язково)</Label>
                                                         <Input
-                                                            type="number" min="0" step="0.01"
-                                                            placeholder="0.00"
-                                                            className="h-9"
+                                                            type="number" min="0" step="0.01" placeholder="0.00" className="h-9"
                                                             value={income.propertyPurchasePrice ?? ''}
                                                             onChange={(e) => updateIncome(index, 'propertyPurchasePrice', parseFloat(e.target.value) || 0)}
                                                         />
                                                     </div>
                                                 </div>
-                                                {/* Show exemption status */}
                                                 {income.propertySaleType && income.propertyHoldingYears !== undefined && (
                                                     (() => {
                                                         const yrs = income.propertyHoldingYears ?? 0;
-                                                        const exempt =
-                                                            (income.propertySaleType === 'RESIDENTIAL_PRIMARY' && yrs >= 3) ||
-                                                            (income.propertySaleType === 'RESIDENTIAL_OTHER' && yrs >= 5);
+                                                        const exempt = (income.propertySaleType === 'RESIDENTIAL_PRIMARY' && yrs >= 3) || (income.propertySaleType === 'RESIDENTIAL_OTHER' && yrs >= 5);
                                                         return (
                                                             <div className={`mt-1 p-2 rounded text-xs font-medium ${exempt ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
-                                                                {exempt
-                                                                    ? '✓ Звільнено від податку (Art. 13 §1 ЗДДФЛ)'
-                                                                    : '⚠ Оподатковується 10% від приросту вартості'}
+                                                                {exempt ? '✓ Звільнено від податку (Art. 13 §1 ЗДДФЛ)' : '⚠ Оподатковується 10% від приросту вартості'}
                                                             </div>
                                                         );
                                                     })()
                                                 )}
                                             </div>
                                         )}
-
                                     </div>
 
-                                    {/* Row 2 right: Employer note - only for employer-paid categories */}
-                                    {isEmployerPaid && (
-                                        <div className="space-y-3 border border-slate-200 rounded-md p-3 bg-slate-50">
-                                            <p className="text-xs text-slate-600 font-medium">
-                                                {t('wizard.income.employer_note') || 'Введіть суму, яку ви отримали на руки (чистий дохід після всіх утримань).'}
-                                            </p>
+                                    {/* RIGHT COLUMN: Foreign source + Employer / Tax withholding */}
+                                    <div className="p-6 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 space-y-4">
+
+                                        {/* BUSINESS: turnover vs net */}
+                                        {income.category === 'BUSINESS' && (
+                                            <div className="p-3 bg-amber-50 border border-amber-200 rounded-md animate-in fade-in">
+                                                <Label className="text-xs font-semibold text-amber-900 mb-2 block">
+                                                    {t('wizard.income.business_type_label') || 'Is this turnover or net income?'}
+                                                </Label>
+                                                <RadioGroup
+                                                    value={income.incomeType || 'GROSS'}
+                                                    onValueChange={(val: 'GROSS' | 'NET') => updateIncome(index, 'incomeType', val)}
+                                                    className="space-y-1"
+                                                >
+                                                    <div className="flex items-center space-x-2">
+                                                        <RadioGroupItem value="GROSS" id={`business-gross-${index}`} />
+                                                        <Label htmlFor={`business-gross-${index}`} className="text-xs font-normal cursor-pointer">
+                                                            {t('wizard.income.business_gross') || 'Turnover/Revenue (gross sales)'}
+                                                        </Label>
+                                                    </div>
+                                                    <div className="flex items-center space-x-2">
+                                                        <RadioGroupItem value="NET" id={`business-net-${index}`} />
+                                                        <Label htmlFor={`business-net-${index}`} className="text-xs font-normal cursor-pointer">
+                                                            {t('wizard.income.business_net') || 'Net Income (after expenses)'}
+                                                        </Label>
+                                                    </div>
+                                                </RadioGroup>
+                                            </div>
+                                        )}
+
+                                        {/* Source country toggle — title row */}
+                                        <div className="space-y-2">
                                             <div className="flex items-center space-x-2">
                                                 <Switch
-                                                    checked={income.taxWithheld > 0 || income.hasProofOfTax}
-                                                    onCheckedChange={(c) => {
-                                                        if (!c) {
-                                                            updateIncome(index, 'taxWithheld', 0);
-                                                            updateIncome(index, 'hasProofOfTax', false);
-                                                        } else {
-                                                            updateIncome(index, 'hasProofOfTax', true);
-                                                        }
+                                                    checked={(income.sourceCountry ?? countryCode).toUpperCase() !== countryCode.toUpperCase()}
+                                                    onCheckedChange={(checked) => {
+                                                        updateIncome(index, 'sourceCountry', checked ? '' : countryCode.toUpperCase());
                                                     }}
-                                                    id={`employer-tax-${index}`}
+                                                    id={`foreign-source-${index}`}
                                                 />
-                                                <Label htmlFor={`employer-tax-${index}`} className="text-xs cursor-pointer">
-                                                    {t('wizard.income.employer_withheld_q') || 'Роботодавець утримував та перераховував податок?'}
+                                                <Label htmlFor={`foreign-source-${index}`} className="text-sm font-semibold text-slate-700 cursor-pointer">
+                                                    {tr('wizard.income.foreignSourceToggle', 'Дохід з іншої країни')}
                                                 </Label>
                                             </div>
-                                            {(income.taxWithheld > 0 || income.hasProofOfTax) ? (
-                                                <div className="pl-3 border-l-2 border-primary space-y-2 animate-in fade-in slide-in-from-top-2">
-                                                    <Label className="text-xs text-slate-600">
-                                                        {t('wizard.income.employer_withheld_amount') || 'Сума утриманого роботодавцем податку'}
-                                                    </Label>
-                                                    <Input
-                                                        type="number"
-                                                        min="0"
-                                                        step="0.01"
-                                                        value={income.taxWithheld || ''}
-                                                        onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
-                                                        placeholder={t('wizard.income.employer_withheld_placeholder') || '0.00 — якщо точна сума невідома, залиште порожнім'}
-                                                        className="h-9 max-w-xs"
-                                                    />
-                                                    <p className="text-xs text-slate-500">
-                                                        {t('wizard.income.employer_withheld_hint') || 'Ця сума відображатиметься у звіті як «Утримано роботодавцем» і НЕ увійде до «Орієнтовний податок до сплати».'}
-                                                    </p>
-                                                </div>
-                                            ) : (
-                                                <p className="text-xs text-amber-700">
-                                                    {t('wizard.income.employer_no_withholding_hint') || 'Якщо роботодавець не утримував податок — вся розрахована сума увійде до «Орієнтовний податок до сплати».'}
-                                                </p>
+                                            <p className="text-xs text-slate-500 pl-1">
+                                                {(income.sourceCountry ?? countryCode).toUpperCase() !== countryCode.toUpperCase()
+                                                    ? tr('wizard.income.foreignSourceActive', 'Оберіть країну-джерело нижче')
+                                                    : tr('wizard.income.defaultSourceCountry', 'За замовчуванням з країни резидентства')}
+                                            </p>
+                                            {(income.sourceCountry ?? countryCode).toUpperCase() !== countryCode.toUpperCase() && (
+                                                <CountryCombobox
+                                                    value={(income.sourceCountry || '').toUpperCase()}
+                                                    onChange={(code) => updateIncome(index, 'sourceCountry', code)}
+                                                    placeholder={tr('wizard.income.source_country_label', 'Країна-джерело')}
+                                                />
                                             )}
                                         </div>
-                                    )}
 
-                                    {/* Row 3: Tax Section - Only for non-employer-paid categories */}
-                                    {canShowTax && (
-                                        <div className="space-y-4 pt-1">
-                                            <div className="flex items-center space-x-2">
-                                                <Switch
-                                                    checked={income.taxWithheld > 0 || income.hasProofOfTax}
-                                                    onCheckedChange={(c) => {
-                                                        if (!c) {
-                                                            updateIncome(index, 'taxWithheld', 0);
-                                                            updateIncome(index, 'hasProofOfTax', false);
-                                                        } else {
-                                                            updateIncome(index, 'hasProofOfTax', true);
-                                                        }
-                                                    }}
-                                                    id={`tax-toggle-${index}`}
-                                                />
-                                                <Label htmlFor={`tax-toggle-${index}`} className="text-sm font-normal inline-flex items-center gap-1.5">
-                                                    {t('wizard.income.tax_withheld_question') || "Was any tax withheld or paid?"}
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <button type="button" className="text-slate-400 hover:text-slate-600">
-                                                                <Info className="w-3.5 h-3.5" />
-                                                            </button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent className="max-w-sm text-xs leading-relaxed">
-                                                            {t('wizard.help.taxWithheld') || 'Enable this if employer/bank/platform already withheld tax or you already paid advance tax for this income.'}
-                                                        </TooltipContent>
-                                                    </Tooltip>
-                                                </Label>
+                                        {/* Employer paid section */}
+                                        {isEmployerPaid && (
+                                            <div className="space-y-3">
+
+                                                {/* Withholding toggle */}
+                                                <div className="flex items-center space-x-2">
+                                                    <Switch
+                                                        checked={income.taxWithheld > 0 || income.hasProofOfTax}
+                                                        onCheckedChange={(c) => {
+                                                            if (!c) { updateIncome(index, 'taxWithheld', 0); updateIncome(index, 'hasProofOfTax', false); }
+                                                            else { updateIncome(index, 'hasProofOfTax', true); }
+                                                        }}
+                                                        id={`employer-tax-${index}`}
+                                                    />
+                                                    <Label htmlFor={`employer-tax-${index}`} className="text-sm font-normal text-slate-700 cursor-pointer">
+                                                        {isUaEmployer
+                                                            ? tr('wizard.income.ua_employer_withheld_q', 'Роботодавець утримав та перерахував ПДФО (18%) та ВЗ (5%)?')
+                                                            : t('wizard.income.employer_withheld_q')}
+                                                    </Label>
+                                                </div>
+
+                                                {/* Withholding amount */}
+                                                {(income.taxWithheld > 0 || income.hasProofOfTax) ? (
+                                                    <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
+                                                        <Label className="text-xs font-medium text-slate-700">
+                                                            {isUaEmployer
+                                                                ? tr('wizard.income.ua_employer_withheld_amount', "Сума утриманих ПДФО + ВЗ (з довідки 1-ДФ, необов'язково)")
+                                                                : t('wizard.income.employer_withheld_amount')}
+                                                        </Label>
+                                                        <Input
+                                                            type="number" min="0" step="0.01"
+                                                            value={income.taxWithheld || ''}
+                                                            onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
+                                                            placeholder={isUaEmployer ? tr('wizard.income.ua_employer_withheld_placeholder', '0 — автоматично 18%+5%') : '0.00'}
+                                                            className="h-9 bg-white"
+                                                        />
+                                                        {withheldExceedsIncome ? (
+                                                            <p className="text-xs font-medium text-red-500">
+                                                                {t('wizard.income.withheld_exceeds_income', {
+                                                                    withheld: income.taxWithheld.toLocaleString(),
+                                                                    currency: income.currency,
+                                                                    annual: annualGross.toLocaleString(),
+                                                                })}
+                                                            </p>
+                                                        ) : withheldSeemsHigh ? (
+                                                            <p className="text-xs font-medium text-amber-500">
+                                                                {t('wizard.income.withheld_seems_high', {
+                                                                    withheld: income.taxWithheld.toLocaleString(),
+                                                                    currency: income.currency,
+                                                                    annual: annualGross.toLocaleString(),
+                                                                    country: srcCountry,
+                                                                    maxRate: String(Math.round(maxWithholdingRate * 100)),
+                                                                })}
+                                                            </p>
+                                                        ) : (
+                                                            <p className="text-xs text-slate-500">
+                                                                {isUaEmployer
+                                                                    ? tr('wizard.income.ua_employer_auto_hint', 'Якщо залишити 0 — система автоматично розрахує 18% ПДФО + 5% ВЗ від суми доходу.')
+                                                                    : t('wizard.income.employer_withheld_hint')}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                ) : (
+                                                    <p className="text-xs text-amber-700">
+                                                        {isUaEmployer
+                                                            ? tr('wizard.income.ua_employer_no_withholding_hint', 'ПДФО (18%) та Військовий збір (5%) будуть включені до загальної суми до самостійної сплати.')
+                                                            : t('wizard.income.employer_no_withholding_hint')}
+                                                    </p>
+                                                )}
                                             </div>
+                                        )}
 
-                                            {(income.taxWithheld > 0 || income.hasProofOfTax) && (
-                                                <div className="pl-4 border-l-2 space-y-3 animate-in fade-in slide-in-from-top-2">
-                                                    <div className="space-y-1">
-                                                        <Label className="text-xs">{t('wizard.income.taxPaid') || "Tax Amount Paid/Withheld"}</Label>
+                                        {/* Non-employer tax section */}
+                                        {canShowTax && (
+                                            <div className="space-y-3 pt-1">
+                                                <div className="flex items-center space-x-2">
+                                                    <Switch
+                                                        checked={income.taxWithheld > 0 || income.hasProofOfTax}
+                                                        onCheckedChange={(c) => {
+                                                            if (!c) { updateIncome(index, 'taxWithheld', 0); updateIncome(index, 'hasProofOfTax', false); }
+                                                            else { updateIncome(index, 'hasProofOfTax', true); }
+                                                        }}
+                                                        id={`tax-toggle-${index}`}
+                                                    />
+                                                    <Label htmlFor={`tax-toggle-${index}`} className="text-sm font-normal inline-flex items-center gap-1.5">
+                                                        {t('wizard.income.tax_withheld_question') || 'Was any tax withheld or paid?'}
+                                                        <Tooltip>
+                                                            <TooltipTrigger asChild>
+                                                                <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                    <Info className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent className="max-w-sm text-xs leading-relaxed">
+                                                                {t('wizard.help.taxWithheld') || 'Enable this if employer/bank/platform already withheld tax or you already paid advance tax for this income.'}
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                    </Label>
+                                                </div>
+                                                {(income.taxWithheld > 0 || income.hasProofOfTax) && (
+                                                    <div className="pl-4 border-l-2 space-y-2 animate-in fade-in slide-in-from-top-2">
+                                                        <Label className="text-xs">{t('wizard.income.taxPaid') || 'Tax Amount Paid/Withheld'}</Label>
                                                         <Input
                                                             type="number"
                                                             value={income.taxWithheld}
                                                             onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
+                                                            className="bg-white"
                                                         />
+                                                        {withheldExceedsIncome && (
+                                                            <p className="text-xs font-medium text-red-500">
+                                                                {t('wizard.income.withheld_exceeds_income', {
+                                                                    withheld: income.taxWithheld.toLocaleString(),
+                                                                    currency: income.currency,
+                                                                    annual: annualGross.toLocaleString(),
+                                                                })}
+                                                            </p>
+                                                        )}
+                                                        {withheldSeemsHigh && (
+                                                            <p className="text-xs font-medium text-amber-500">
+                                                                {t('wizard.income.withheld_seems_high', {
+                                                                    withheld: income.taxWithheld.toLocaleString(),
+                                                                    currency: income.currency,
+                                                                    annual: annualGross.toLocaleString(),
+                                                                    country: srcCountry,
+                                                                    maxRate: String(Math.round(maxWithholdingRate * 100)),
+                                                                })}
+                                                            </p>
+                                                        )}
                                                     </div>
-                                                </div>
-                                            )}
-
-                                            {income.category === 'BUSINESS' && (
-                                                <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-md animate-in fade-in">
-                                                    <Label className="text-xs font-semibold text-amber-900 mb-2 block">
-                                                        {t('wizard.income.business_type_label') || 'Is this turnover or net income?'}
-                                                    </Label>
-                                                    <div className="space-y-2">
-                                                        <RadioGroup
-                                                            value={income.incomeType || 'GROSS'}
-                                                            onValueChange={(val: 'GROSS' | 'NET') => updateIncome(index, 'incomeType', val)}
-                                                            className="space-y-1"
-                                                        >
-                                                            <div className="flex items-center space-x-2">
-                                                                <RadioGroupItem value="GROSS" id={`business-gross-${index}`} />
-                                                                <Label htmlFor={`business-gross-${index}`} className="text-xs font-normal cursor-pointer">
-                                                                    {t('wizard.income.business_gross') || 'Turnover/Revenue (gross sales)'}
-                                                                </Label>
-                                                            </div>
-                                                            <div className="flex items-center space-x-2">
-                                                                <RadioGroupItem value="NET" id={`business-net-${index}`} />
-                                                                <Label htmlFor={`business-net-${index}`} className="text-xs font-normal cursor-pointer">
-                                                                    {t('wizard.income.business_net') || 'Net Income (after expenses)'}
-                                                                </Label>
-                                                            </div>
-                                                        </RadioGroup>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
+                                                )}
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
-                                <div className="mt-6 pt-4 border-t border-slate-200 flex justify-end">
-                                    <Button variant="ghost" size="sm" onClick={() => removeIncome(index)} className="text-red-600 hover:text-red-700 hover:bg-red-50">
-                                        <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.income.remove') || 'Remove Income Source'}
+
+                                {/* Card footer: delete button */}
+                                <div className="px-6 py-3 border-t border-slate-200 flex justify-end bg-white">
+                                    <Button variant="outline" size="sm" onClick={() => removeIncome(index)} className="text-red-600 border-red-200 hover:text-red-700 hover:bg-red-50 hover:border-red-300">
+                                        <Trash2 className="w-4 h-4" /> {tr('wizard.income.remove', 'Видалити джерело доходу')}
                                     </Button>
                                 </div>
                             </Card>
@@ -1020,36 +1214,27 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     <p className="text-muted-foreground">{t('wizard.assets_ukraine.subtitle') || assetsSubtitle}</p>
                 </div>
 
-                <Card className="p-6 space-y-6">
+                <Card className="p-0 overflow-hidden">
                     {/* Property Assets */}
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
+                    <div className="border-b border-border/50">
+                        <div className="flex items-center justify-between gap-4 px-5 py-3">
                             <div>
-                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.property') || 'Real Estate (Property)'}</Label>
-                                <p className="text-sm text-muted-foreground mt-1">
-                                    {t('wizard.assets_ukraine.propertyDesc') || 'Do you own apartments, houses, or land in Ukraine?'}
-                                </p>
+                                <p className="text-sm font-medium">{t('wizard.assets_ukraine.property') || 'Нерухомість'}</p>
+                                <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.propertyDesc') || 'Квартири, будинки або земля в Україні'}</p>
                             </div>
                             <Switch
                                 checked={profile.ukraineAssets?.hasProperty || false}
                                 onCheckedChange={(checked) => setProfile(p => ({
                                     ...p,
-                                    ukraineAssets: {
-                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                        hasProperty: checked
-                                    },
-                                    triggers: {
-                                        ...p.triggers,
-                                        foreignProperty: checked
-                                    }
+                                    ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasProperty: checked },
+                                    triggers: { ...p.triggers, foreignProperty: checked }
                                 }))}
                             />
                         </div>
-
                         {profile.ukraineAssets?.hasProperty && (
-                            <div className="pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
+                            <div className="px-5 pb-4 pt-1 border-t border-border/30 space-y-3 animate-in fade-in">
                                 <div className="space-y-2">
-                                    <Label className="text-sm">{t('wizard.assets_ukraine.propertyTypes') || 'Property Types'}</Label>
+                                    <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.propertyTypes') || 'Типи нерухомості'}</Label>
                                     <div className="flex flex-wrap gap-2">
                                         {['APARTMENT', 'HOUSE', 'LAND'].map(type => (
                                             <Button
@@ -1058,40 +1243,24 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 size="sm"
                                                 onClick={() => {
                                                     const current = profile.ukraineAssets?.propertyTypes || [];
-                                                    const newTypes = current.includes(type as any)
-                                                        ? current.filter(t => t !== type)
-                                                        : [...current, type as any];
-                                                    setProfile(p => ({
-                                                        ...p,
-                                                        ukraineAssets: {
-                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                                            propertyTypes: newTypes
-                                                        }
-                                                    }));
+                                                    const newTypes = current.includes(type as any) ? current.filter(t => t !== type) : [...current, type as any];
+                                                    setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyTypes: newTypes } }));
                                                 }}
                                             >
-                                                {type === 'APARTMENT' ? t('wizard.assets_ukraine.apartment') || 'Apartment' :
-                                                 type === 'HOUSE' ? t('wizard.assets_ukraine.house') || 'House' :
-                                                 t('wizard.assets_ukraine.land') || 'Land'}
+                                                {type === 'APARTMENT' ? t('wizard.assets_ukraine.apartment') || 'Квартира' :
+                                                 type === 'HOUSE' ? t('wizard.assets_ukraine.house') || 'Будинок' :
+                                                 t('wizard.assets_ukraine.land') || 'Земля'}
                                             </Button>
                                         ))}
                                     </div>
                                 </div>
                                 {profile.ukraineAssets?.propertyTypes && profile.ukraineAssets.propertyTypes.length > 0 && (
-                                    <div className="space-y-2">
-                                        <Label className="text-sm">{t('wizard.assets_ukraine.rentalIncome') || `Rental Income (${countryCurrency}, optional)`}</Label>
+                                    <div className="space-y-1.5">
+                                        <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.rentalIncome') || `Дохід від оренди (${countryCurrency}, необов'язково)`}</Label>
                                         <Input
-                                            type="number"
-                                            placeholder="0"
-                                            min="0"
+                                            type="number" placeholder="0" min="0"
                                             value={profile.ukraineAssets?.propertyRentalIncome || ''}
-                                            onChange={(e) => setProfile(p => ({
-                                                ...p,
-                                                ukraineAssets: {
-                                                    ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                                    propertyRentalIncome: parseFloat(e.target.value) || 0
-                                                }
-                                            }))}
+                                            onChange={(e) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyRentalIncome: parseFloat(e.target.value) || 0 } }))}
                                         />
                                     </div>
                                 )}
@@ -1099,86 +1268,53 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         )}
                     </div>
 
-                    <Separator />
-
                     {/* Bank Accounts */}
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.bankAccounts') || 'Bank Accounts'}</Label>
-                                <p className="text-sm text-muted-foreground mt-1">
-                                    {t('wizard.assets_ukraine.bankAccountsDesc') || 'Do you have bank accounts in Ukraine?'}
-                                </p>
-                            </div>
-                            <Switch
-                                checked={profile.ukraineAssets?.hasBankAccounts || false}
-                                onCheckedChange={(checked) => setProfile(p => ({
-                                    ...p,
-                                    ukraineAssets: {
-                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                        hasBankAccounts: checked
-                                    }
-                                }))}
-                            />
+                    <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-border/50">
+                        <div>
+                            <p className="text-sm font-medium">{t('wizard.assets_ukraine.bankAccounts') || 'Банківські рахунки'}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.bankAccountsDesc') || 'Рахунки в українських банках'}</p>
                         </div>
+                        <Switch
+                            checked={profile.ukraineAssets?.hasBankAccounts || false}
+                            onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBankAccounts: checked } }))}
+                        />
                     </div>
-
-                    <Separator />
 
                     {/* Business Assets */}
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.business') || 'Business'}</Label>
-                                <p className="text-sm text-muted-foreground mt-1">
-                                    {t('wizard.assets_ukraine.businessDesc') || 'Do you own a business in Ukraine?'}
-                                </p>
-                            </div>
-                            <Switch
-                                checked={profile.ukraineAssets?.hasBusiness || false}
-                                onCheckedChange={(checked) => setProfile(p => ({
-                                    ...p,
-                                    ukraineAssets: {
-                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                        hasBusiness: checked
-                                    }
-                                }))}
-                            />
+                    <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-border/50">
+                        <div>
+                            <p className="text-sm font-medium">{t('wizard.assets_ukraine.business') || 'Бізнес'}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.businessDesc') || 'Частка у компанії або власний бізнес в Україні'}</p>
                         </div>
+                        <Switch
+                            checked={profile.ukraineAssets?.hasBusiness || false}
+                            onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBusiness: checked } }))}
+                        />
                     </div>
 
-                    <Separator />
-
                     {/* Asset Sales */}
-                    <div className="space-y-4">
-                        <div className="flex items-center justify-between">
+                    <div className="border-b border-border/50">
+                        <div className="flex items-center justify-between gap-4 px-5 py-3">
                             <div>
-                                <Label className="text-base font-semibold">{t('wizard.assets_ukraine.sales') || 'Asset Sales'}</Label>
-                                <p className="text-sm text-muted-foreground mt-1">
-                                    {t('wizard.assets_ukraine.salesDesc') || 'Did you sell any assets in Ukraine during the tax year?'}
-                                </p>
+                                <p className="text-sm font-medium">{t('wizard.assets_ukraine.sales') || 'Продаж активів'}</p>
+                                <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.salesDesc') || 'Продаж нерухомості, авто або інших активів протягом року'}</p>
                             </div>
                             <Switch
                                 checked={profile.ukraineAssets?.soldAssets || false}
-                                onCheckedChange={(checked) => {
-                                    setProfile(p => ({
-                                        ...p,
-                                        ukraineAssets: {
-                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                            soldAssets: checked,
-                                            soldAssetsDetails: checked
-                                                ? (p.ukraineAssets?.soldAssetsDetails && p.ukraineAssets.soldAssetsDetails.length > 0
-                                                    ? p.ukraineAssets.soldAssetsDetails
-                                                    : [{ ...EMPTY_SOLD_ASSET }])
-                                                : []
-                                        }
-                                    }));
-                                }}
+                                onCheckedChange={(checked) => setProfile(p => ({
+                                    ...p,
+                                    ukraineAssets: {
+                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                        soldAssets: checked,
+                                        soldAssetsDetails: checked
+                                            ? (p.ukraineAssets?.soldAssetsDetails?.length ? p.ukraineAssets.soldAssetsDetails : [{ ...EMPTY_SOLD_ASSET }])
+                                            : []
+                                    }
+                                }))}
                             />
                         </div>
-
                         {profile.ukraineAssets?.soldAssets && (
-                            <div className="pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
+                            <div className="px-5 pb-4 pt-1 border-t border-border/30 space-y-3 animate-in fade-in">
                                 {(profile.ukraineAssets.soldAssetsDetails || []).map((detail, detailIndex) => (
                                     <Card key={detailIndex} className="p-3 space-y-2">
                                         <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -1188,68 +1324,36 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 onChange={(e) => setProfile(p => {
                                                     const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
                                                     current[detailIndex] = { ...current[detailIndex], type: e.target.value };
-                                                    return {
-                                                        ...p,
-                                                        ukraineAssets: {
-                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                                            soldAssets: true,
-                                                            soldAssetsDetails: current
-                                                        }
-                                                    };
+                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
                                                 })}
                                             />
                                             <Input
-                                                type="number"
-                                                min="0"
+                                                type="number" min="0"
                                                 placeholder={t('wizard.assets_ukraine.salesAmount') || `Сума продажу (${countryCurrency})`}
                                                 value={detail.saleAmount || ''}
                                                 onChange={(e) => setProfile(p => {
                                                     const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
                                                     current[detailIndex] = { ...current[detailIndex], saleAmount: parseFloat(e.target.value) || 0 };
-                                                    return {
-                                                        ...p,
-                                                        ukraineAssets: {
-                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                                            soldAssets: true,
-                                                            soldAssetsDetails: current
-                                                        }
-                                                    };
+                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
                                                 })}
                                             />
                                             <Input
-                                                type="number"
-                                                min="0"
+                                                type="number" min="0"
                                                 placeholder={t('wizard.assets_ukraine.taxPaidUA') || `Податок сплачено (${countryCurrency})`}
                                                 value={detail.taxPaidInUkraine || ''}
                                                 onChange={(e) => setProfile(p => {
                                                     const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
                                                     current[detailIndex] = { ...current[detailIndex], taxPaidInUkraine: parseFloat(e.target.value) || 0 };
-                                                    return {
-                                                        ...p,
-                                                        ukraineAssets: {
-                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                                            soldAssets: true,
-                                                            soldAssetsDetails: current
-                                                        }
-                                                    };
+                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
                                                 })}
                                             />
                                         </div>
                                         <div className="flex justify-end">
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
+                                            <Button variant="ghost" size="sm"
                                                 onClick={() => setProfile(p => {
                                                     const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
                                                     current.splice(detailIndex, 1);
-                                                    return {
-                                                        ...p,
-                                                        ukraineAssets: {
-                                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                                            soldAssets: current.length > 0,
-                                                            soldAssetsDetails: current
-                                                        }
-                                                    };
+                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: current.length > 0, soldAssetsDetails: current } };
                                                 })}
                                             >
                                                 <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
@@ -1257,17 +1361,10 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         </div>
                                     </Card>
                                 ))}
-
-                                <Button
-                                    variant="outline"
-                                    size="sm"
+                                <Button variant="outline" size="sm"
                                     onClick={() => setProfile(p => ({
                                         ...p,
-                                        ukraineAssets: {
-                                            ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                            soldAssets: true,
-                                            soldAssetsDetails: [...(p.ukraineAssets?.soldAssetsDetails || []), { ...EMPTY_SOLD_ASSET }]
-                                        }
+                                        ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: [...(p.ukraineAssets?.soldAssetsDetails || []), { ...EMPTY_SOLD_ASSET }] }
                                     }))}
                                 >
                                     <Plus className="w-4 h-4 mr-2" /> {t('wizard.assets_ukraine.addSale') || 'Додати продаж'}
@@ -1276,9 +1373,10 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         )}
                     </div>
 
-                    <div className="pt-4 border-t">
+                    {/* Note */}
+                    <div className="px-5 py-2.5">
                         <p className="text-xs text-muted-foreground">
-                            {t('wizard.assets_ukraine.note') || 'Note: This information may be required for tax declaration purposes depending on your country of residence.'}
+                            {t('wizard.assets_ukraine.note') || 'Ця інформація може бути необхідна для подачі декларації залежно від країни вашого резидентства.'}
                         </p>
                     </div>
                 </Card>

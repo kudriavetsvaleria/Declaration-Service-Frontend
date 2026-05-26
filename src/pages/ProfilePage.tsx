@@ -229,12 +229,21 @@ export function ProfilePage() {
         .pf-btn-del:hover { background: rgba(239,68,68,.12) !important; }
         .pf-logout:hover { background: rgba(239,68,68,.1) !important; border-color: rgba(239,68,68,.3) !important; color: #f87171 !important; }
         @keyframes spin { to { transform: rotate(360deg); } }
+        .pf-layout { padding: 48px 60px 80px; display: grid; grid-template-columns: 220px 1fr; gap: 40px; align-items: start; }
+        .pf-sidebar { position: sticky; top: 88px; }
+        @media (max-width: 1023px) {
+          .pf-layout { grid-template-columns: 1fr; padding: 28px 20px 60px; gap: 28px; }
+          .pf-sidebar { position: static; top: auto; }
+        }
+        @media (max-width: 480px) {
+          .pf-layout { padding: 16px 14px 48px; gap: 20px; }
+        }
       `}</style>
 
-      <div style={{ padding: '48px 60px 80px', display: 'grid', gridTemplateColumns: '220px 1fr', gap: 40, alignItems: 'start' }}>
+      <div className="pf-layout">
 
         {/* ── LEFT SIDEBAR ── */}
-        <div style={{ position: 'sticky', top: 88 }}>
+        <div className="pf-sidebar">
 
           <div style={{ marginBottom: 24, paddingBottom: 20, borderBottom: '1px solid var(--border)' }}>
             <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'linear-gradient(135deg,#1d4ed8,#7c3aed)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 800, color: '#fff', boxShadow: '0 0 0 2px rgba(99,102,241,0.25), 0 8px 20px rgba(29,78,216,0.3)', marginBottom: 10 }}>{initials}</div>
