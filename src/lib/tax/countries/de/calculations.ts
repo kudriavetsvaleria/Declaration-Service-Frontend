@@ -87,7 +87,85 @@ export function calculateDeductionsDE(profile: TaxProfile, taxableIncome: number
     };
 }
 
+// ── Freiberufler / Gewerbetreibender self-employment path ─────────────────────
+
+function calculateSelfEmployedDE(profile: TaxProfile): TaxCalculationResult {
+    const confidence = assessCalculationConfidence(profile);
+    const breakdown: CalculationBreakdownItem[] = [];
+    const isFreiberufler = profile.selfEmployedStatus === 'FREIBERUFLER';
+    const statusLabel = isFreiberufler ? 'Freiberufler' : 'Gewerbetreibender';
+    const currency = profile.selfEmployedCurrency || 'EUR';
+
+    const grossRevenueEUR = toEUR(profile.selfEmployedRevenue || 0, currency);
+    const useStd = profile.selfEmployedUseStandardExpenses !== false;
+    // DE: no fixed standard expense %; user should enter actual expenses.
+    // If "standard" selected, apply 25% as a general professional-cost estimate.
+    const STD_EXPENSE_PCT = 0.25;
+    const expenseEUR = useStd
+        ? grossRevenueEUR * STD_EXPENSE_PCT
+        : Math.min(toEUR(profile.selfEmployedExpenses || 0, currency), grossRevenueEUR);
+    const taxBaseEUR = Math.max(0, grossRevenueEUR - expenseEUR);
+
+    // Progressive income tax
+    const pitEUR = progressiveTaxDE(taxBaseEUR, profile.taxYear);
+
+    // Solidarity surcharge (Solidaritätszuschlag): 5.5% of PIT, exempt if PIT < threshold
+    const soliThreshold = profile.taxYear >= 2021 ? 17543 : 972;
+    const soliEUR = pitEUR > soliThreshold ? pitEUR * 0.055 : 0;
+
+    // Gewerbesteuer (only Gewerbetreibender): effective rate ~14% on profit over 24,500 EUR Freibetrag
+    const GEWERBE_FREIBETRAG = 24500;
+    const gewerbeBase = isFreiberufler ? 0 : Math.max(0, taxBaseEUR - GEWERBE_FREIBETRAG);
+    const GEWERBE_RATE = 0.035 * 3.5; // Steuermesszahl 3.5% × typical Hebesatz 350% ≈ 12.25%
+    const gewerbeEUR = gewerbeBase * GEWERBE_RATE;
+    // Gewerbesteuer offsets income tax: credit = min(gewerbeEUR, 3.8 × Steuermesszahl)
+    const gewerbeCredit = Math.min(gewerbeEUR, gewerbeBase * 0.035 * 3.8);
+
+    // Statutory health insurance (GKV) for self-employed — optional but typical
+    // 14.9% (GKV) + 3.4% (Pflegeversicherung) on income, capped at ~66,150 EUR/year
+    const KV_RATE = 0.149 + 0.034; // 18.3%
+    const KV_MAX_BASE = profile.taxYear >= 2025 ? 66150 : 62100;
+    const kvBase = Math.min(taxBaseEUR, KV_MAX_BASE);
+    const kvEUR = kvBase * KV_RATE;
+
+    const estimatedTax = Math.max(0, pitEUR + soliEUR + gewerbeEUR - gewerbeCredit);
+    const finalTaxDue = estimatedTax + kvEUR;
+
+    breakdown.push({ section: 'income', label: 'Валовий дохід', amount: grossRevenueEUR, currency: 'EUR', note: currency !== 'EUR' ? `Перераховано з ${currency}` : undefined });
+    breakdown.push({ section: 'selfemployed', label: `${statusLabel}: витрати (${useStd ? '25% оцінка' : 'фактичні'})`, amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
+    breakdown.push({ section: 'selfemployed', label: `${statusLabel}: оподатковувана база`, amount: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: 'Einkommensteuer (прогресивний)', amount: pitEUR, base: taxBaseEUR, currency: 'EUR' });
+    if (soliEUR > 0) breakdown.push({ section: 'tax', label: 'Solidaritätszuschlag (5.5%)', amount: soliEUR, base: pitEUR, rate: 0.055, currency: 'EUR' });
+    if (!isFreiberufler && gewerbeEUR > 0) {
+        breakdown.push({ section: 'tax', label: 'Gewerbesteuer (~12.25%)', amount: gewerbeEUR, base: gewerbeBase, rate: GEWERBE_RATE, currency: 'EUR', note: `Freibetrag ${GEWERBE_FREIBETRAG.toLocaleString()} EUR. Зарахування: ${gewerbeCredit.toFixed(2)} EUR` });
+    }
+    breakdown.push({ section: 'social', label: 'Kranken- + Pflegeversicherung (18.3%)', amount: kvEUR, base: kvBase, rate: KV_RATE, currency: 'EUR', note: `Максимальна база: ${KV_MAX_BASE.toLocaleString()} EUR/рік. Freiberufler, як правило, самостійно обирають ГКВ або ПКВ.` });
+    breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `Прибутковий податок ${estimatedTax.toFixed(2)} EUR + ГКВ ${kvEUR.toFixed(2)} EUR` });
+
+    return {
+        totalIncomeBGN: grossRevenueEUR,
+        socialSecurityBGN: kvEUR,
+        healthInsuranceBGN: kvEUR,
+        totalTaxableIncomeBGN: taxBaseEUR,
+        estimatedTaxBGN: pitEUR + soliEUR + gewerbeEUR - gewerbeCredit,
+        taxPaidBGN: 0,
+        remainingTaxBGN: pitEUR + soliEUR + gewerbeEUR - gewerbeCredit,
+        overpayment: 0,
+        currencyBreakdown: { [currency]: profile.selfEmployedRevenue || 0 },
+        deductions: { children: 0, disability: 0, mortgage: 0, education: 0, voluntary: 0, donations: 0, renovation: 0, total: expenseEUR },
+        dividendTax: 0, rentTax: 0, interestTax: 0, propertySaleTax: 0,
+        earlyFilingDiscount: 0,
+        finalTaxDue,
+        calculationConfidence: confidence,
+        breakdown,
+    };
+}
+
 export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
+    if (profile.selfEmployedStatus === 'FREIBERUFLER' || profile.selfEmployedStatus === 'GEWERBETREIBENDER') {
+        return calculateSelfEmployedDE(profile);
+    }
+
     const calculationConfidence = assessCalculationConfidence(profile);
     const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'DE');
     const isResident = isTaxResident(profile, 'DE');

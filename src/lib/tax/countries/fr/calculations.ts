@@ -117,7 +117,86 @@ export function calculateDeductionsFR(profile: TaxProfile, taxableIncome: number
     };
 }
 
+// ── Auto-entrepreneur / Micro-entrepreneur path ───────────────────────────────
+
+// Social contribution rates (cotisations sociales) applied on gross revenue
+const MICRO_SOCIAL: Record<string, number> = {
+    COMMERCIAL: 0.123,
+    SERVICES:   0.212,
+    LIBERAL:    0.212, // BNC (non-regulated); CIPAV-regulated: 0.231 — use 0.212 for simplicity
+};
+
+// Abatements (abattement forfaitaire) for computing PIT base
+const MICRO_ABATEMENT: Record<string, number> = {
+    COMMERCIAL: 0.71, // taxable = revenue × 29%
+    SERVICES:   0.50,
+    LIBERAL:    0.34,
+};
+
+// Revenue limits (Art. 151-0 CGI, 2024-2025)
+const MICRO_LIMIT: Record<string, number> = {
+    COMMERCIAL: 188700,
+    SERVICES:   77700,
+    LIBERAL:    77700,
+};
+
+function calculateMicroEntrepreneurFR(profile: TaxProfile): TaxCalculationResult {
+    const confidence = assessCalculationConfidence(profile);
+    const breakdown: CalculationBreakdownItem[] = [];
+    const actType = profile.selfEmployedActivityType || 'SERVICES';
+    const actLabels: Record<string, string> = { COMMERCIAL: 'Комерційна', SERVICES: 'Послуги', LIBERAL: 'Ліберальна профессія' };
+    const currency = profile.selfEmployedCurrency || 'EUR';
+
+    const grossRevenueEUR = toEUR(profile.selfEmployedRevenue || 0, currency);
+    const revenueLimit = MICRO_LIMIT[actType];
+    const overLimit = grossRevenueEUR > revenueLimit;
+
+    // Abatement (forfaitaire)
+    const abatement = MICRO_ABATEMENT[actType];
+    const taxBaseEUR = grossRevenueEUR * (1 - abatement);
+
+    // Income tax: apply quotient familial (parts) — use progressive FR brackets on base/parts
+    const parts = familyParts(profile);
+    const taxPerPart = progressiveTaxFR(taxBaseEUR / parts, profile.taxYear);
+    const pitEUR = taxPerPart * parts;
+
+    // Social contributions (cotisations sociales) on gross revenue
+    const socialRate = MICRO_SOCIAL[actType];
+    const socialEUR = grossRevenueEUR * socialRate;
+
+    const finalTaxDue = pitEUR + socialEUR;
+
+    breakdown.push({ section: 'income', label: 'Валовий дохід (chiffre d\'affaires)', amount: grossRevenueEUR, currency: 'EUR', note: overLimit ? `⚠️ Перевищено ліміт мікропідприємця: ${revenueLimit.toLocaleString()} EUR (тип: ${actLabels[actType]})` : `Ліміт: ${revenueLimit.toLocaleString()} EUR` });
+    breakdown.push({ section: 'selfemployed', label: `Micro-entrepreneur: абатман ${(abatement * 100).toFixed(0)}% (${actLabels[actType]})`, amount: grossRevenueEUR * abatement, base: grossRevenueEUR, rate: abatement, currency: 'EUR' });
+    breakdown.push({ section: 'selfemployed', label: 'Micro-entrepreneur: оподатковувана база', amount: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: 'Impôt sur le revenu (прогресивний)', amount: pitEUR, base: taxBaseEUR, currency: 'EUR', note: `Quotient familial: ${parts} частин` });
+    breakdown.push({ section: 'social', label: `Cotisations sociales (${(socialRate * 100).toFixed(1)}%)`, amount: socialEUR, base: grossRevenueEUR, rate: socialRate, currency: 'EUR', note: 'Включає пенсійні, медичні, материнські та інші внески. Сплачуються на валовий дохід.' });
+    breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `ПДФ ${pitEUR.toFixed(2)} EUR + соціальні ${socialEUR.toFixed(2)} EUR` });
+
+    return {
+        totalIncomeBGN: grossRevenueEUR,
+        socialSecurityBGN: socialEUR,
+        healthInsuranceBGN: 0,
+        totalTaxableIncomeBGN: taxBaseEUR,
+        estimatedTaxBGN: pitEUR,
+        taxPaidBGN: 0,
+        remainingTaxBGN: pitEUR,
+        overpayment: 0,
+        currencyBreakdown: { [currency]: profile.selfEmployedRevenue || 0 },
+        deductions: { children: 0, disability: 0, mortgage: 0, education: 0, voluntary: 0, donations: 0, renovation: 0, total: grossRevenueEUR * abatement },
+        dividendTax: 0, rentTax: 0, interestTax: 0, propertySaleTax: 0,
+        earlyFilingDiscount: 0,
+        finalTaxDue,
+        calculationConfidence: confidence,
+        breakdown,
+    };
+}
+
 export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
+    if (profile.selfEmployedStatus === 'MICRO_ENTREPRENEUR') {
+        return calculateMicroEntrepreneurFR(profile);
+    }
+
     const calculationConfidence = assessCalculationConfidence(profile);
     const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'FR');
     const isResident = isTaxResident(profile, 'FR');

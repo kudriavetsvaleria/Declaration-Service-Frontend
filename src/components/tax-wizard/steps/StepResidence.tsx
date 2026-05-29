@@ -20,7 +20,10 @@ const COUNTRY_FLAGS: Record<string, string> = {
 
 export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId, visitedSteps }) => {
     const { t } = useLanguage();
-    const [pendingCountry, setPendingCountry] = useState<string | null>(null);
+    // pendingResidenceCountry is stored in the profile so WizardShell can apply it on "Далі"
+    const pendingCountry = profile.pendingResidenceCountry ?? null;
+    const setPendingCountry = (country: string | null) =>
+        setProfile(prev => ({ ...prev, pendingResidenceCountry: country ?? undefined }));
 
     const COUNTRIES = getSupportedCountries().map(code => ({
         value: code,

@@ -41,6 +41,8 @@ export function getWizardGroupsPL(): WizardGroup[] {
             id: 'income',
             title: 'Income',
             steps: [
+                'selfemployed_gate',
+                'selfemployed_financials',
                 'income_intro',
                 'income_list',
                 'assets_ukraine',
@@ -120,6 +122,20 @@ export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
         
         case 'deductions_pension':
             return true;
+
+        case 'selfemployed_gate':
+            return true;
+
+        case 'selfemployed_financials':
+            return !!(profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE');
+
+        // For JDG, income_intro/list are hidden — they enter revenue via selfemployed_financials
+        case 'income_intro':
+        case 'income_list': {
+            const isJdg = profile.selfEmployedStatus === 'JDG';
+            if (isJdg) return false;
+            return stepId === 'income_intro' ? true : hasIncome(profile);
+        }
 
         case 'deductions_fop':
             return false;

@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { TaxProfile, DEFAULT_PROFILE } from '@/lib/tax/types';
 import { StepResidence } from './steps/StepResidence';
 import { StepIncome } from './steps/StepIncome';
+import { StepSelfEmployed } from './steps/StepSelfEmployed';
 import { StepDeductions } from './steps/StepDeductions';
 import { StepDeductionsExtended } from './steps/StepDeductionsExtended';
 import { StepSummary } from './steps/StepSummary';
@@ -92,6 +93,7 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     if (stepId === 'tax_class' || stepId === 'tax_regime') return StepResidence;
     if (stepId.startsWith('income_')) return StepIncome;
     if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance') return StepIncome;
+    if (stepId === 'selfemployed_gate' || stepId === 'selfemployed_financials') return StepSelfEmployed;
     if (stepId === 'deductions_intro' || stepId === 'deductions_credits' || stepId === 'deductions_fop' || stepId === 'fop_group' || stepId === 'fop_financials' || stepId === 'family_status') return StepDeductions;
     if (stepId.startsWith('deductions_')) return StepDeductionsExtended;
     if (stepId === 'summary') return StepSummary;
@@ -559,6 +561,19 @@ export function WizardShell() {
     const progress = currentIndex >= 0 ? ((currentIndex + 1) / totalRelevantSteps) * 100 : 0;
 
     const handleNext = () => {
+        // If user selected a new country but didn't click "Змінити", apply it now
+        if (currentStepId === 'residence_country' && profile.pendingResidenceCountry) {
+            setProfile(prev => ({
+                ...prev,
+                residencePeriods: [{
+                    country: prev.pendingResidenceCountry!,
+                    start: `${prev.taxYear}-01-01`,
+                    end: `${prev.taxYear}-12-31`,
+                }],
+                pendingResidenceCountry: undefined,
+            }));
+        }
+
         if (!isStepValid(currentStepId, profile)) {
             if (currentStepId === 'residence_country') {
                 toast.error(t('wizard.residence_country.validationError') || 'Будь ласка, оберіть країну перед продовженням.');

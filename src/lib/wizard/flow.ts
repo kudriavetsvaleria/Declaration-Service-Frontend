@@ -106,6 +106,8 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'deductions_voluntary': { id: 'deductions_voluntary', title: 'Voluntary Contributions' },
     'deductions_donations': { id: 'deductions_donations', title: 'Charitable Donations' },
     'deductions_renovation': { id: 'deductions_renovation', title: 'Home Renovation' },
+    'selfemployed_gate': { id: 'selfemployed_gate', title: 'Самозайнятість' },
+    'selfemployed_financials': { id: 'selfemployed_financials', title: 'Доходи самозайнятого' },
     'deductions_early_filing': { id: 'deductions_early_filing', title: 'Early Filing Discount' },
     'deductions_spouse': { id: 'deductions_spouse', title: 'Spouse Deduction' },
     'deductions_dependents': { id: 'deductions_dependents', title: 'Dependents Deduction' },
@@ -119,8 +121,9 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
 export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
     switch (stepId) {
         case 'residence_country':
-            // Country must be selected
-            return profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country;
+            // Country must be selected (or pending — applied on "Далі" in WizardShell)
+            return (profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country)
+                || !!profile.pendingResidenceCountry;
         case 'income_intro':
             if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
             if (!isPlFilingModeCompatible(profile)) return false;

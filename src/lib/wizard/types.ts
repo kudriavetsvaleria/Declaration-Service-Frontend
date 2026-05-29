@@ -14,6 +14,8 @@ export type StepId =
     | 'assets_ukraine'
     | 'social_insurance'
     | 'financial_assistance'
+    | 'selfemployed_gate'
+    | 'selfemployed_financials'
     | 'deductions_intro'
     | 'deductions_credits'
     | 'deductions_fop'

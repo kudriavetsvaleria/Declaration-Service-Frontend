@@ -26,6 +26,8 @@ export function getWizardGroupsES(): WizardGroup[] {
             id: 'income',
             title: 'Income',
             steps: [
+                'selfemployed_gate',
+                'selfemployed_financials',
                 'income_intro',
                 'income_list',
                 'assets_ukraine',
@@ -69,6 +71,19 @@ export function isStepRelevantES(stepId: string, profile: TaxProfile): boolean {
 
         case 'family_status':
             return shouldAskFamilyStatus();
+
+        case 'selfemployed_gate':
+            return true;
+
+        case 'selfemployed_financials':
+            return !!(profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE');
+
+        case 'income_intro':
+        case 'income_list': {
+            const isSE = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
+            if (isSE) return false;
+            return stepId === 'income_intro' ? true : hasIncome(profile);
+        }
 
         case 'deductions_fop':
             return false;

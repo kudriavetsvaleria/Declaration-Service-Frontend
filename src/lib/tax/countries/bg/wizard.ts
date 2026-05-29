@@ -27,6 +27,8 @@ export function getWizardGroupsBG(): WizardGroup[] {
             id: 'income',
             title: 'Income',
             steps: [
+                'selfemployed_gate',
+                'selfemployed_financials',
                 'income_intro',
                 'income_list',
                 'assets_ukraine',
@@ -58,12 +60,25 @@ export function getWizardGroupsBG(): WizardGroup[] {
 }
 
 export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
+    const isSelfEmployed = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
+
     switch (stepId) {
         case 'work_mismatch_details':
             return !!profile.hasWorkLocationMismatch;
 
+        // Self-employment gate is always shown in BG
+        case 'selfemployed_gate':
+            return true;
+
+        // Financials only if self-employed
+        case 'selfemployed_financials':
+            return !!isSelfEmployed;
+
+        // Income steps hidden when self-employed (they enter revenue in selfemployed_financials)
+        case 'income_intro':
         case 'income_list':
-            return hasIncome(profile);
+            if (isSelfEmployed) return false;
+            return stepId === 'income_intro' ? true : hasIncome(profile);
 
         case 'assets_ukraine':
             return hasUkraineContext(profile);
@@ -73,7 +88,7 @@ export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
 
         case 'financial_assistance':
             return shouldAskFinancialAssistance(profile);
-        
+
         case 'family_status':
             return shouldAskFamilyStatus();
 

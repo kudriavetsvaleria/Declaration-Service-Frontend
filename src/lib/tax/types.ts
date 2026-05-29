@@ -6,7 +6,7 @@ export type ConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW';
 export type Severity = 'INFO' | 'WARNING' | 'BLOCKING';
 
 export interface CalculationBreakdownItem {
-    section: 'income' | 'social' | 'deduction' | 'tax' | 'credit' | 'payment' | 'fop' | 'summary';
+    section: 'income' | 'social' | 'deduction' | 'tax' | 'credit' | 'payment' | 'fop' | 'selfemployed' | 'summary';
     label: string;
     amount: number;
     rate?: number;
@@ -39,6 +39,25 @@ export interface TaxProfile {
     fopVatRegistered?: boolean;
     fopAnnualRevenue?: number;
     fopAnnualExpenses?: number;
+
+    // ── Generic self-employment (BG / PL / DE / FR / ES) ─────────────────────
+    // Which self-employed status does the person hold in the residence country?
+    //  JDG             — Poland  (Jednoosobowa działalność gospodarcza)
+    //  SVOBODNA_PRAKTIKA — Bulgaria (свободна практика — freelancer/professional)
+    //  ET_BG           — Bulgaria (Едноличен търговец — sole trader)
+    //  FREIBERUFLER    — Germany  (liberal-profession freelancer)
+    //  GEWERBETREIBENDER — Germany (commercial sole trader + Gewerbesteuer)
+    //  MICRO_ENTREPRENEUR — France (auto-entrepreneur)
+    //  AUTONOMO        — Spain   (autónomo)
+    selfEmployedStatus?: 'NONE' | 'JDG' | 'SVOBODNA_PRAKTIKA' | 'ET_BG' | 'FREIBERUFLER' | 'GEWERBETREIBENDER' | 'MICRO_ENTREPRENEUR' | 'AUTONOMO';
+    selfEmployedRevenue?: number;       // Annual gross revenue in residence-country currency
+    selfEmployedExpenses?: number;      // Declared annual expenses (0 = use standard %)
+    selfEmployedUseStandardExpenses?: boolean; // true = apply statutory % deduction
+    selfEmployedActivityType?: 'COMMERCIAL' | 'SERVICES' | 'LIBERAL'; // FR micro / ES autónomo
+    selfEmployedCurrency?: string;      // Currency of selfEmployedRevenue (defaults to country currency)
+
+    // Transient UI state — not persisted/serialised to the user
+    pendingResidenceCountry?: string;   // Country selected but not yet confirmed (applied on "Далі")
     foreignTaxRelief?: {
         method: 'NONE' | 'EXEMPTION' | 'CREDIT';
         foreignTaxPaid: number;
@@ -317,6 +336,12 @@ export const DEFAULT_PROFILE: TaxProfile = {
     fopVatRegistered: false,
     fopAnnualRevenue: 0,
     fopAnnualExpenses: 0,
+    selfEmployedStatus: 'NONE',
+    selfEmployedRevenue: 0,
+    selfEmployedExpenses: 0,
+    selfEmployedUseStandardExpenses: true,
+    selfEmployedActivityType: 'SERVICES',
+    selfEmployedCurrency: undefined,
     foreignTaxRelief: {
         method: 'NONE',
         foreignTaxPaid: 0,

@@ -34,11 +34,11 @@ export function Navigation() {
 
     const navItems = [
         { id: 'home',             label: t('nav.home'),      icon: House,         path: '/' },
-        { id: 'profile',          label: t('nav.profile'),   icon: User,          path: '/profile' },
-        { id: 'admin-validation', label: t('nav.testing'),    icon: FlaskConical,  path: '/admin/validation' },
         { id: 'questionnaire',    label: t('nav.calculate'), icon: FileText,      path: '/calculate' },
+        { id: 'profile',          label: t('nav.profile'),   icon: User,          path: '/profile' },
         { id: 'faq',              label: t('nav.faq'),       icon: CircleHelp,    path: '/faq' },
         { id: 'support',          label: t('nav.support'),   icon: MessageCircle, path: '/support' },
+        { id: 'admin-validation', label: t('nav.testing'),   icon: FlaskConical,  path: '/admin/validation' },
     ] as const;
 
     return (

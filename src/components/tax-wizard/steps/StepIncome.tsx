@@ -657,12 +657,12 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         <div className="space-y-2 max-w-sm">
                             <Label>Ваша автономна спільнота</Label>
                             <Select
-                                value={profile.autonomousCommunity || ''}
-                                onValueChange={(val) => setProfile(p => ({ ...p, autonomousCommunity: val || undefined }))}
+                                value={profile.autonomousCommunity || '__none__'}
+                                onValueChange={(val) => setProfile(p => ({ ...p, autonomousCommunity: val === '__none__' ? undefined : val }))}
                             >
                                 <SelectTrigger><SelectValue placeholder="Оберіть регіон…" /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="">— Не вказано (тільки державна частина) —</SelectItem>
+                                    <SelectItem value="__none__">— Не вказано (тільки державна частина) —</SelectItem>
                                     <SelectItem value="MAD">Comunidad de Madrid</SelectItem>
                                     <SelectItem value="CAT">Cataluña</SelectItem>
                                     <SelectItem value="AND">Andalucía</SelectItem>
@@ -1214,14 +1214,18 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     <p className="text-muted-foreground">{t('wizard.assets_ukraine.subtitle') || assetsSubtitle}</p>
                 </div>
 
-                <Card className="p-0 overflow-hidden">
-                    {/* Property Assets */}
-                    <div className="border-b border-border/50">
-                        <div className="flex items-center justify-between gap-4 px-5 py-3">
-                            <div>
-                                <p className="text-sm font-medium">{t('wizard.assets_ukraine.property') || 'Нерухомість'}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.propertyDesc') || 'Квартири, будинки або земля в Україні'}</p>
-                            </div>
+                <div className="space-y-3">
+                    {/* Property */}
+                    <Card
+                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.hasProperty ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
+                        onClick={() => setProfile(p => ({
+                            ...p,
+                            ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasProperty: !p.ukraineAssets?.hasProperty },
+                            triggers: { ...p.triggers, foreignProperty: !p.ukraineAssets?.hasProperty }
+                        }))}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.property') || 'Нерухомість'}</Label>
                             <Switch
                                 checked={profile.ukraineAssets?.hasProperty || false}
                                 onCheckedChange={(checked) => setProfile(p => ({
@@ -1229,76 +1233,93 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasProperty: checked },
                                     triggers: { ...p.triggers, foreignProperty: checked }
                                 }))}
+                                onClick={(e) => e.stopPropagation()}
                             />
                         </div>
-                        {profile.ukraineAssets?.hasProperty && (
-                            <div className="px-5 pb-4 pt-1 border-t border-border/30 space-y-3 animate-in fade-in">
-                                <div className="space-y-2">
-                                    <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.propertyTypes') || 'Типи нерухомості'}</Label>
-                                    <div className="flex flex-wrap gap-2">
-                                        {['APARTMENT', 'HOUSE', 'LAND'].map(type => (
-                                            <Button
-                                                key={type}
-                                                variant={profile.ukraineAssets?.propertyTypes?.includes(type as any) ? 'default' : 'outline'}
-                                                size="sm"
-                                                onClick={() => {
-                                                    const current = profile.ukraineAssets?.propertyTypes || [];
-                                                    const newTypes = current.includes(type as any) ? current.filter(t => t !== type) : [...current, type as any];
-                                                    setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyTypes: newTypes } }));
-                                                }}
-                                            >
-                                                {type === 'APARTMENT' ? t('wizard.assets_ukraine.apartment') || 'Квартира' :
-                                                 type === 'HOUSE' ? t('wizard.assets_ukraine.house') || 'Будинок' :
-                                                 t('wizard.assets_ukraine.land') || 'Земля'}
-                                            </Button>
-                                        ))}
-                                    </div>
+                    </Card>
+                    {profile.ukraineAssets?.hasProperty && (
+                        <div className="ml-4 pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
+                            <div className="space-y-2">
+                                <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.propertyTypes') || 'Типи нерухомості'}</Label>
+                                <div className="flex flex-wrap gap-2">
+                                    {['APARTMENT', 'HOUSE', 'LAND'].map(type => (
+                                        <Button
+                                            key={type}
+                                            variant={profile.ukraineAssets?.propertyTypes?.includes(type as any) ? 'default' : 'outline'}
+                                            size="sm"
+                                            onClick={() => {
+                                                const current = profile.ukraineAssets?.propertyTypes || [];
+                                                const newTypes = current.includes(type as any) ? current.filter(t => t !== type) : [...current, type as any];
+                                                setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyTypes: newTypes } }));
+                                            }}
+                                        >
+                                            {type === 'APARTMENT' ? t('wizard.assets_ukraine.apartment') || 'Квартира' :
+                                             type === 'HOUSE' ? t('wizard.assets_ukraine.house') || 'Будинок' :
+                                             t('wizard.assets_ukraine.land') || 'Земля'}
+                                        </Button>
+                                    ))}
                                 </div>
-                                {profile.ukraineAssets?.propertyTypes && profile.ukraineAssets.propertyTypes.length > 0 && (
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.rentalIncome') || `Дохід від оренди (${countryCurrency}, необов'язково)`}</Label>
-                                        <Input
-                                            type="number" placeholder="0" min="0"
-                                            value={profile.ukraineAssets?.propertyRentalIncome || ''}
-                                            onChange={(e) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyRentalIncome: parseFloat(e.target.value) || 0 } }))}
-                                        />
-                                    </div>
-                                )}
                             </div>
-                        )}
-                    </div>
+                            {profile.ukraineAssets?.propertyTypes && profile.ukraineAssets.propertyTypes.length > 0 && (
+                                <div className="space-y-1.5">
+                                    <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.rentalIncome') || `Дохід від оренди (${countryCurrency}, необов'язково)`}</Label>
+                                    <Input
+                                        type="number" placeholder="0" min="0"
+                                        value={profile.ukraineAssets?.propertyRentalIncome || ''}
+                                        onChange={(e) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyRentalIncome: parseFloat(e.target.value) || 0 } }))}
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Bank Accounts */}
-                    <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-border/50">
-                        <div>
-                            <p className="text-sm font-medium">{t('wizard.assets_ukraine.bankAccounts') || 'Банківські рахунки'}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.bankAccountsDesc') || 'Рахунки в українських банках'}</p>
+                    <Card
+                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.hasBankAccounts ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
+                        onClick={() => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBankAccounts: !p.ukraineAssets?.hasBankAccounts } }))}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.bankAccounts') || 'Банківські рахунки'}</Label>
+                            <Switch
+                                checked={profile.ukraineAssets?.hasBankAccounts || false}
+                                onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBankAccounts: checked } }))}
+                                onClick={(e) => e.stopPropagation()}
+                            />
                         </div>
-                        <Switch
-                            checked={profile.ukraineAssets?.hasBankAccounts || false}
-                            onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBankAccounts: checked } }))}
-                        />
-                    </div>
+                    </Card>
 
-                    {/* Business Assets */}
-                    <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-border/50">
-                        <div>
-                            <p className="text-sm font-medium">{t('wizard.assets_ukraine.business') || 'Бізнес'}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.businessDesc') || 'Частка у компанії або власний бізнес в Україні'}</p>
+                    {/* Business */}
+                    <Card
+                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.hasBusiness ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
+                        onClick={() => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBusiness: !p.ukraineAssets?.hasBusiness } }))}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.business') || 'Бізнес'}</Label>
+                            <Switch
+                                checked={profile.ukraineAssets?.hasBusiness || false}
+                                onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBusiness: checked } }))}
+                                onClick={(e) => e.stopPropagation()}
+                            />
                         </div>
-                        <Switch
-                            checked={profile.ukraineAssets?.hasBusiness || false}
-                            onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBusiness: checked } }))}
-                        />
-                    </div>
+                    </Card>
 
                     {/* Asset Sales */}
-                    <div className="border-b border-border/50">
-                        <div className="flex items-center justify-between gap-4 px-5 py-3">
-                            <div>
-                                <p className="text-sm font-medium">{t('wizard.assets_ukraine.sales') || 'Продаж активів'}</p>
-                                <p className="text-xs text-muted-foreground mt-0.5">{t('wizard.assets_ukraine.salesDesc') || 'Продаж нерухомості, авто або інших активів протягом року'}</p>
-                            </div>
+                    <Card
+                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.soldAssets ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
+                        onClick={() => {
+                            const next = !profile.ukraineAssets?.soldAssets;
+                            setProfile(p => ({
+                                ...p,
+                                ukraineAssets: {
+                                    ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
+                                    soldAssets: next,
+                                    soldAssetsDetails: next ? (p.ukraineAssets?.soldAssetsDetails?.length ? p.ukraineAssets.soldAssetsDetails : [{ ...EMPTY_SOLD_ASSET }]) : []
+                                }
+                            }));
+                        }}
+                    >
+                        <div className="flex items-center justify-between gap-3">
+                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.sales') || 'Продаж активів'}</Label>
                             <Switch
                                 checked={profile.ukraineAssets?.soldAssets || false}
                                 onCheckedChange={(checked) => setProfile(p => ({
@@ -1306,80 +1327,76 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     ukraineAssets: {
                                         ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
                                         soldAssets: checked,
-                                        soldAssetsDetails: checked
-                                            ? (p.ukraineAssets?.soldAssetsDetails?.length ? p.ukraineAssets.soldAssetsDetails : [{ ...EMPTY_SOLD_ASSET }])
-                                            : []
+                                        soldAssetsDetails: checked ? (p.ukraineAssets?.soldAssetsDetails?.length ? p.ukraineAssets.soldAssetsDetails : [{ ...EMPTY_SOLD_ASSET }]) : []
                                     }
                                 }))}
+                                onClick={(e) => e.stopPropagation()}
                             />
                         </div>
-                        {profile.ukraineAssets?.soldAssets && (
-                            <div className="px-5 pb-4 pt-1 border-t border-border/30 space-y-3 animate-in fade-in">
-                                {(profile.ukraineAssets.soldAssetsDetails || []).map((detail, detailIndex) => (
-                                    <Card key={detailIndex} className="p-3 space-y-2">
-                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                                            <Input
-                                                placeholder={t('wizard.assets_ukraine.salesType') || 'Тип активу'}
-                                                value={detail.type || ''}
-                                                onChange={(e) => setProfile(p => {
-                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                    current[detailIndex] = { ...current[detailIndex], type: e.target.value };
-                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
-                                                })}
-                                            />
-                                            <Input
-                                                type="number" min="0"
-                                                placeholder={t('wizard.assets_ukraine.salesAmount') || `Сума продажу (${countryCurrency})`}
-                                                value={detail.saleAmount || ''}
-                                                onChange={(e) => setProfile(p => {
-                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                    current[detailIndex] = { ...current[detailIndex], saleAmount: parseFloat(e.target.value) || 0 };
-                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
-                                                })}
-                                            />
-                                            <Input
-                                                type="number" min="0"
-                                                placeholder={t('wizard.assets_ukraine.taxPaidUA') || `Податок сплачено (${countryCurrency})`}
-                                                value={detail.taxPaidInUkraine || ''}
-                                                onChange={(e) => setProfile(p => {
-                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                    current[detailIndex] = { ...current[detailIndex], taxPaidInUkraine: parseFloat(e.target.value) || 0 };
-                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
-                                                })}
-                                            />
-                                        </div>
-                                        <div className="flex justify-end">
-                                            <Button variant="ghost" size="sm"
-                                                onClick={() => setProfile(p => {
-                                                    const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                    current.splice(detailIndex, 1);
-                                                    return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: current.length > 0, soldAssetsDetails: current } };
-                                                })}
-                                            >
-                                                <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
-                                            </Button>
-                                        </div>
-                                    </Card>
-                                ))}
-                                <Button variant="outline" size="sm"
-                                    onClick={() => setProfile(p => ({
-                                        ...p,
-                                        ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: [...(p.ukraineAssets?.soldAssetsDetails || []), { ...EMPTY_SOLD_ASSET }] }
-                                    }))}
-                                >
-                                    <Plus className="w-4 h-4 mr-2" /> {t('wizard.assets_ukraine.addSale') || 'Додати продаж'}
-                                </Button>
-                            </div>
-                        )}
-                    </div>
+                    </Card>
+                    {profile.ukraineAssets?.soldAssets && (
+                        <div className="ml-4 pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
+                            {(profile.ukraineAssets.soldAssetsDetails || []).map((detail, detailIndex) => (
+                                <Card key={detailIndex} className="p-3 space-y-2">
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                                        <Input
+                                            placeholder={t('wizard.assets_ukraine.salesType') || 'Тип активу'}
+                                            value={detail.type || ''}
+                                            onChange={(e) => setProfile(p => {
+                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                current[detailIndex] = { ...current[detailIndex], type: e.target.value };
+                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
+                                            })}
+                                        />
+                                        <Input
+                                            type="number" min="0"
+                                            placeholder={t('wizard.assets_ukraine.salesAmount') || `Сума продажу (${countryCurrency})`}
+                                            value={detail.saleAmount || ''}
+                                            onChange={(e) => setProfile(p => {
+                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                current[detailIndex] = { ...current[detailIndex], saleAmount: parseFloat(e.target.value) || 0 };
+                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
+                                            })}
+                                        />
+                                        <Input
+                                            type="number" min="0"
+                                            placeholder={t('wizard.assets_ukraine.taxPaidUA') || `Податок сплачено (${countryCurrency})`}
+                                            value={detail.taxPaidInUkraine || ''}
+                                            onChange={(e) => setProfile(p => {
+                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                current[detailIndex] = { ...current[detailIndex], taxPaidInUkraine: parseFloat(e.target.value) || 0 };
+                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
+                                            })}
+                                        />
+                                    </div>
+                                    <div className="flex justify-end">
+                                        <Button variant="ghost" size="sm"
+                                            onClick={() => setProfile(p => {
+                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
+                                                current.splice(detailIndex, 1);
+                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: current.length > 0, soldAssetsDetails: current } };
+                                            })}
+                                        >
+                                            <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
+                                        </Button>
+                                    </div>
+                                </Card>
+                            ))}
+                            <Button variant="outline" size="sm"
+                                onClick={() => setProfile(p => ({
+                                    ...p,
+                                    ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: [...(p.ukraineAssets?.soldAssetsDetails || []), { ...EMPTY_SOLD_ASSET }] }
+                                }))}
+                            >
+                                <Plus className="w-4 h-4 mr-2" /> {t('wizard.assets_ukraine.addSale') || 'Додати продаж'}
+                            </Button>
+                        </div>
+                    )}
 
-                    {/* Note */}
-                    <div className="px-5 py-2.5">
-                        <p className="text-xs text-muted-foreground">
-                            {t('wizard.assets_ukraine.note') || 'Ця інформація може бути необхідна для подачі декларації залежно від країни вашого резидентства.'}
-                        </p>
-                    </div>
-                </Card>
+                    <p className="text-xs text-muted-foreground px-1">
+                        {t('wizard.assets_ukraine.note') || 'Ця інформація може бути необхідна для подачі декларації залежно від країни вашого резидентства.'}
+                    </p>
+                </div>
             </div>
         );
     }

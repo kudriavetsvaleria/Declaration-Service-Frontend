@@ -62,8 +62,39 @@ function calculateProgressiveTax(baseAmount: number): number {
 
 /**
  * Calculate tax for Poland
+ * JDG (Jednoosobowa działalność gospodarcza) uses the same calculation engine,
+ * but routes revenue through the income list as FREELANCE/BUSINESS.
+ * The selfEmployedStatus === 'JDG' flag marks the person as an entrepreneur
+ * which affects ZUS contributions and IKZE cap.
+ * Income is entered via selfemployed_financials and injected as a synthetic FREELANCE entry.
  */
 export function calculateTaxPL(profile: TaxProfile): TaxCalculationResult {
+    // JDG: synthesise a FREELANCE income entry from self-employment fields
+    if (profile.selfEmployedStatus === 'JDG' && (profile.selfEmployedRevenue || 0) > 0) {
+        const currency = profile.selfEmployedCurrency || 'PLN';
+        const syntheticProfile: typeof profile = {
+            ...profile,
+            plIsEntrepreneur: true,
+            incomes: [
+                ...profile.incomes,
+                {
+                    id: '__jdg_synthetic__',
+                    category: 'FREELANCE',
+                    sourceCountry: profile.residencePeriods[0]?.country || 'PL',
+                    grossAmount: profile.selfEmployedRevenue || 0,
+                    currency,
+                    period: 'YEAR',
+                    taxWithheld: 0,
+                    hasProofOfTax: false,
+                },
+            ],
+        };
+        return calculateTaxPLImpl(syntheticProfile);
+    }
+    return calculateTaxPLImpl(profile);
+}
+
+function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
     const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'PL');
     const isResident = isTaxResident(profile, 'PL');

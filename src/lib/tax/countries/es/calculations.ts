@@ -117,7 +117,86 @@ export function calculateDeductionsES(profile: TaxProfile, taxableIncome: number
     };
 }
 
+// ── Autónomo path ─────────────────────────────────────────────────────────────
+
+/**
+ * Cuota de autónomos 2024 — monthly contribution based on net monthly income.
+ * Returns annual cuota (EUR).
+ */
+function calcAutonomoCuota(annualNetIncome: number): number {
+    const monthly = annualNetIncome / 12;
+    // 2024 progressive table (source: RETA / LGSS modificada 2023)
+    const brackets: Array<[number, number]> = [
+        [670,  200], [900,  220], [1166, 260], [1300, 290],
+        [1500, 294], [1700, 294], [1850, 350], [2030, 370],
+        [2330, 390], [2760, 420], [3190, 460], [Infinity, 500],
+    ];
+    let monthlyQuota = 500; // default top bracket
+    for (const [limit, quota] of brackets) {
+        if (monthly <= limit) { monthlyQuota = quota; break; }
+    }
+    return monthlyQuota * 12;
+}
+
+function calculateAutonomoES(profile: TaxProfile): TaxCalculationResult {
+    const confidence = assessCalculationConfidence(profile);
+    const breakdown: CalculationBreakdownItem[] = [];
+    const community = profile.autonomousCommunity || 'ES_GENERAL';
+    const currency = profile.selfEmployedCurrency || 'EUR';
+
+    const grossRevenueEUR = toEUR(profile.selfEmployedRevenue || 0, currency);
+    const useStd = profile.selfEmployedUseStandardExpenses !== false;
+    const STD_EXPENSE_PCT = 0.05; // Estimación directa simplificada: 5% provision for misc costs
+    const expenseEUR = useStd
+        ? grossRevenueEUR * STD_EXPENSE_PCT
+        : Math.min(toEUR(profile.selfEmployedExpenses || 0, currency), grossRevenueEUR);
+
+    // First pass: estimate net income for cuota calculation
+    const netBeforeCuota = Math.max(0, grossRevenueEUR - expenseEUR);
+    const cuotaEUR = calcAutonomoCuota(netBeforeCuota);
+
+    // Final taxable base = revenue - expenses - cuota (cuota is deductible)
+    const taxBaseEUR = Math.max(0, netBeforeCuota - cuotaEUR);
+
+    // IRPF = state + regional progressive brackets
+    const stateTaxEUR    = progressiveTaxES(taxBaseEUR);
+    const regionalTaxEUR = regionalTaxES(taxBaseEUR, community);
+    const irpfEUR        = stateTaxEUR + regionalTaxEUR;
+
+    const finalTaxDue = irpfEUR + cuotaEUR;
+
+    breakdown.push({ section: 'income', label: 'Валовий дохід (ingresos brutos)', amount: grossRevenueEUR, currency: 'EUR', note: currency !== 'EUR' ? `Перераховано з ${currency}` : undefined });
+    breakdown.push({ section: 'selfemployed', label: `Autónomo: витрати (${useStd ? '5% спрощений' : 'фактичні'})`, amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
+    breakdown.push({ section: 'selfemployed', label: 'Autónomo: Cuota de autónomos (RETA)', amount: cuotaEUR, base: netBeforeCuota, currency: 'EUR', note: `Місячна ставка: ${(cuotaEUR / 12).toFixed(0)} EUR/міс (прогресивна, залежить від доходу). Вираховується з бази ПДФО.` });
+    breakdown.push({ section: 'selfemployed', label: 'Autónomo: оподатковувана база ПДФО', amount: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: 'IRPF — державна частина (прогресивний)', amount: stateTaxEUR, base: taxBaseEUR, currency: 'EUR' });
+    if (regionalTaxEUR > 0) breakdown.push({ section: 'tax', label: `IRPF — регіональна частина (${ES_COMMUNITY_NAMES[community] || community})`, amount: regionalTaxEUR, base: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `ПДФО ${irpfEUR.toFixed(2)} EUR + Cuota ${cuotaEUR.toFixed(2)} EUR` });
+
+    return {
+        totalIncomeBGN: grossRevenueEUR,
+        socialSecurityBGN: cuotaEUR,
+        healthInsuranceBGN: 0,
+        totalTaxableIncomeBGN: taxBaseEUR,
+        estimatedTaxBGN: irpfEUR,
+        taxPaidBGN: 0,
+        remainingTaxBGN: irpfEUR,
+        overpayment: 0,
+        currencyBreakdown: { [currency]: profile.selfEmployedRevenue || 0 },
+        deductions: { children: 0, disability: 0, mortgage: 0, education: 0, voluntary: 0, donations: 0, renovation: 0, total: expenseEUR + cuotaEUR },
+        dividendTax: 0, rentTax: 0, interestTax: 0, propertySaleTax: 0,
+        earlyFilingDiscount: 0,
+        finalTaxDue,
+        calculationConfidence: confidence,
+        breakdown,
+    };
+}
+
 export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
+    if (profile.selfEmployedStatus === 'AUTONOMO') {
+        return calculateAutonomoES(profile);
+    }
+
     const calculationConfidence = assessCalculationConfidence(profile);
     const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'ES');
     const isResident = isTaxResident(profile, 'ES');
