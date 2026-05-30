@@ -113,7 +113,7 @@ function CountryCombobox({ value, onChange, placeholder = 'Select country…' }:
                     className="flex items-center justify-between w-full h-10 px-3 py-2 text-sm bg-white border border-slate-200 rounded-md shadow-sm hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                     <span className={selected ? 'text-slate-900' : 'text-slate-400'}>
-                        {selected ? `${selected.code} — ${selected.name}` : placeholder}
+                        {selected ? `${selected.code} - ${selected.name}` : placeholder}
                     </span>
                     <ChevronsUpDown className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
@@ -284,6 +284,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     grossAmount: 0,
                     taxWithheld: 0,
                     hasProofOfTax: false,
+                    pitPaid: false,
+                    esvPaid: false,
                     currency: countryCurrency,
                     period: defaultPeriod,
                     monthsActive: 12
@@ -652,7 +654,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                             Автономна спільнота (Comunidad Autónoma)
                         </h4>
                         <p className="text-xs text-slate-500 mb-4">
-                            Регіональна частина IRPF залежить від автономної спільноти. País Vasco та Navarra мають власну систему (foral) — зверніться до місцевого радника.
+                            Регіональна частина IRPF залежить від автономної спільноти. País Vasco та Navarra мають власну систему (foral) - зверніться до місцевого радника.
                         </p>
                         <div className="space-y-2 max-w-sm">
                             <Label>Ваша автономна спільнота</Label>
@@ -662,7 +664,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                             >
                                 <SelectTrigger><SelectValue placeholder="Оберіть регіон…" /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="__none__">— Не вказано (тільки державна частина) —</SelectItem>
+                                    <SelectItem value="__none__">- Не вказано (тільки державна частина) -</SelectItem>
                                     <SelectItem value="MAD">Comunidad de Madrid</SelectItem>
                                     <SelectItem value="CAT">Cataluña</SelectItem>
                                     <SelectItem value="AND">Andalucía</SelectItem>
@@ -710,7 +712,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         <h4 className="font-semibold text-slate-900 mb-3">Фактично сплачений ЄСВ</h4>
                         <p className="text-xs text-slate-500 mb-3">
                             З 2025 р. звільнення від ЄСВ для ФОП скасовано. Мінімум: 1 760 грн/місяць × 12 = 21 120 грн/рік.
-                            Якщо ви сплатили більше або менше мінімуму — вкажіть фактичну суму.
+                            Якщо ви сплатили більше або менше мінімуму - вкажіть фактичну суму.
                         </p>
                         <div className="space-y-2 max-w-xs">
                             <Label>Фактично сплачений ЄСВ за рік (UAH)</Label>
@@ -762,15 +764,15 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         return (
             <div className="space-y-8 animate-in fade-in max-w-5xl">
                 <div className="border-b border-slate-200 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.income.detailsTitle') || 'Деталі доходу'}</h3>
-                    <p className="text-sm text-slate-600">{t('wizard.income.detailsSubtitle') || 'Введіть суми та дані про податки.'}</p>
+                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.income.title') || 'Джерела доходу'}</h3>
+                    <p className="text-slate-600 leading-relaxed">{t('wizard.income.listSubtitle') || `Додайте всі джерела доходу, отримані у ${profile.taxYear} році. Для кожного вкажіть суму та дані про сплачені податки.`}</p>
                 </div>
 
                 <div className="space-y-6">
                     {profile.incomes.map((income, index) => {
                         const isEmployerPaid = isEmployerPaidCategory(income.category);
                         const canShowTax = showTaxInput(income.category);
-                        // Ukraine: employment income from UA source — employer pays ЄСВ on top, employee pays ПДФО+ВЗ
+                        // Ukraine: employment income from UA source - employer pays ЄСВ on top, employee pays ПДФО+ВЗ
                         const isUaSource = (income.sourceCountry || countryCode).toUpperCase() === 'UA';
                         const isUaEmployer = isUkraine && isEmployerPaid && isUaSource;
                         // Months-in-country context for the months-active field
@@ -825,12 +827,22 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     {t('wizard.income.categoryConflict') || 'Ця категорія не сумісна з обраним режимом. Змініть категорію або податковий режим.'}
                                                 </p>
                                             )}
+                                            {income.category === 'PENSION' && (
+                                                <div className="flex items-start gap-2 p-2.5 rounded-md bg-blue-500/10 border border-blue-500/20">
+                                                    <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-400" />
+                                                    <p className="text-xs text-slate-600 leading-relaxed">
+                                                        {language === 'uk'
+                                                            ? 'Державна пенсія з ПФУ звільнена від ПДФО (ст. 164.2.19 ПКУ). Вкажіть тут лише недержавну (корпоративну) або іноземну пенсію - вона оподатковується за ставкою 18% + 5%.'
+                                                            : 'State pension from the Ukrainian Pension Fund is exempt from income tax. Enter here only non-state (corporate) or foreign pension - it is taxed at 18% + 5%.'}
+                                                    </p>
+                                                </div>
+                                            )}
                                         </div>
 
                                         {/* Income amount */}
                                         <div className="space-y-2">
                                             <Label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                                {isEmployerPaid
+                                                {isEmployerPaid && (income.hasProofOfTax || (income.taxWithheld ?? 0) > 0)
                                                     ? (t('wizard.income.net_label') || 'Чистий дохід (після утримань)')
                                                     : (t('wizard.income.gross_label') || 'Валовий дохід (до утримань)')}
                                                 <Tooltip>
@@ -894,8 +906,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             )}
                                         </div>
 
-                                        {/* Months active + annual sum (only for MONTH period) */}
-                                        {(income.period || 'YEAR') === 'MONTH' && (
+                                        {/* Months active + annual sum (MONTH) / monthly breakdown (YEAR) */}
+                                        {(income.period || 'YEAR') === 'MONTH' ? (
                                             <div className="space-y-2">
                                                 <Label className="text-xs font-semibold text-slate-700">
                                                     {t('wizard.income.months_active_label') || 'Скільки місяців ви отримували цей дохід?'}
@@ -928,6 +940,14 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     </span>
                                                 </p>
                                             </div>
+                                        ) : (income.grossAmount || 0) > 0 && (
+                                            <p className="text-sm text-slate-700">
+                                                {t('wizard.income.annual_monthly_preview') || 'За місяць'}:{' '}
+                                                <span className="font-semibold">
+                                                    {((income.grossAmount || 0) / 12).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                                </span>
+                                                {' '}<span className="text-slate-500 text-xs">{income.currency || ''}</span>
+                                            </p>
                                         )}
 
 
@@ -1016,7 +1036,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             </div>
                                         )}
 
-                                        {/* Source country toggle — title row */}
+                                        {/* Source country toggle - title row */}
                                         <div className="space-y-2">
                                             <div className="flex items-center space-x-2">
                                                 <Switch
@@ -1044,137 +1064,233 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             )}
                                         </div>
 
-                                        {/* Employer paid section */}
-                                        {isEmployerPaid && (
-                                            <div className="space-y-3">
+                                        {/* Employer paid section - two separate tax checkboxes */}
+                                        {isEmployerPaid && (() => {
+                                            const isMonth  = (income.period || 'YEAR') === 'MONTH';
+                                            // Per-period estimate (monthly if MONTH, annual if YEAR)
+                                            const perPeriod = income.grossAmount || 0;
+                                            const pitPaid  = income.pitPaid  ?? false;
+                                            const esvPaid  = income.esvPaid  ?? false;
 
-                                                {/* Withholding toggle */}
-                                                <div className="flex items-center space-x-2">
-                                                    <Switch
-                                                        checked={income.taxWithheld > 0 || income.hasProofOfTax}
-                                                        onCheckedChange={(c) => {
-                                                            if (!c) { updateIncome(index, 'taxWithheld', 0); updateIncome(index, 'hasProofOfTax', false); }
-                                                            else { updateIncome(index, 'hasProofOfTax', true); }
-                                                        }}
-                                                        id={`employer-tax-${index}`}
-                                                    />
-                                                    <Label htmlFor={`employer-tax-${index}`} className="text-sm font-normal text-slate-700 cursor-pointer">
-                                                        {isUaEmployer
-                                                            ? tr('wizard.income.ua_employer_withheld_q', 'Роботодавець утримав та перерахував ПДФО (18%) та ВЗ (5%)?')
-                                                            : t('wizard.income.employer_withheld_q')}
-                                                    </Label>
-                                                </div>
+                                            // Rates depend on country
+                                            const pitRate   = isUaEmployer ? 0.23 : 0.10;  // UA: 18%+5%; BG: 10%
+                                            const esvRate   = isUaEmployer ? 0.22 : 0.1638; // UA: ЄСВ 22%; BG: ДОО+ЗО 16.38%
+                                            const pitLabel  = isUaEmployer ? 'ПДФО + ВЗ' : 'ПДФО';
+                                            const pitDesc   = isUaEmployer
+                                                ? 'ПДФО 18% + Військовий збір 5% - утримується з зарплати працівника'
+                                                : 'Данък върху доходите 10% - утримується з зарплати працівника';
+                                            const esvLabel  = isUaEmployer ? 'ЄСВ' : 'ДОО + ЗО';
+                                            const esvDesc   = isUaEmployer
+                                                ? 'ЄСВ 22% - нараховується роботодавцем зверху (не вираховується з зарплати)'
+                                                : 'ДОО 13.18% + ЗО 3.2% = 16.38% - утримується з зарплати працівника';
 
-                                                {/* Withholding amount */}
-                                                {(income.taxWithheld > 0 || income.hasProofOfTax) ? (
-                                                    <div className="space-y-2 animate-in fade-in slide-in-from-top-2">
-                                                        <Label className="text-xs font-medium text-slate-700">
-                                                            {isUaEmployer
-                                                                ? tr('wizard.income.ua_employer_withheld_amount', "Сума утриманих ПДФО + ВЗ (з довідки 1-ДФ, необов'язково)")
-                                                                : t('wizard.income.employer_withheld_amount')}
-                                                        </Label>
-                                                        <Input
-                                                            type="number" min="0" step="0.01"
-                                                            value={income.taxWithheld || ''}
-                                                            onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
-                                                            placeholder={isUaEmployer ? tr('wizard.income.ua_employer_withheld_placeholder', '0 — автоматично 18%+5%') : '0.00'}
-                                                            className="h-9 bg-white"
-                                                        />
-                                                        {withheldExceedsIncome ? (
-                                                            <p className="text-xs font-medium text-red-500">
-                                                                {t('wizard.income.withheld_exceeds_income', {
-                                                                    withheld: income.taxWithheld.toLocaleString(),
-                                                                    currency: income.currency,
-                                                                    annual: annualGross.toLocaleString(),
-                                                                })}
-                                                            </p>
-                                                        ) : withheldSeemsHigh ? (
-                                                            <p className="text-xs font-medium text-amber-500">
-                                                                {t('wizard.income.withheld_seems_high', {
-                                                                    withheld: income.taxWithheld.toLocaleString(),
-                                                                    currency: income.currency,
-                                                                    annual: annualGross.toLocaleString(),
-                                                                    country: srcCountry,
-                                                                    maxRate: String(Math.round(maxWithholdingRate * 100)),
-                                                                })}
-                                                            </p>
-                                                        ) : (
-                                                            <p className="text-xs text-slate-500">
-                                                                {isUaEmployer
-                                                                    ? tr('wizard.income.ua_employer_auto_hint', 'Якщо залишити 0 — система автоматично розрахує 18% ПДФО + 5% ВЗ від суми доходу.')
-                                                                    : t('wizard.income.employer_withheld_hint')}
-                                                            </p>
-                                                        )}
+                                            // Per-period tax estimates
+                                            const pitEst  = perPeriod * pitRate;
+                                            const esvEst  = perPeriod * esvRate;
+                                            // Annual totals (for placeholder hint)
+                                            const pitEstAnnual = pitEst * (isMonth ? activeMonths : 1);
+                                            const esvEstAnnual = esvEst * (isMonth ? activeMonths : 1);
+                                            const cur     = income.currency || 'BGN';
+                                            const fmt     = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+
+                                            return (
+                                                <div className="rounded-lg border border-slate-200 overflow-hidden">
+                                                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200">
+                                                        <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                                                            Утримані роботодавцем внески
+                                                        </p>
                                                     </div>
-                                                ) : (
-                                                    <p className="text-xs text-amber-700">
-                                                        {isUaEmployer
-                                                            ? tr('wizard.income.ua_employer_no_withholding_hint', 'ПДФО (18%) та Військовий збір (5%) будуть включені до загальної суми до самостійної сплати.')
-                                                            : t('wizard.income.employer_no_withholding_hint')}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        )}
+                                                    <div className="divide-y divide-slate-100">
 
-                                        {/* Non-employer tax section */}
-                                        {canShowTax && (
-                                            <div className="space-y-3 pt-1">
-                                                <div className="flex items-center space-x-2">
-                                                    <Switch
-                                                        checked={income.taxWithheld > 0 || income.hasProofOfTax}
-                                                        onCheckedChange={(c) => {
-                                                            if (!c) { updateIncome(index, 'taxWithheld', 0); updateIncome(index, 'hasProofOfTax', false); }
-                                                            else { updateIncome(index, 'hasProofOfTax', true); }
-                                                        }}
-                                                        id={`tax-toggle-${index}`}
-                                                    />
-                                                    <Label htmlFor={`tax-toggle-${index}`} className="text-sm font-normal inline-flex items-center gap-1.5">
-                                                        {t('wizard.income.tax_withheld_question') || 'Was any tax withheld or paid?'}
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <button type="button" className="text-slate-400 hover:text-slate-600">
-                                                                    <Info className="w-3.5 h-3.5" />
-                                                                </button>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent className="max-w-sm text-xs leading-relaxed">
-                                                                {t('wizard.help.taxWithheld') || 'Enable this if employer/bank/platform already withheld tax or you already paid advance tax for this income.'}
-                                                            </TooltipContent>
-                                                        </Tooltip>
-                                                    </Label>
-                                                </div>
-                                                {(income.taxWithheld > 0 || income.hasProofOfTax) && (
-                                                    <div className="pl-4 border-l-2 space-y-2 animate-in fade-in slide-in-from-top-2">
-                                                        <Label className="text-xs">{t('wizard.income.taxPaid') || 'Tax Amount Paid/Withheld'}</Label>
-                                                        <Input
-                                                            type="number"
-                                                            value={income.taxWithheld}
-                                                            onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
-                                                            className="bg-white"
-                                                        />
-                                                        {withheldExceedsIncome && (
-                                                            <p className="text-xs font-medium text-red-500">
-                                                                {t('wizard.income.withheld_exceeds_income', {
-                                                                    withheld: income.taxWithheld.toLocaleString(),
-                                                                    currency: income.currency,
-                                                                    annual: annualGross.toLocaleString(),
-                                                                })}
-                                                            </p>
-                                                        )}
-                                                        {withheldSeemsHigh && (
-                                                            <p className="text-xs font-medium text-amber-500">
-                                                                {t('wizard.income.withheld_seems_high', {
-                                                                    withheld: income.taxWithheld.toLocaleString(),
-                                                                    currency: income.currency,
-                                                                    annual: annualGross.toLocaleString(),
-                                                                    country: srcCountry,
-                                                                    maxRate: String(Math.round(maxWithholdingRate * 100)),
-                                                                })}
-                                                            </p>
-                                                        )}
+                                                        {/* ПДФО row */}
+                                                        <div className="flex items-start gap-3 px-3 py-2.5">
+                                                            <Switch
+                                                                checked={pitPaid}
+                                                                onCheckedChange={(c) => {
+                                                                    updateIncome(index, 'pitPaid', c);
+                                                                    updateIncome(index, 'hasProofOfTax', c);
+                                                                    if (!c) updateIncome(index, 'taxWithheld', 0);
+                                                                }}
+                                                                id={`pit-${index}`}
+                                                                className="mt-0.5 shrink-0"
+                                                            />
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <Label htmlFor={`pit-${index}`} className="text-sm font-medium text-slate-700 cursor-pointer">
+                                                                        {pitLabel} сплачено
+                                                                    </Label>
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                                <Info className="w-3.5 h-3.5" />
+                                                                            </button>
+                                                                        </TooltipTrigger>
+                                                                        <TooltipContent className="w-max text-xs leading-relaxed">
+                                                                            {pitDesc}
+                                                                        </TooltipContent>
+                                                                    </Tooltip>
+                                                                    <span className="ml-auto text-xs font-mono text-slate-500">
+                                                                        ~{fmt(pitEst)} {cur}{isMonth ? '/міс' : ''}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-xs text-slate-400 mt-0.5">
+                                                                    {Math.round(pitRate * 100)}% - утримується з зарплати працівника
+                                                                </p>
+                                                                {pitPaid && (
+                                                                    <div className="mt-2 animate-in fade-in slide-in-from-top-1">
+                                                                        <Input
+                                                                            type="number" min="0" step="0.01"
+                                                                            value={income.taxWithheld || ''}
+                                                                            onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
+                                                                            placeholder={`0 - авто ~${fmt(pitEst)} ${cur}${isMonth ? '/міс' : ''}`}
+                                                                            className="h-8 text-xs bg-white"
+                                                                        />
+                                                                        <p className="text-xs text-slate-400 mt-1">
+                                                                            {isMonth
+                                                                                ? `Сума за місяць (авто ~${fmt(pitEst)} ${cur}/міс)`
+                                                                                : `Сума за рік (авто ~${fmt(pitEstAnnual)} ${cur})`}
+                                                                        </p>
+                                                                    </div>
+                                                                )}
+                                                            </div>
+                                                        </div>
+
+                                                        {/* ЄСВ row */}
+                                                        <div className="flex items-start gap-3 px-3 py-2.5">
+                                                            <Switch
+                                                                checked={esvPaid}
+                                                                onCheckedChange={(c) => updateIncome(index, 'esvPaid', c)}
+                                                                id={`esv-${index}`}
+                                                                className="mt-0.5 shrink-0"
+                                                            />
+                                                            <div className="flex-1 min-w-0">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <Label htmlFor={`esv-${index}`} className="text-sm font-medium text-slate-700 cursor-pointer">
+                                                                        {esvLabel} сплачено
+                                                                    </Label>
+                                                                    <Tooltip>
+                                                                        <TooltipTrigger asChild>
+                                                                            <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                                <Info className="w-3.5 h-3.5" />
+                                                                            </button>
+                                                                        </TooltipTrigger>
+                                                                        <TooltipContent className="w-max text-xs leading-relaxed">
+                                                                            {esvDesc}
+                                                                        </TooltipContent>
+                                                                    </Tooltip>
+                                                                    <span className="ml-auto text-xs font-mono text-slate-500">
+                                                                        ~{fmt(esvEst)} {cur}{isMonth ? '/міс' : ''}
+                                                                    </span>
+                                                                </div>
+                                                                <p className="text-xs text-slate-400 mt-0.5">
+                                                                    {isUaEmployer
+                                                                        ? `${Math.round(esvRate * 100)}% - нараховується роботодавцем зверху`
+                                                                        : `${Math.round(esvRate * 100)}% - утримується з зарплати працівника`}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+
                                                     </div>
-                                                )}
-                                            </div>
-                                        )}
+                                                </div>
+                                            );
+                                        })()}
+
+                                        {/* Non-employer tax section (RENT, FREELANCE, DIVIDEND, etc.) */}
+                                        {canShowTax && (() => {
+                                            const isMonth = (income.period || 'YEAR') === 'MONTH';
+                                            const pitPaid = income.pitPaid ?? false;
+                                            const cur = income.currency || (isUkraine ? 'UAH' : 'BGN');
+                                            const fmt = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+                                            const perPeriod = income.grossAmount || 0;
+
+                                            // Per-category ПДФО rate
+                                            const pitRate = (() => {
+                                                if (isUkraine) {
+                                                    if (income.category === 'DIVIDEND') return 0.09;
+                                                    if (income.category === 'INTEREST') return 0.18;
+                                                    return 0.23; // FREELANCE, RENT, ROYALTY, etc.
+                                                }
+                                                return 0.10; // BG flat
+                                            })();
+                                            const pitLabel = isUkraine ? 'ПДФО + ВЗ' : 'ПДФО';
+                                            const agentLabel = (() => {
+                                                if (income.category === 'RENT') return 'орендар (юрособа)';
+                                                if (income.category === 'DIVIDEND') return 'компанія';
+                                                if (income.category === 'INTEREST') return 'банк';
+                                                if (income.category === 'ROYALTY') return 'платформа / видавець';
+                                                if (income.category === 'PROPERTY_SALE') return 'нотаріус / покупець';
+                                                return 'податковий агент';
+                                            })();
+
+                                            const pitEst = perPeriod * pitRate;
+                                            const pitEstAnnual = pitEst * (isMonth ? activeMonths : 1);
+
+                                            return (
+                                                <div className="rounded-lg border border-slate-200 overflow-hidden">
+                                                    <div className="px-3 py-2 bg-slate-50 border-b border-slate-200">
+                                                        <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                                                            Сплачений податок
+                                                        </p>
+                                                    </div>
+                                                    <div className="flex items-start gap-3 px-3 py-2.5">
+                                                        <Switch
+                                                            checked={pitPaid}
+                                                            onCheckedChange={(c) => {
+                                                                updateIncome(index, 'pitPaid', c);
+                                                                updateIncome(index, 'hasProofOfTax', c);
+                                                                if (!c) updateIncome(index, 'taxWithheld', 0);
+                                                            }}
+                                                            id={`pit-agent-${index}`}
+                                                            className="mt-0.5 shrink-0"
+                                                        />
+                                                        <div className="flex-1 min-w-0">
+                                                            <div className="flex items-center gap-1.5">
+                                                                <Label htmlFor={`pit-agent-${index}`} className="text-sm font-medium text-slate-700 cursor-pointer">
+                                                                    {pitLabel} утримано
+                                                                </Label>
+                                                                <Tooltip>
+                                                                    <TooltipTrigger asChild>
+                                                                        <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                                            <Info className="w-3.5 h-3.5" />
+                                                                        </button>
+                                                                    </TooltipTrigger>
+                                                                    <TooltipContent className="w-max text-xs leading-relaxed">
+                                                                        {`Утримується ${agentLabel} при виплаті`}
+                                                                    </TooltipContent>
+                                                                </Tooltip>
+                                                                <span className="ml-auto text-xs font-mono text-slate-500">
+                                                                    ~{fmt(pitEst)} {cur}{isMonth ? '/міс' : ''}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-xs text-slate-400 mt-0.5">
+                                                                {Math.round(pitRate * 100)}% - утримується при виплаті доходу
+                                                            </p>
+                                                            {pitPaid && (
+                                                                <div className="mt-2 animate-in fade-in slide-in-from-top-1">
+                                                                    <Input
+                                                                        type="number" min="0" step="0.01"
+                                                                        value={income.taxWithheld || ''}
+                                                                        onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
+                                                                        placeholder={`0 - авто ~${fmt(pitEst)} ${cur}${isMonth ? '/міс' : ''}`}
+                                                                        className="h-8 text-xs bg-white"
+                                                                    />
+                                                                    <p className="text-xs text-slate-400 mt-1">
+                                                                        {isMonth
+                                                                            ? `Сума за місяць (авто ~${fmt(pitEst)} ${cur}/міс)`
+                                                                            : `Сума за рік (авто ~${fmt(pitEstAnnual)} ${cur})`}
+                                                                    </p>
+                                                                    {withheldExceedsIncome && (
+                                                                        <p className="text-xs font-medium text-red-500 mt-1">
+                                                                            {t('wizard.income.withheld_exceeds_income', { withheld: income.taxWithheld.toLocaleString(), currency: income.currency, annual: annualGross.toLocaleString() })}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
 
@@ -1189,11 +1305,9 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     })}
                 </div>
 
-                <div className="pt-4 border-t border-slate-200">
-                    <Button variant="outline" onClick={() => addIncome()} className="w-full md:w-auto">
-                        <Plus className="w-4 h-4 mr-2" /> {t('wizard.income.addSource') || 'Add Income Source'}
-                    </Button>
-                </div>
+                <Button variant="outline" onClick={() => addIncome()}>
+                    <Plus className="w-4 h-4 mr-2" /> {t('wizard.income.addSource') || 'Додати джерело доходу'}
+                </Button>
             </div>
         );
     }
@@ -1688,7 +1802,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     </div>
 
                     <p className="text-xs text-muted-foreground pt-2">
-                        {tr('wizard.financial_assistance.note', 'Цей крок необовʼязковий. Якщо не отримували допомогу — можете пропустити.')}
+                        {tr('wizard.financial_assistance.note', 'Цей крок необовʼязковий. Якщо не отримували допомогу - можете пропустити.')}
                     </p>
                 </Card>
             </div>

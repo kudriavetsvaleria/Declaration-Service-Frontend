@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
-import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays, Palette, Sun, Moon } from "lucide-react";
+import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays, Palette, Sun, Moon, Download } from "lucide-react";
 import { useLanguage } from "../i18n/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { resendVerificationEmail, changePassword } from "@/api/auth";
@@ -9,6 +9,9 @@ import { useToastContext } from "@/components/ToastProvider";
 import { useNavigate } from "react-router-dom";
 import { listDeclarations, deleteDeclaration } from "@/api/declarations";
 import type { DeclarationDto } from "@/api/declarations";
+import { deriveFacts } from "@/lib/tax/facts";
+import { getCountryTaxSystem, getCountryCurrency } from "@/lib/tax/core/country-registry";
+import { buildTaxReportHtml } from "@/lib/tax/exports/taxReportExport";
 import { useTheme } from "@/hooks/useTheme";
 
 const SESSION_DRAFT_KEY = 'tax_wizard_session_v4';
@@ -68,6 +71,7 @@ export function ProfilePage() {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [draftToDelete, setDraftToDelete] = useState<DeclarationDto | null>(null);
+  const [reportUrls, setReportUrls] = useState<Record<string, string>>({});
 
   const { language, setLanguage, t } = useLanguage();
   const { theme, setTheme } = useTheme();
@@ -188,6 +192,44 @@ export function ProfilePage() {
     } catch (err) {
       showError(err instanceof Error ? err.message : (t('profile.wrongPassword') || "Невірний старий пароль"));
     } finally { setPwLoading(false); }
+  }
+
+  function handleReport(draft: DeclarationDto) {
+    if (reportUrls[draft.id]) {
+      window.open(reportUrls[draft.id], '_blank');
+      return;
+    }
+    try {
+      const snap = JSON.parse(draft.profileSnapshot || '{}');
+      const profile = snap.profile ?? snap;
+      const country = profile.residencePeriods?.[0]?.country || draft.countryCode || 'BG';
+      const facts = deriveFacts(profile);
+      const system = getCountryTaxSystem(country);
+      const residence = system.determineResidence(profile, facts);
+      const obligations = system.determineObligations(profile, facts, residence);
+      const calc = system.calculateTax(profile);
+      const currency = getCountryCurrency(country);
+      const html = buildTaxReportHtml(profile, calc, residence, obligations, currency);
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      setReportUrls(prev => ({ ...prev, [draft.id]: url }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tax-report-${country.toLowerCase()}-${profile.taxYear}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      // silently fail — draft data incomplete
+    }
+  }
+
+  function isDraftComplete(draft: DeclarationDto): boolean {
+    try {
+      const snap = JSON.parse(draft.profileSnapshot || '{}');
+      const visited: string[] = snap.visitedSteps || [];
+      return visited.includes('summary');
+    } catch { return false; }
   }
 
   function saveSessionDraftAndStartNew() {
@@ -330,7 +372,7 @@ export function ProfilePage() {
                     <FileText style={{ width: 24, height: 24, color: 'var(--muted-foreground)' }} />
                   </div>
                   <p style={{ margin: 0, fontSize: 15, fontWeight: 600, color: 'rgba(241,245,249,.3)' }}>{t('profile.noDeclarations') || 'Декларацій ще немає'}</p>
-                  <p style={{ margin: '6px 0 20px', fontSize: 13, color: 'rgba(148,163,184,.22)' }}>{t('profile.noDeclarationsHint') || 'Заповніть розрахунок — він збережеться автоматично'}</p>
+                  <p style={{ margin: '6px 0 20px', fontSize: 13, color: 'rgba(148,163,184,.22)' }}>{t('profile.noDeclarationsHint') || 'Заповніть розрахунок - він збережеться автоматично'}</p>
                   <button onClick={saveSessionDraftAndStartNew}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 20px', borderRadius: 9, border: '1px solid rgba(59,130,246,.3)', background: 'rgba(59,130,246,.08)', color: '#93c5fd', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
                     {t('profile.startCalculation') || 'Розпочати розрахунок'}
@@ -378,7 +420,21 @@ export function ProfilePage() {
                             )}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 8, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
+                        <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
+                          {(() => {
+                            const complete = isDraftComplete(draft);
+                            const downloaded = !!reportUrls[draft.id];
+                            return (
+                              <button
+                                onClick={() => complete && handleReport(draft)}
+                                title={complete ? (downloaded ? (language === 'uk' ? 'Відкрити звіт' : 'Open report') : (language === 'uk' ? 'Завантажити звіт' : 'Download report')) : (language === 'uk' ? 'Заповніть декларацію до кінця' : 'Complete the declaration first')}
+                                style={{ padding: '7px 11px', borderRadius: 8, border: `1px solid ${complete ? 'rgba(99,102,241,.3)' : 'rgba(255,255,255,0.07)'}`, background: complete ? 'rgba(99,102,241,.1)' : 'rgba(255,255,255,0.03)', color: complete ? '#a5b4fc' : 'rgba(148,163,184,.3)', cursor: complete ? 'pointer' : 'default', display: 'flex', alignItems: 'center', transition: 'all .15s' }}>
+                                {downloaded
+                                  ? <FileText style={{ width: 13, height: 13 }} />
+                                  : <Download style={{ width: 13, height: 13 }} />}
+                              </button>
+                            );
+                          })()}
                           <button onClick={() => navigate(`/calculate?draft=${draft.id}`)} className="pf-btn-open"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.04)', color: 'var(--foreground)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}>
                             <ChevronRight style={{ width: 12, height: 12 }} /> {t('profile.openDraft') || 'Відкрити'}
@@ -585,7 +641,7 @@ export function ProfilePage() {
                   <p style={{ margin: '0 0 16px', fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('profile.googlePasswordSection') || 'Пароль'}</p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 9, color: 'var(--muted-foreground)' }}>
                     <Lock style={{ width: 14, height: 14 }} />
-                    <span style={{ fontSize: 13 }}>{t('profile.googlePasswordHint') || 'Вхід через Google — пароль не використовується'}</span>
+                    <span style={{ fontSize: 13 }}>{t('profile.googlePasswordHint') || 'Вхід через Google - пароль не використовується'}</span>
                   </div>
                 </div>
               )}

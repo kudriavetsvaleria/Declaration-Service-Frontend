@@ -1,11 +1,11 @@
 import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
-import { UA_TAX_CONFIG } from './config';
+import { UA_TAX_CONFIG, getFopConfigForYear } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 
 const STANDARD_CATEGORIES = ['EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'ROYALTY', 'PENSION', 'OTHER'];
-const EMPLOYER_USC_RATE = 0.22; // ЄСВ — зобов'язання роботодавця
+const EMPLOYER_USC_RATE = 0.22; // ЄСВ - зобов'язання роботодавця
 
 function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const multiplier = period === 'MONTH'
@@ -118,13 +118,13 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         // isUaEmployerIncome implies sourceCountry === 'UA', so it is always in scope.
         if (inScope && income.taxWithheld && income.taxWithheld > 0) {
             taxPaidUAH += toUAH(income.taxWithheld, income.currency, income.period, income.monthsActive, yearFraction);
-        } else if (isUaEmployerIncome && income.hasProofOfTax) {
-            // Auto-calculate withheld for confirmed UA employer income
+        } else if (isUaEmployerIncome && income.pitPaid === true) {
+            // Auto-calculate withheld for confirmed UA employer income (ПДФО checkbox checked)
             const withheld = amountUAH * (UA_TAX_CONFIG.rates.standardPit + militaryLevyRate);
             taxPaidUAH += withheld;
             autoEmployerWithheld += withheld;
         }
-        // If hasProofOfTax is false (toggle OFF) — do not assume any withholding
+        // If pitPaid is not true (checkbox OFF) - do not assume any withholding
 
         if ((income.sourceCountry || '').toUpperCase() === 'UA' && income.taxPaidInUkraine) {
             taxPaidUAH += toUAH(income.taxPaidInUkraine || 0, income.taxPaidInUkraineCurrency || 'UAH');
@@ -165,7 +165,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
             label: 'Статус нерезидента',
             amount: 0,
             currency: 'UAH',
-            note: `Менше 183 днів в Україні — до бази оподаткування включаються лише доходи з українських джерел. Виключено доходи з іноземних джерел: ${outOfScopeUAH.toFixed(2)} грн.`
+            note: `Менше 183 днів в Україні - до бази оподаткування включаються лише доходи з українських джерел. Виключено доходи з іноземних джерел: ${outOfScopeUAH.toFixed(2)} грн.`
         });
     }
 
@@ -177,7 +177,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         note: 'Усі задекларовані доходи, перераховані в гривні.'
     });
 
-    // ЄСВ роботодавця — інформаційний рядок (не впливає на суму до сплати працівником)
+    // ЄСВ роботодавця - інформаційний рядок (не впливає на суму до сплати працівником)
     if (!isFop && uaEmploymentIncomeUAH > 0) {
         const employerUscUAH = uaEmploymentIncomeUAH * EMPLOYER_USC_RATE;
         breakdown.push({
@@ -187,7 +187,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
             base: uaEmploymentIncomeUAH,
             rate: EMPLOYER_USC_RATE,
             currency: 'UAH',
-            note: 'Зобов\'язання роботодавця — сплачується поверх вашої зарплати. У вашій декларації не відображається і до сплати не включається.'
+            note: 'Зобов\'язання роботодавця - сплачується поверх вашої зарплати. У вашій декларації не відображається і до сплати не включається.'
         });
     }
 
@@ -199,21 +199,22 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         let fopMilitaryUAH = 0;
         let fopNote = '';
 
-        // ЄСВ (єдиний соціальний внесок): обов'язковий з 2025 р. (пільгу скасовано).
-        // Мінімум: 22% від мінімальної зарплати (8 000 грн) = 1 760 грн/місяць.
-        const USC_MONTHLY_UAH = 1760;
-        const uscMinimum = profile.taxYear >= 2025 ? USC_MONTHLY_UAH * 12 : 0;
+        // ЄСВ: обов'язковий з 2024 р. (пільгу скасовано з 2024).
+        // Мінімум: 22% від мінімальної зарплати на 01.01 відповідного року.
+        const fopCfg = getFopConfigForYear(profile.taxYear);
+        const USC_MONTHLY_UAH = Math.round((fopCfg.group1.annualRevenueLimit / 167) * 0.22); // 22% мін. зарплати
+        const uscMinimum = profile.taxYear >= 2024 ? USC_MONTHLY_UAH * 12 : 0;
         const fopUscUAH = (profile.fopUscActual !== undefined && profile.fopUscActual >= 0)
             ? profile.fopUscActual
             : uscMinimum;
 
         if (fopGroup === '1' || fopGroup === '2') {
-            const config = fopGroup === '1' ? UA_TAX_CONFIG.fop.group1 : UA_TAX_CONFIG.fop.group2;
+            const config = fopGroup === '1' ? fopCfg.group1 : fopCfg.group2;
             const annualSingleTax = config.singleTaxMonthly * 12;
             const annualMilitaryLevy = config.militaryLevyMonthly * 12;
             fopTaxUAH = annualSingleTax;
             fopMilitaryUAH = annualMilitaryLevy;
-            fopNote = `ФОП гр. ${fopGroup} — фіксоване оподаткування. Ліміт доходу: ${config.annualRevenueLimit.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} грн.`;
+            fopNote = `ФОП гр. ${fopGroup} - фіксоване оподаткування. Ліміт доходу: ${config.annualRevenueLimit.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} грн.`;
 
             breakdown.push({
                 section: 'fop',
@@ -232,19 +233,39 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
                 note: `Фіксований місячний збір ${config.militaryLevyMonthly.toFixed(2)} грн × 12 місяців.`
             });
             if (fopRevenueUAH > config.annualRevenueLimit) {
+                const nextGroup = fopGroup === '1' ? '2' : '3';
                 breakdown.push({
                     section: 'fop',
-                    label: 'Перевищено ліміт доходу',
+                    label: `⛔ Перевищено ліміт доходу для групи ${fopGroup}`,
                     amount: fopRevenueUAH - config.annualRevenueLimit,
                     currency: 'UAH',
-                    note: `Задекларований дохід перевищує річний ліміт для гр. ${fopGroup}.`
+                    note: `Ліміт: ${config.annualRevenueLimit.toLocaleString('uk-UA')} грн/рік. ` +
+                          `Задекларовано: ${fopRevenueUAH.toLocaleString('uk-UA')} грн. ` +
+                          `Згідно ПКУ ст. 293.8, ФОП зобов'язаний перейти до групи ${nextGroup} або на загальну систему ` +
+                          `з 1-го числа наступного місяця після перевищення. ` +
+                          `Сума понад ліміт (${(fopRevenueUAH - config.annualRevenueLimit).toLocaleString('uk-UA')} грн) оподатковується за ставкою 15%.`
                 });
             }
         } else if (fopGroup === '3') {
-            const singleTaxRate = profile.fopVatRegistered ? UA_TAX_CONFIG.fop.group3.vatSingleTaxRate : UA_TAX_CONFIG.fop.group3.singleTaxRate;
+            const singleTaxRate = profile.fopVatRegistered ? fopCfg.group3.vatSingleTaxRate : fopCfg.group3.singleTaxRate;
             fopTaxUAH = fopRevenueUAH * singleTaxRate;
-            fopMilitaryUAH = fopRevenueUAH * UA_TAX_CONFIG.fop.group3.militaryLevyRate;
-            fopNote = `ФОП гр. 3: єдиний податок ${(singleTaxRate * 100).toFixed(0)}%${profile.fopVatRegistered ? ' (з ПДВ)' : ' (без ПДВ)'} та 1% військового збору.`;
+
+            // ВЗ 1% для ФОП гр. 3: введено Законом № 4015-IX з 01.08.2024.
+            // Для 2024 р. — пропорційно 5/12 (серп–груд); до 2024 — не застосовується.
+            let fop3MilitaryEffectiveRate: number;
+            if (profile.taxYear >= 2025) {
+                fop3MilitaryEffectiveRate = fopCfg.group3.militaryLevyRate; // 1%
+            } else if (profile.taxYear === 2024) {
+                fop3MilitaryEffectiveRate = fopCfg.group3.militaryLevyRate * (5 / 12); // 5/12
+            } else {
+                fop3MilitaryEffectiveRate = 0;
+            }
+            fopMilitaryUAH = fopRevenueUAH * fop3MilitaryEffectiveRate;
+
+            const militaryNote2024 = profile.taxYear === 2024
+                ? ' (пропорційно: серп–груд 2024, 5/12)'
+                : '';
+            fopNote = `ФОП гр. 3: єдиний податок ${(singleTaxRate * 100).toFixed(0)}%${profile.fopVatRegistered ? ' (з ПДВ)' : ' (без ПДВ)'}${fop3MilitaryEffectiveRate > 0 ? ` та ${(fop3MilitaryEffectiveRate * 100).toFixed(2)}% ВЗ${militaryNote2024}.` : ' (без ВЗ до 2024).'}`;
 
             breakdown.push({
                 section: 'fop',
@@ -254,29 +275,47 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
                 base: fopRevenueUAH,
                 currency: 'UAH'
             });
-            breakdown.push({
-                section: 'fop',
-                label: 'ФОП гр. 3: військовий збір',
-                amount: fopMilitaryUAH,
-                rate: UA_TAX_CONFIG.fop.group3.militaryLevyRate,
-                base: fopRevenueUAH,
-                currency: 'UAH'
-            });
-            if (fopRevenueUAH > UA_TAX_CONFIG.fop.group3.annualRevenueLimit) {
+            if (fop3MilitaryEffectiveRate > 0) {
                 breakdown.push({
                     section: 'fop',
-                    label: 'Перевищено ліміт доходу',
-                    amount: fopRevenueUAH - UA_TAX_CONFIG.fop.group3.annualRevenueLimit,
+                    label: profile.taxYear === 2024
+                        ? 'ФОП гр. 3: військовий збір (пропорційно серп–груд 2024)'
+                        : 'ФОП гр. 3: військовий збір 1%',
+                    amount: fopMilitaryUAH,
+                    rate: fop3MilitaryEffectiveRate,
+                    base: fopRevenueUAH,
                     currency: 'UAH',
-                    note: 'Задекларований дохід перевищує річний ліміт для гр. 3.'
+                    note: 'Закон № 4015-IX від 10.10.2024.'
+                });
+            }
+            if (fopRevenueUAH > fopCfg.group3.annualRevenueLimit) {
+                const limit3 = fopCfg.group3.annualRevenueLimit;
+                breakdown.push({
+                    section: 'fop',
+                    label: '⛔ Перевищено ліміт доходу для групи 3',
+                    amount: fopRevenueUAH - limit3,
+                    currency: 'UAH',
+                    note: `Ліміт групи 3: ${limit3.toLocaleString('uk-UA')} грн/рік. ` +
+                          `Задекларовано: ${fopRevenueUAH.toLocaleString('uk-UA')} грн. ` +
+                          `Згідно ПКУ ст. 293.8, ФОП зобов'язаний перейти на загальну систему ` +
+                          `з 1-го числа наступного місяця після перевищення. ` +
+                          `Сума понад ліміт (${(fopRevenueUAH - limit3).toLocaleString('uk-UA')} грн) оподатковується ПДФО 18% + ВЗ 5%.`
                 });
             }
         } else {
             const fopExpenses = Math.max(0, profile.fopAnnualExpenses || 0);
             const taxableBase = Math.max(0, fopRevenueUAH - fopExpenses);
-            fopTaxUAH = taxableBase * UA_TAX_CONFIG.fop.general.pitRate;
-            fopMilitaryUAH = taxableBase * UA_TAX_CONFIG.fop.general.militaryLevyRate;
-            fopNote = 'Загальна система: ПДФО з чистого доходу + військовий збір.';
+            fopTaxUAH = taxableBase * UA_TAX_CONFIG.fop.general.pitRate  // загальна система — ставка ПДФО не залежить від року;
+
+            // ВЗ для ФОП загальна система: введено Законом № 4015-IX.
+            // До 2024 — не сплачувався; 2024 — 1.5% (з 01.08.2024); 2025+ — 5%.
+            const generalMilitaryRate = profile.taxYear >= 2025
+                ? UA_TAX_CONFIG.fop.general.militaryLevyRate  // 5%
+                : profile.taxYear === 2024
+                    ? 0.015  // 1.5% з 01.08.2024
+                    : 0;
+            fopMilitaryUAH = taxableBase * generalMilitaryRate;
+            fopNote = `Загальна система: ПДФО 18% + ВЗ ${(generalMilitaryRate * 100).toFixed(1)}% від чистого доходу.`;
 
             breakdown.push({
                 section: 'fop',
@@ -291,17 +330,22 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
                 label: 'Загальна система: ПДФО (18%)',
                 amount: fopTaxUAH,
                 base: taxableBase,
-                rate: UA_TAX_CONFIG.fop.general.pitRate,
+                rate: UA_TAX_CONFIG.fop.general.pitRate  // загальна система — ставка ПДФО не залежить від року,
                 currency: 'UAH'
             });
-            breakdown.push({
-                section: 'fop',
-                label: `Загальна система: військовий збір (${mlPct}%)`,
-                amount: fopMilitaryUAH,
-                base: taxableBase,
-                rate: UA_TAX_CONFIG.fop.general.militaryLevyRate,
-                currency: 'UAH'
-            });
+            if (generalMilitaryRate > 0) {
+                breakdown.push({
+                    section: 'fop',
+                    label: profile.taxYear === 2024
+                        ? 'Загальна система: військовий збір 1.5% (з 01.08.2024)'
+                        : `Загальна система: військовий збір ${(generalMilitaryRate * 100).toFixed(0)}%`,
+                    amount: fopMilitaryUAH,
+                    base: taxableBase,
+                    rate: generalMilitaryRate,
+                    currency: 'UAH',
+                    note: 'Закон № 4015-IX від 10.10.2024.'
+                });
+            }
         }
 
         if (fopUscUAH > 0) {

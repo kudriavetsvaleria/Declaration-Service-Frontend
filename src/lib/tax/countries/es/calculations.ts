@@ -3,6 +3,11 @@ import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { ES_TAX_CONFIG, ES_REGIONAL_BRACKETS, ES_COMMUNITY_NAMES } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
 
@@ -35,7 +40,7 @@ function progressiveTaxES(baseAmount: number): number {
     return Math.max(0, tax);
 }
 
-/** Regional (autonomic) IRPF tax — tramo autonómico */
+/** Regional (autonomic) IRPF tax - tramo autonómico */
 function regionalTaxES(baseAmount: number, community: string): number {
     const brackets = ES_REGIONAL_BRACKETS[community];
     if (!brackets) return 0;
@@ -120,7 +125,7 @@ export function calculateDeductionsES(profile: TaxProfile, taxableIncome: number
 // ── Autónomo path ─────────────────────────────────────────────────────────────
 
 /**
- * Cuota de autónomos 2024 — monthly contribution based on net monthly income.
+ * Cuota de autónomos 2024 - monthly contribution based on net monthly income.
  * Returns annual cuota (EUR).
  */
 function calcAutonomoCuota(annualNetIncome: number): number {
@@ -169,8 +174,8 @@ function calculateAutonomoES(profile: TaxProfile): TaxCalculationResult {
     breakdown.push({ section: 'selfemployed', label: `Autónomo: витрати (${useStd ? '5% спрощений' : 'фактичні'})`, amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
     breakdown.push({ section: 'selfemployed', label: 'Autónomo: Cuota de autónomos (RETA)', amount: cuotaEUR, base: netBeforeCuota, currency: 'EUR', note: `Місячна ставка: ${(cuotaEUR / 12).toFixed(0)} EUR/міс (прогресивна, залежить від доходу). Вираховується з бази ПДФО.` });
     breakdown.push({ section: 'selfemployed', label: 'Autónomo: оподатковувана база ПДФО', amount: taxBaseEUR, currency: 'EUR' });
-    breakdown.push({ section: 'tax', label: 'IRPF — державна частина (прогресивний)', amount: stateTaxEUR, base: taxBaseEUR, currency: 'EUR' });
-    if (regionalTaxEUR > 0) breakdown.push({ section: 'tax', label: `IRPF — регіональна частина (${ES_COMMUNITY_NAMES[community] || community})`, amount: regionalTaxEUR, base: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: 'IRPF - державна частина (прогресивний)', amount: stateTaxEUR, base: taxBaseEUR, currency: 'EUR' });
+    if (regionalTaxEUR > 0) breakdown.push({ section: 'tax', label: `IRPF - регіональна частина (${ES_COMMUNITY_NAMES[community] || community})`, amount: regionalTaxEUR, base: taxBaseEUR, currency: 'EUR' });
     breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `ПДФО ${irpfEUR.toFixed(2)} EUR + Cuota ${cuotaEUR.toFixed(2)} EUR` });
 
     return {
@@ -240,14 +245,15 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     if (!isResident && outOfScopeEUR > 0) {
         breakdown.push({
             section: 'income',
-            label: 'Non-resident status',
+            label: l('Статус нерезидента', 'Non-resident status'),
             amount: 0,
             currency: 'EUR',
-            note: `Less than 183 days in Spain — only Spain-sourced income is subject to Spanish tax (IRPF). Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`
+            note: l(`Менше 183 днів в Іспанії - лише доходи з іспанських джерел підлягають іспанському податку (IRPF). Виключено іноземні доходи: ${outOfScopeEUR.toFixed(2)} EUR.`,
+                    `Less than 183 days in Spain - only Spain-sourced income is subject to Spanish tax (IRPF). Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`)
         });
     }
 
-    breakdown.push({ section: 'income', label: 'Total gross income', amount: totalIncomeEUR, currency: 'EUR', note: 'Converted from all declared currencies.' });
+    breakdown.push({ section: 'income', label: l('Загальний брутто-дохід', 'Total gross income'), amount: totalIncomeEUR, currency: 'EUR', note: l('Конвертовано з усіх задекларованих валют.', 'Converted from all declared currencies.') });
 
     const employmentExpenseAllowance = employmentIncomeEUR > 0 ? 2000 : 0;
     const personalAllowance = 5550;
@@ -256,7 +262,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     const appliedDeduction = Math.min(preDeductionTaxable, deductions.total);
     const taxableRegularEUR = Math.max(0, preDeductionTaxable - appliedDeduction);
 
-    breakdown.push({ section: 'deduction', label: 'Employment expense allowance / personal allowance / deductions', amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
+    breakdown.push({ section: 'deduction', label: l('Витратна надбавка / особисте вирахування / відрахування', 'Employment expense allowance / personal allowance / deductions'), amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
     const regularTaxEUR = progressiveTaxES(taxableRegularEUR);
     const savingsTaxEUR = savingsTaxES(specialBaseEUR, profile.taxYear);
@@ -267,12 +273,12 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     const regionalRegularTaxEUR = hasRegional ? regionalTaxES(taxableRegularEUR, community) : 0;
 
     const stateNote = hasRegional
-        ? `State tramo estatal for ${communityName}.`
-        : 'State tramo estatal only. Select autonomous community for combined IRPF total.';
+        ? l(`Державна частина IRPF для ${communityName}.`, `State tramo estatal for ${communityName}.`)
+        : l('Лише державна частина IRPF. Оберіть автономну спільноту для повного розрахунку.', 'State tramo estatal only. Select autonomous community for combined IRPF total.');
 
     breakdown.push({
         section: 'tax',
-        label: 'IRPF — state portion (tramo estatal)',
+        label: l('IRPF - державна частина (tramo estatal)', 'IRPF - state portion (tramo estatal)'),
         amount: regularTaxEUR,
         base: taxableRegularEUR,
         currency: 'EUR',
@@ -282,31 +288,31 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     if (hasRegional) {
         breakdown.push({
             section: 'tax',
-            label: `IRPF — regional portion (${communityName})`,
+            label: l(`IRPF - регіональна частина (${communityName})`, `IRPF - regional portion (${communityName})`),
             amount: regionalRegularTaxEUR,
             base: taxableRegularEUR,
             currency: 'EUR',
-            note: `Tramo autonómico for ${communityName} (2024 rates).`
+            note: l(`Tramo autonómico для ${communityName} (ставки 2024).`, `Tramo autonómico for ${communityName} (2024 rates).`)
         });
     } else {
         breakdown.push({
             section: 'tax',
-            label: 'IRPF — regional portion (tramo autonómico)',
+            label: l('IRPF - регіональна частина (tramo autonómico)', 'IRPF - regional portion (tramo autonómico)'),
             amount: 0,
             base: taxableRegularEUR,
             currency: 'EUR',
-            note: 'No autonomous community selected. Choose your community in the wizard to compute the regional portion.'
+            note: l('Автономну спільноту не обрано. Оберіть її у майстрі для розрахунку регіональної частини.', 'No autonomous community selected. Choose your community in the wizard to compute the regional portion.')
         });
     }
 
-    if (savingsTaxEUR > 0) breakdown.push({ section: 'tax', label: 'Savings tax (state + regional combined)', amount: savingsTaxEUR, base: specialBaseEUR, currency: 'EUR', note: 'Savings income taxed at flat rates (state portion). Regional savings rates are similar.' });
+    if (savingsTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на заощадження (державна + регіональна)', 'Savings tax (state + regional combined)'), amount: savingsTaxEUR, base: specialBaseEUR, currency: 'EUR', note: l('Доходи від заощаджень оподатковуються за фіксованими ставками.', 'Savings income taxed at flat rates (state portion). Regional savings rates are similar.') });
 
     const estimatedTaxEUR = regularTaxEUR + regionalRegularTaxEUR + savingsTaxEUR;
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
 
-    breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidEUR, currency: 'EUR' });
-    breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxEUR, currency: 'EUR', note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} EUR` : undefined });
+    breakdown.push({ section: 'payment', label: l('Податок вже сплачено / утримано', 'Tax already paid / withheld'), amount: taxPaidEUR, currency: 'EUR' });
+    breakdown.push({ section: 'summary', label: l('Підсумковий податок до сплати', 'Final tax due'), amount: remainingTaxEUR, currency: 'EUR', note: overpayment > 0 ? l(`Переплата: ${overpayment.toFixed(2)} EUR`, `Overpayment: ${overpayment.toFixed(2)} EUR`) : undefined });
 
     return {
         totalIncomeBGN: totalIncomeEUR,

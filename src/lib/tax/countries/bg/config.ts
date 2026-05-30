@@ -18,7 +18,7 @@ export const BG_TAX_CONFIG = {
 
     // Thresholds (in BGN unless noted)
     thresholds: {
-        loansDeclarable: 5000,       // EUR — loans above this must be declared (≈10,000 BGN)
+        loansDeclarable: 5000,       // EUR - loans above this must be declared (≈10,000 BGN)
         // Social security insurable income: changed mid-2025 (from 01.04.2025).
         // Calculation uses year-weighted average via getSocialSecurityThresholds() in calculations.ts.
         minInsurableIncomeBGN: 933,  // BGN/month (Jan–Mar 2025); 1,077 from Apr 2025

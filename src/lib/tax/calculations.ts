@@ -2,6 +2,11 @@ import { CalculationBreakdownItem, TaxProfile } from './types';
 import { CalculationConfidence, assessCalculationConfidence } from './confidence';
 import { analyzeDTT, DttResult } from './treaties';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from './countries/shared/period-utils';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 export interface TaxCalculationResult {
     totalIncomeBGN: number;
@@ -48,10 +53,16 @@ const EXCHANGE_RATES: Record<string, number> = {
     'CZK': 0.078,
 };
 
-// Bulgarian Tax Constants (2025)
-const TAX_RATE = 0.10; // 10% flat income tax
-const SOCIAL_SECURITY_RATE = 0.1318; // 13.18% employee portion (DOO)
-const HEALTH_INSURANCE_RATE = 0.032; // 3.2% employee portion (ZO)
+// Bulgarian Tax Constants (2024+)
+const TAX_RATE = 0.10; // 10% flat PIT (Art. 48 ЗДДФЛ)
+
+// Social security rates for SELF-INSURED persons (самоосигуряващи се лица).
+// Self-insured pay BOTH employer and employee shares (КСО + ЗЗО, 2024):
+//   ДОО + ДЗПО (pension): 14.8% + 5% = 19.8% (born after 1959)
+//                          19.8% + 0% = 19.8% (born before 1960, no ДЗПО)
+//   НЗОК (health):         8% (full rate, Art. 40 ЗЗО)
+const SOCIAL_SECURITY_RATE  = 0.198; // ДОО + ДЗПО = 19.8%
+const HEALTH_INSURANCE_RATE = 0.08;  // НЗОК = 8%
 
 // Art. 38а ЗДДФЛ: bank deposit interest taxed at 8% final rate (no exempt threshold).
 const INTEREST_TAX_RATE = 0.08;
@@ -67,7 +78,7 @@ function getSocialSecurityThresholds(taxYear: number): { min: number; max: numbe
         return { min: 1213, max: 4130 };
     }
     if (taxYear === 2025) {
-        // Q1 (Jan–Mar): min 933, max 3,750 — Q2–Q4 (Apr–Dec): min 1,077, max 4,130
+        // Q1 (Jan–Mar): min 933, max 3,750 - Q2–Q4 (Apr–Dec): min 1,077, max 4,130
         return {
             min: Math.round((3 * 933  + 9 * 1077) / 12), // ≈ 1,041 BGN/month weighted avg
             max: Math.round((3 * 3750 + 9 * 4130) / 12)  // ≈ 4,035 BGN/month weighted avg
@@ -79,20 +90,29 @@ function getSocialSecurityThresholds(taxYear: number): { min: number; max: numbe
 
 /**
  * Returns the BG dividend tax rate for the given tax year.
- * Art. 38 §1 ЗДДФЛ: 5% (–2023) → temporarily 10% (2024 profits) → 7% (2025+ profits).
+ * Art. 38 §1 ЗДДФЛ: ставка 5% діє для всіх років включно 2024.
+ * Підвищення до 7% на 2025 р. обговорювалося, але станом на середину 2025 р. не прийнято.
+ * Source: ЗДДФЛ чл. 38, ал. 1 (действаща редакция).
  */
-function getBgDividendTaxRate(taxYear: number): number {
-    if (taxYear >= 2025) return 0.07;
-    if (taxYear === 2024) return 0.10;
-    return 0.05;
+function getBgDividendTaxRate(_taxYear: number): number {
+    return 0.05; // 5% — для всіх років (чл. 38, ал. 1 ЗДДФЛ)
 }
 
 // Categories where user enters NET income (employer pays taxes)
 const EMPLOYER_PAID_CATEGORIES = ['EMPLOYMENT', 'PENSION'];
 
-// Net to Gross multiplier: Gross = Net / (1 - SSC - Health - Tax)
-// Approx: Gross = Net / (1 - 0.1318 - 0.032 - 0.10) = Net / 0.7362 ≈ Net × 1.358
-const NET_TO_GROSS_MULTIPLIER = 1.358;
+// Net-to-Gross multipliers for EMPLOYED income (employee-side contributions, КСО чл.6 + ЗЗО чл.40).
+//   ДОО employee: 7.58% (born after 1959)
+//   ДЗПО employee: 2.20% (born after 1959, КСО чл. 157)
+//   НЗОК employee: 3.20%
+//   Total employee: 12.98%
+// Source: КСО 2024, ЗЗО 2024.
+const EMPLOYEE_SS_RATE        = 0.1298; // Employee-side social contributions (2024)
+const NET_TO_GROSS_BOTH   = 1 / (1 - EMPLOYEE_SS_RATE - TAX_RATE); // ≈ 1.298 (PIT + employee SS)
+const NET_TO_GROSS_PIT    = 1 / (1 - TAX_RATE);                     // ≈ 1.111 (PIT only)
+const NET_TO_GROSS_ESV    = 1 / (1 - EMPLOYEE_SS_RATE);             // ≈ 1.149 (SS only)
+// Keep alias for backward compat
+const NET_TO_GROSS_MULTIPLIER = NET_TO_GROSS_BOTH;
 
 function getPeriodMultiplier(period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     if (period === 'MONTH') return Math.min(12, Math.max(1, monthsActive || 12));
@@ -117,10 +137,10 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     if (!isResident) {
         breakdown.push({
             section: 'income',
-            label: 'Non-resident status',
+            label: l('Статус нерезидента', 'Non-resident status'),
             amount: 0,
             currency: 'BGN',
-            note: 'Less than 183 days in Bulgaria — only Bulgaria-sourced income is subject to Bulgarian tax. Foreign-source income is excluded from the Bulgarian tax base.'
+            note: l('Менше 183 днів у Болгарії - лише доходи з джерел у Болгарії підлягають болгарському податку. Іноземні доходи виключено з бази оподаткування.', 'Less than 183 days in Bulgaria - only Bulgaria-sourced income is subject to Bulgarian tax. Foreign-source income is excluded from the Bulgarian tax base.')
         });
     }
 
@@ -134,16 +154,34 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive, yearFraction);
         const annualAmount = (income.grossAmount || 0) * periodMultiplier;
 
+        // Determine which employer taxes were withheld
+        const pitPaid = isEmployerPaid && (income.pitPaid === true);
+        const esvPaid = isEmployerPaid && (income.esvPaid === true);
+
         let grossBGN: number;
         if (isEmployerPaid) {
-            // User entered NET income - convert to GROSS
             const netBGN = annualAmount * rate;
-            grossBGN = netBGN * NET_TO_GROSS_MULTIPLIER;
+            if (pitPaid && esvPaid) {
+                grossBGN = netBGN * NET_TO_GROSS_BOTH;
+            } else if (pitPaid) {
+                grossBGN = netBGN * NET_TO_GROSS_PIT;
+            } else if (esvPaid) {
+                grossBGN = netBGN * NET_TO_GROSS_ESV;
+            } else {
+                grossBGN = netBGN; // entered as GROSS
+            }
             if (inScope) {
-                employerPaidTaxBGN += grossBGN * TAX_RATE;
+                if (pitPaid) {
+                    // Credit PIT: use manually entered amount if available, else estimate
+                    const manualWithheld = (income.taxWithheld ?? 0) > 0
+                        ? income.taxWithheld * getPeriodMultiplier(income.period, income.monthsActive, yearFraction) * rate
+                        : grossBGN * TAX_RATE;
+                    employerPaidTaxBGN += manualWithheld;
+                }
+                // ЄСВ credit is handled implicitly via social contributions section
             }
         } else {
-            // User entered GROSS income
+            // Non-employment: user entered GROSS income
             grossBGN = annualAmount * rate;
             if (inScope) {
                 const taxPeriodMultiplier = getPeriodMultiplier(income.period, income.monthsActive, yearFraction);
@@ -169,12 +207,13 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'income',
-        label: 'Total gross income',
+        label: l('Загальний брутто-дохід', 'Total gross income'),
         amount: totalIncomeBGN,
         currency: 'BGN',
         note: isResident
-            ? 'Converted from all entered currencies using country exchange rates.'
-            : `Tax resident: NO. Taxable in Bulgaria: ${taxableBGN.toLocaleString('en-US', { maximumFractionDigits: 2 })} BGN (BG-source). Excluded foreign-source income: ${outOfScopeBGN.toLocaleString('en-US', { maximumFractionDigits: 2 })} BGN.`
+            ? l('Конвертовано з усіх введених валют за курсами країни.', 'Converted from all entered currencies using country exchange rates.')
+            : l(`Податковий резидент: НІ. Оподатковується в Болгарії: ${taxableBGN.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} BGN (джерело BG). Виключено іноземні доходи: ${outOfScopeBGN.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} BGN.`,
+               `Tax resident: NO. Taxable in Bulgaria: ${taxableBGN.toLocaleString('en-US', { maximumFractionDigits: 2 })} BGN (BG-source). Excluded foreign-source income: ${outOfScopeBGN.toLocaleString('en-US', { maximumFractionDigits: 2 })} BGN.`)
     });
 
     // Add employer-paid tax to total tax paid
@@ -183,11 +222,11 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     if (employerPaidTaxBGN > 0) {
         breakdown.push({
             section: 'payment',
-            label: 'Employer-paid tax withheld',
+            label: l('Утриманий роботодавцем податок', 'Employer-paid tax withheld'),
             amount: employerPaidTaxBGN,
             rate: TAX_RATE,
             currency: 'BGN',
-            note: 'Calculated from net income categories and included as already paid.'
+            note: l('Розраховано з нетто-категорій доходу та зараховано як вже сплачений.', 'Calculated from net income categories and included as already paid.')
         });
     }
 
@@ -239,21 +278,22 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
         breakdown.push({
             section: 'social',
-            label: 'Social security contribution',
+            label: l('Внески на соціальне страхування', 'Social security contribution'),
             base: annualInsurableIncome,
             rate: SOCIAL_SECURITY_RATE,
             amount: socialSecurityBGN,
             currency: 'BGN',
-            note: 'Calculated from monthly-average insurable income after deducting already paid contributions.'
+            note: l('ДОО + ДЗПО: 19.8% від осигурителния доход (самоосигуряващ се). Мін/макс прагів: ' + MIN_MONTHLY_INCOME + '–' + MAX_MONTHLY_INCOME + ' BGN/міс.',
+                    'ДОО + ДЗПО: 19.8% of insurable income (self-insured). Threshold: ' + MIN_MONTHLY_INCOME + '–' + MAX_MONTHLY_INCOME + ' BGN/month.')
         });
         breakdown.push({
             section: 'social',
-            label: 'Health insurance contribution',
+            label: l('Внески на медичне страхування', 'Health insurance contribution'),
             base: annualInsurableIncome,
             rate: HEALTH_INSURANCE_RATE,
             amount: healthInsuranceBGN,
             currency: 'BGN',
-            note: 'Calculated on the same insurable base as social security.'
+            note: l('Розраховано на тій самій страховій базі, що й соціальне страхування.', 'Calculated on the same insurable base as social security.')
         });
     }
 
@@ -311,7 +351,7 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     const rentAfterDeduction = rentIncomeBGN * 0.90; // 10% standard deduction
     const rentTax = rentAfterDeduction * TAX_RATE;
 
-    // Interest: Art. 38а ЗДДФЛ — 8% final tax, no exempt threshold.
+    // Interest: Art. 38а ЗДДФЛ - 8% final tax, no exempt threshold.
     const interestTax = interestIncomeBGN * INTEREST_TAX_RATE;
 
     // Property Sale: 10% tax, but may have exemptions for primary residence held >3 years
@@ -332,11 +372,12 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'deduction',
-        label: 'Children / disability / mortgage / education / voluntary / donations / renovation',
+        label: l('Діти / інвалідність / іпотека / освіта / добровільні / пожертви / ремонт', 'Children / disability / mortgage / education / voluntary / donations / renovation'),
         base: regularTaxableIncome,
         amount: appliedDeduction,
         currency: 'BGN',
-        note: `Applied deduction limited to 50% of regular taxable income (${maxAllowedDeduction.toFixed(2)} BGN max).`
+        note: l(`Відрахування обмежено 50% регулярного оподатковуваного доходу (макс. ${maxAllowedDeduction.toFixed(2)} BGN).`,
+               `Applied deduction limited to 50% of regular taxable income (${maxAllowedDeduction.toFixed(2)} BGN max).`)
     });
 
     // Recalculate regular tax on reduced taxable income
@@ -344,16 +385,16 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'tax',
-        label: 'Standard PIT',
+        label: l('Стандартний ПДФО', 'Standard PIT'),
         base: totalTaxableIncomeBGN,
         rate: TAX_RATE,
         amount: totalTaxableIncomeBGN * TAX_RATE,
         currency: 'BGN'
     });
-    if (dividendTax > 0) breakdown.push({ section: 'tax', label: 'Dividend tax', base: dividendIncomeBGN, rate: dividendRate, amount: dividendTax, currency: 'BGN', note: `Rate for tax year ${profile.taxYear}: ${(dividendRate * 100).toFixed(0)}% (Art. 38 §1 ЗДДФЛ).` });
-    if (rentTax > 0) breakdown.push({ section: 'tax', label: 'Rent tax', base: rentAfterDeduction, rate: TAX_RATE, amount: rentTax, currency: 'BGN', note: '10% standard rent deduction applied before tax.' });
-    if (interestTax > 0) breakdown.push({ section: 'tax', label: 'Interest tax', base: interestIncomeBGN, rate: INTEREST_TAX_RATE, amount: interestTax, currency: 'BGN', note: `Art. 38а ЗДДФЛ: 8% final rate on bank deposit interest (rate effective since 2013; applies to tax year ${profile.taxYear}). No exempt threshold. Verify the current rate at vap.bg or nra.bg before filing.` });
-    if (propertySaleTax > 0) breakdown.push({ section: 'tax', label: 'Property sale tax', base: propertySaleIncomeBGN, rate: TAX_RATE, amount: propertySaleTax, currency: 'BGN', note: 'Sales marked as exempt (primary residence >3 yrs or ≤2 properties >5 yrs) are excluded.' });
+    if (dividendTax > 0) breakdown.push({ section: 'tax', label: l('Податок на дивіденди', 'Dividend tax'), base: dividendIncomeBGN, rate: dividendRate, amount: dividendTax, currency: 'BGN', note: l(`Ставка для податкового року ${profile.taxYear}: ${(dividendRate * 100).toFixed(0)}% (ст. 38 §1 ЗДДФЛ).`, `Rate for tax year ${profile.taxYear}: ${(dividendRate * 100).toFixed(0)}% (Art. 38 §1 ЗДДФЛ).`) });
+    if (rentTax > 0) breakdown.push({ section: 'tax', label: l('Податок на оренду', 'Rent tax'), base: rentAfterDeduction, rate: TAX_RATE, amount: rentTax, currency: 'BGN', note: l('Стандартне відрахування 10% застосовано до оподаткування.', '10% standard rent deduction applied before tax.') });
+    if (interestTax > 0) breakdown.push({ section: 'tax', label: l('Податок на відсотки', 'Interest tax'), base: interestIncomeBGN, rate: INTEREST_TAX_RATE, amount: interestTax, currency: 'BGN', note: l(`Ст. 38а ЗДДФЛ: фінальна ставка 8% на відсотки з банківських депозитів (діє з 2013; застосовується до ${profile.taxYear} р.). Неоподатковуваного мінімуму немає.`, `Art. 38а ЗДДФЛ: 8% final rate on bank deposit interest (rate effective since 2013; applies to tax year ${profile.taxYear}). No exempt threshold.`) });
+    if (propertySaleTax > 0) breakdown.push({ section: 'tax', label: l('Податок на продаж майна', 'Property sale tax'), base: propertySaleIncomeBGN, rate: TAX_RATE, amount: propertySaleTax, currency: 'BGN', note: l('Продажі, звільнені від податку (основне житло >3 років або ≤2 об\'єкти >5 років), виключено.', 'Sales marked as exempt (primary residence >3 yrs or ≤2 properties >5 yrs) are excluded.') });
 
     // Early filing question has been removed from wizard flow.
     // Keep discount disabled to avoid stale-draft flags affecting results.
@@ -369,17 +410,17 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'payment',
-        label: 'Tax already paid / withheld',
+        label: l('Податок вже сплачено / утримано', 'Tax already paid / withheld'),
         amount: taxPaidBGN,
         currency: 'BGN',
-        note: 'Includes employer-paid tax and any withheld/paid tax entered by the user.'
+        note: l('Включає утриманий роботодавцем податок та будь-який сплачений/утриманий податок, введений користувачем.', 'Includes employer-paid tax and any withheld/paid tax entered by the user.')
     });
     breakdown.push({
         section: 'summary',
-        label: 'Final tax due',
+        label: l('Підсумковий податок до сплати', 'Final tax due'),
         amount: remainingTaxBGN,
         currency: 'BGN',
-        note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} BGN` : 'No overpayment.'
+        note: overpayment > 0 ? l(`Переплата: ${overpayment.toFixed(2)} BGN`, `Overpayment: ${overpayment.toFixed(2)} BGN`) : l('Переплати немає.', 'No overpayment.')
     });
 
     const dtt = analyzeDTT(profile, 'BG');
@@ -469,7 +510,7 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
     let disabilityDeduction = 0;
     if (profile.deductions.hasDisability && profile.deductions.disabilityPercentage) {
         if (profile.deductions.disabilityPercentage >= 50) {
-            disabilityDeduction = 7920; // BGN — Art. 18 ЗДДФЛ
+            disabilityDeduction = 7920; // BGN - Art. 18 ЗДДФЛ
         }
     }
 
@@ -492,7 +533,7 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
     const voluntaryDeduction = profile.deductions.voluntaryContributions.pension +
         profile.deductions.voluntaryContributions.health;
 
-    // Donations: Art. 22 ЗДДФЛ — deducted as % of annual taxable base, total cap 65%.
+    // Donations: Art. 22 ЗДДФЛ - deducted as % of annual taxable base, total cap 65%.
     // Public benefit orgs (ЗЮЛНЦ): up to 15% of taxable base; other eligible orgs: up to 5%.
     const publicBenefitTotal = profile.deductions.donations
         .filter(d => d.isPublicBenefit)

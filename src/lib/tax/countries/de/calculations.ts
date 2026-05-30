@@ -3,6 +3,11 @@ import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { DE_TAX_CONFIG } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 const SELF_INSURED_CATEGORIES = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER'];
 const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
@@ -33,7 +38,7 @@ function getDeBrackets(taxYear: number): DeBrackets {
 function progressiveTaxDE(baseAmount: number, taxYear: number): number {
     const b = Math.max(0, baseAmount);
     const { b1, b2, b3, coefA, coefB } = getDeBrackets(taxYear);
-    const b4 = 277826; // start of 45% zone — unchanged since 2007
+    const b4 = 277826; // start of 45% zone - unchanged since 2007
 
     if (b <= b1) return 0;
     if (b <= b2) {
@@ -121,7 +126,7 @@ function calculateSelfEmployedDE(profile: TaxProfile): TaxCalculationResult {
     // Gewerbesteuer offsets income tax: credit = min(gewerbeEUR, 3.8 × Steuermesszahl)
     const gewerbeCredit = Math.min(gewerbeEUR, gewerbeBase * 0.035 * 3.8);
 
-    // Statutory health insurance (GKV) for self-employed — optional but typical
+    // Statutory health insurance (GKV) for self-employed - optional but typical
     // 14.9% (GKV) + 3.4% (Pflegeversicherung) on income, capped at ~66,150 EUR/year
     const KV_RATE = 0.149 + 0.034; // 18.3%
     const KV_MAX_BASE = profile.taxYear >= 2025 ? 66150 : 62100;
@@ -209,14 +214,15 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     if (!isResident && outOfScopeEUR > 0) {
         breakdown.push({
             section: 'income',
-            label: 'Non-resident status',
+            label: l('Статус нерезидента', 'Non-resident status'),
             amount: 0,
             currency: 'EUR',
-            note: `Less than 183 days in Germany — only Germany-sourced income is subject to German tax. Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`
+            note: l(`Менше 183 днів у Німеччині - лише доходи з джерел у Німеччині підлягають оподаткуванню. Виключено іноземні доходи: ${outOfScopeEUR.toFixed(2)} EUR.`,
+                    `Less than 183 days in Germany - only Germany-sourced income is subject to German tax. Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`)
         });
     }
 
-    breakdown.push({ section: 'income', label: 'Total gross income', amount: totalIncomeEUR, currency: 'EUR', note: 'Converted from all declared currencies.' });
+    breakdown.push({ section: 'income', label: l('Загальний брутто-дохід', 'Total gross income'), amount: totalIncomeEUR, currency: 'EUR', note: l('Конвертовано з усіх задекларованих валют.', 'Converted from all declared currencies.') });
 
     const hasSelfInsured =
         profile.isSelfInsured === 'YES' ||
@@ -229,8 +235,8 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
         socialSecurityEUR = paid * 0.55;
         healthInsuranceEUR = paid * 0.45;
 
-        breakdown.push({ section: 'social', label: 'Social contribution', amount: socialSecurityEUR, base: paid, rate: 0.55, currency: 'EUR' });
-        breakdown.push({ section: 'social', label: 'Health contribution', amount: healthInsuranceEUR, base: paid, rate: 0.45, currency: 'EUR' });
+        breakdown.push({ section: 'social', label: l('Внески на соціальне страхування', 'Social contribution'), amount: socialSecurityEUR, base: paid, rate: 0.55, currency: 'EUR' });
+        breakdown.push({ section: 'social', label: l('Внески на медичне страхування', 'Health contribution'), amount: healthInsuranceEUR, base: paid, rate: 0.45, currency: 'EUR' });
     }
 
     const employmentExpenseAllowance = employmentIncomeEUR > 0 ? 1230 : 0;
@@ -239,22 +245,22 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     const appliedDeduction = Math.min(preDeductionTaxable, deductions.total);
     const taxableRegularEUR = Math.max(0, preDeductionTaxable - appliedDeduction);
 
-    breakdown.push({ section: 'deduction', label: 'Employment allowance / deductions', amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
+    breakdown.push({ section: 'deduction', label: l('Витратна надбавка / відрахування', 'Employment allowance / deductions'), amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
     const regularTaxEUR = Math.max(0, progressiveTaxDE(taxableRegularEUR, profile.taxYear));
     const solidaritySurchargeEUR = regularTaxEUR > 18130 ? (regularTaxEUR - 18130) * 0.055 : 0;
     const investmentTaxEUR = specialBaseEUR * DE_TAX_CONFIG.investmentIncomeTaxRate;
 
-    breakdown.push({ section: 'tax', label: 'Progressive income tax', amount: regularTaxEUR, base: taxableRegularEUR, currency: 'EUR' });
-    if (solidaritySurchargeEUR > 0) breakdown.push({ section: 'tax', label: 'Solidarity surcharge', amount: solidaritySurchargeEUR, base: regularTaxEUR, rate: 0.055, currency: 'EUR' });
-    if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: 'Investment income tax', amount: investmentTaxEUR, base: specialBaseEUR, rate: DE_TAX_CONFIG.investmentIncomeTaxRate, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: l('Прогресивний прибутковий податок', 'Progressive income tax'), amount: regularTaxEUR, base: taxableRegularEUR, currency: 'EUR' });
+    if (solidaritySurchargeEUR > 0) breakdown.push({ section: 'tax', label: l('Надбавка солідарності (5.5%)', 'Solidarity surcharge (5.5%)'), amount: solidaritySurchargeEUR, base: regularTaxEUR, rate: 0.055, currency: 'EUR' });
+    if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на інвестиційний дохід', 'Investment income tax'), amount: investmentTaxEUR, base: specialBaseEUR, rate: DE_TAX_CONFIG.investmentIncomeTaxRate, currency: 'EUR' });
 
     const estimatedTaxEUR = regularTaxEUR + solidaritySurchargeEUR + investmentTaxEUR;
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
 
-    breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidEUR, currency: 'EUR' });
-    breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxEUR, currency: 'EUR', note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} EUR` : undefined });
+    breakdown.push({ section: 'payment', label: l('Податок вже сплачено / утримано', 'Tax already paid / withheld'), amount: taxPaidEUR, currency: 'EUR' });
+    breakdown.push({ section: 'summary', label: l('Підсумковий податок до сплати', 'Final tax due'), amount: remainingTaxEUR, currency: 'EUR', note: overpayment > 0 ? l(`Переплата: ${overpayment.toFixed(2)} EUR`, `Overpayment: ${overpayment.toFixed(2)} EUR`) : undefined });
 
     return {
         totalIncomeBGN: totalIncomeEUR,

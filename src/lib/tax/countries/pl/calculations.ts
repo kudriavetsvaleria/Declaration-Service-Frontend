@@ -167,8 +167,8 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
             amount: 0,
             currency: 'PLN',
             note: l(
-                `Менше 183 днів у Польщі — до бази оподаткування включаються лише доходи з польських джерел. Виключено доходи з іноземних джерел: ${outOfScopePLN.toFixed(2)} PLN.`,
-                `Less than 183 days in Poland — only Poland-sourced income is included in the tax base. Excluded foreign-source income: ${outOfScopePLN.toFixed(2)} PLN.`
+                `Менше 183 днів у Польщі - до бази оподаткування включаються лише доходи з польських джерел. Виключено доходи з іноземних джерел: ${outOfScopePLN.toFixed(2)} PLN.`,
+                `Less than 183 days in Poland - only Poland-sourced income is included in the tax base. Excluded foreign-source income: ${outOfScopePLN.toFixed(2)} PLN.`
             )
         });
     }
@@ -211,7 +211,7 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
 
         breakdown.push({
             section: 'social',
-            label: l('ZUS — соціальний внесок (вираховується)', 'ZUS social contribution (deductible)'),
+            label: l('ZUS - соціальний внесок (вираховується)', 'ZUS social contribution (deductible)'),
             amount: socialSecurityPLN,
             base: paidContributions,
             rate: 0.60,
@@ -224,7 +224,7 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
         if (healthInsurancePLN > 0) {
             breakdown.push({
                 section: 'social',
-                label: l('ZUS — медичний внесок (частина, що вираховується)', 'ZUS health contribution (deductible portion)'),
+                label: l('ZUS - медичний внесок (частина, що вираховується)', 'ZUS health contribution (deductible portion)'),
                 amount: healthInsurancePLN,
                 base: rawHealthPLN,
                 currency: 'PLN',
@@ -311,11 +311,11 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
                 getRate(profile.spouseAnnualIncomeCurrency || 'PLN');
             const splitBase = Math.max(0, totalTaxableIncomePLN + spouseIncomePLN) / 2;
             regularTaxPLN = calculateProgressiveTax(splitBase) * 2;
-            breakdown.push({ section: 'tax', label: l('Прогресивний PIT — спільне подання', 'Joint filing progressive PIT'), amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: l('Дохід поділяється на 2 для розрахунку.', 'Income split by 2 for calculation.') });
+            breakdown.push({ section: 'tax', label: l('Прогресивний PIT - спільне подання', 'Joint filing progressive PIT'), amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: l('Дохід поділяється на 2 для розрахунку.', 'Income split by 2 for calculation.') });
         } else if (profile.filingMode === 'SINGLE_PARENT') {
             const splitBase = Math.max(0, totalTaxableIncomePLN) / 2;
             regularTaxPLN = calculateProgressiveTax(splitBase) * 2;
-            breakdown.push({ section: 'tax', label: l('Прогресивний PIT — одинокий батько/мати', 'Single parent progressive PIT'), amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: l('Дохід поділяється на 2 для розрахунку.', 'Income split by 2 for calculation.') });
+            breakdown.push({ section: 'tax', label: l('Прогресивний PIT - одинокий батько/мати', 'Single parent progressive PIT'), amount: regularTaxPLN, base: splitBase, currency: 'PLN', note: l('Дохід поділяється на 2 для розрахунку.', 'Income split by 2 for calculation.') });
         } else {
             regularTaxPLN = calculateProgressiveTax(totalTaxableIncomePLN);
             breakdown.push({ section: 'tax', label: l('Прогресивний PIT', 'Progressive PIT'), amount: regularTaxPLN, base: totalTaxableIncomePLN, currency: 'PLN' });
@@ -470,7 +470,7 @@ export function calculateDeductionsPL(profile: TaxProfile, taxableIncome: number
     if (childrenCount >= 4) childrenDeduction += (childrenCount - 3) * CHILD_FOURTH_PLUS;
 
     // Income threshold for 1–2 children: deduction removed if household gross income > 112,000 PLN.
-    // (Art. 27f §2a UPDOF — no limit for 3+ children.)
+    // (Art. 27f §2a UPDOF - no limit for 3+ children.)
     if (childrenCount <= 2 && childrenCount > 0) {
         const rates = PL_TAX_CONFIG.exchangeRates as Record<string, number>;
         const grossAnnualPLN = profile.incomes.reduce((sum, inc) => {
@@ -531,7 +531,7 @@ export function calculateDeductionsPL(profile: TaxProfile, taxableIncome: number
     const totalDonations = profile.deductions.donations.reduce((sum, don) => sum + (don.amount || 0), 0);
     const donationsDeduction = Math.min(totalDonations, taxableIncome * 0.06);
 
-    // Pension IKZE/IKE — annual caps are inflation-indexed (Art. 26 §1 pkt 2b UPDOF).
+    // Pension IKZE/IKE - annual caps are inflation-indexed (Art. 26 §1 pkt 2b UPDOF).
     // Tied to projected average monthly salary announced each year by Minister of Finance.
     // 2024: IKZE 9,388.80 PLN (employees) / 14,083.20 PLN (entrepreneurs, 1.5×) / IKE 23,472 PLN.
     // 2025: IKZE 9,925.20 PLN (employees) / 14,887.80 PLN (entrepreneurs) / IKE 24,813 PLN.

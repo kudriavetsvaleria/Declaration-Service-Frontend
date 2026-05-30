@@ -9,7 +9,6 @@ export type StepId =
     | 'residence_vital_interests'
     | 'tax_class'
     | 'tax_regime'
-    | 'income_intro'
     | 'income_list'
     | 'assets_ukraine'
     | 'social_insurance'

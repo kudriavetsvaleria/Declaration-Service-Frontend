@@ -20,7 +20,7 @@ const SOC_HEALTH   = 0.08;           // НЗО 8%
 const SOC_ACCIDENT = 0.007;          // ТЗПБ ~0.7% (average)
 const SOC_TOTAL    = SOC_PENSION + SOC_HEALTH + SOC_ACCIDENT; // ≈ 30.7%
 
-/** Monthly insurable income thresholds (BGN) — weighted annual average */
+/** Monthly insurable income thresholds (BGN) - weighted annual average */
 function getSocialThresholds(taxYear: number): { min: number; max: number } {
     if (taxYear >= 2026) return { min: 1213, max: 4130 };
     if (taxYear === 2025) return { min: 1041, max: 4035 };
@@ -55,7 +55,7 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     const pitRate = isSvobodna ? PIT_SVOBODNA : PIT_ET;
     const pitBGN = taxBaseBGN * pitRate;
 
-    // Social contributions — on declared monthly income clamped to legal thresholds
+    // Social contributions - on declared monthly income clamped to legal thresholds
     const thresholds = getSocialThresholds(profile.taxYear);
     const declaredMonthly = taxBaseBGN / 12;
     const clampedMonthly = Math.min(Math.max(declaredMonthly, thresholds.min), thresholds.max);
@@ -100,7 +100,7 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     });
     breakdown.push({
         section: 'social',
-        label: 'Внески — пенсійні (ДОО + ДЗПО 22%)',
+        label: 'Внески - пенсійні (ДОО + ДЗПО 22%)',
         amount: pensionBGN,
         base: socialAnnualBase,
         rate: SOC_PENSION,
@@ -109,7 +109,7 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     });
     breakdown.push({
         section: 'social',
-        label: 'Внески — медичні (НЗО 8%)',
+        label: 'Внески - медичні (НЗО 8%)',
         amount: healthBGN,
         base: socialAnnualBase,
         rate: SOC_HEALTH,
@@ -117,7 +117,7 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     });
     breakdown.push({
         section: 'social',
-        label: 'Внески — нещасний випадок (~0.7%)',
+        label: 'Внески - нещасний випадок (~0.7%)',
         amount: accidentBGN,
         base: socialAnnualBase,
         rate: SOC_ACCIDENT,

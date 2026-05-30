@@ -4,9 +4,9 @@
 // Select autonomous community to get the combined rate.
 
 /**
- * Regional (autonomic) IRPF brackets — tramo autonómico, 2024.
+ * Regional (autonomic) IRPF brackets - tramo autonómico, 2024.
  * Source: AEAT / official CCAA fiscal bulletins.
- * País Vasco and Navarra use separate foral systems — NOT included here.
+ * País Vasco and Navarra use separate foral systems - NOT included here.
  */
 export const ES_REGIONAL_BRACKETS: Record<string, Array<{ from: number; to: number; rate: number }>> = {
     MAD: [ // Comunidad de Madrid (lowest in Spain)

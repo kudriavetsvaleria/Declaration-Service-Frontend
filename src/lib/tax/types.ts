@@ -42,13 +42,13 @@ export interface TaxProfile {
 
     // ── Generic self-employment (BG / PL / DE / FR / ES) ─────────────────────
     // Which self-employed status does the person hold in the residence country?
-    //  JDG             — Poland  (Jednoosobowa działalność gospodarcza)
-    //  SVOBODNA_PRAKTIKA — Bulgaria (свободна практика — freelancer/professional)
-    //  ET_BG           — Bulgaria (Едноличен търговец — sole trader)
-    //  FREIBERUFLER    — Germany  (liberal-profession freelancer)
-    //  GEWERBETREIBENDER — Germany (commercial sole trader + Gewerbesteuer)
-    //  MICRO_ENTREPRENEUR — France (auto-entrepreneur)
-    //  AUTONOMO        — Spain   (autónomo)
+    //  JDG             - Poland  (Jednoosobowa działalność gospodarcza)
+    //  SVOBODNA_PRAKTIKA - Bulgaria (свободна практика - freelancer/professional)
+    //  ET_BG           - Bulgaria (Едноличен търговец - sole trader)
+    //  FREIBERUFLER    - Germany  (liberal-profession freelancer)
+    //  GEWERBETREIBENDER - Germany (commercial sole trader + Gewerbesteuer)
+    //  MICRO_ENTREPRENEUR - France (auto-entrepreneur)
+    //  AUTONOMO        - Spain   (autónomo)
     selfEmployedStatus?: 'NONE' | 'JDG' | 'SVOBODNA_PRAKTIKA' | 'ET_BG' | 'FREIBERUFLER' | 'GEWERBETREIBENDER' | 'MICRO_ENTREPRENEUR' | 'AUTONOMO';
     selfEmployedRevenue?: number;       // Annual gross revenue in residence-country currency
     selfEmployedExpenses?: number;      // Declared annual expenses (0 = use standard %)
@@ -56,7 +56,7 @@ export interface TaxProfile {
     selfEmployedActivityType?: 'COMMERCIAL' | 'SERVICES' | 'LIBERAL'; // FR micro / ES autónomo
     selfEmployedCurrency?: string;      // Currency of selfEmployedRevenue (defaults to country currency)
 
-    // Transient UI state — not persisted/serialised to the user
+    // Transient UI state - not persisted/serialised to the user
     pendingResidenceCountry?: string;   // Country selected but not yet confirmed (applied on "Далі")
     foreignTaxRelief?: {
         method: 'NONE' | 'EXEMPTION' | 'CREDIT';
@@ -90,7 +90,10 @@ export interface TaxProfile {
         isVoluntary: boolean;
         contributionsPaidInBG?: number;
         contributionsPaidInPL?: number;
-        contributionsPaidInUkraine?: number; // For potential credit
+        contributionsPaidInDE?: number;  // Germany: Sozialversicherungsbeiträge paid
+        contributionsPaidInFR?: number;  // France: cotisations TNS paid (if not micro-entrepreneur)
+        contributionsPaidInES?: number;  // Spain: cuota RETA paid (if entered manually)
+        contributionsPaidInUkraine?: number;
     };
 
     employers: Array<{
@@ -117,6 +120,8 @@ export interface TaxProfile {
         taxWithheld: number;
         taxPaidCountry?: string;
         hasProofOfTax: boolean;
+        pitPaid?: boolean;   // ПДФО / income tax withheld by employer
+        esvPaid?: boolean;   // ЄСВ / social contributions withheld by employer
         isFinalTax?: boolean;
         // For BG PROPERTY_SALE: type of property and holding period determine exemption
         propertySaleType?: 'RESIDENTIAL_PRIMARY' | 'RESIDENTIAL_OTHER' | 'COMMERCIAL' | 'LAND' | 'OTHER';
@@ -208,7 +213,8 @@ export interface TaxProfile {
             expenses: Array<{
                 id: string;
                 type: 'SELF' | 'CHILD' | 'SPOUSE';
-                amount: number; // In BGN
+                amount: number;
+                currency?: string;
                 description?: string;
             }>;
         };
@@ -272,11 +278,13 @@ export interface TaxProfile {
             amount: number; // Annual amount in PLN (max 760)
         };
         
-        // Pension contributions deduction (IKZE/IKE)
+        // Pension contributions deduction
+        // IKZE: deductible from income (Art. 26 §1 pt 2b UPDOF). Limit: ~9,388 PLN (2024).
+        // IKE: NOT deductible from income — tax benefit applies only on withdrawal.
         pension: {
             hasPensionContributions: boolean;
-            ikze: number; // IKZE contributions in PLN (max 8,000)
-            ike: number; // IKE contributions in PLN (max 12,000)
+            ikze: number; // IKZE contributions in PLN — deductible (limit ~9,388 PLN in 2024)
+            ike: number;  // IKE contributions in PLN — NOT an income deduction; shown for reference only
         };
     };
 
@@ -314,7 +322,7 @@ export interface ObligationResult {
 
 export const DEFAULT_PROFILE: TaxProfile = {
     meta: { version: '3.3.0' },
-    taxYear: 2024,
+    taxYear: new Date().getFullYear(),
     residencePeriods: [],
     hasWorkLocationMismatch: false,
     workPeriods: [],

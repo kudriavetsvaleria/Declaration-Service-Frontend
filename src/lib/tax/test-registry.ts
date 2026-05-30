@@ -82,11 +82,6 @@ function answerForStep(stepId: string, profile: TaxProfile): { answer: string; r
       return { answer: profile.taxClass || "KLASA_I", reason: "Poland-specific tax class selection." };
     case "tax_regime":
       return { answer: profile.taxRegime || "PROGRESSIVE", reason: "Country regime affecting formula and filing form." };
-    case "income_intro":
-      return {
-        answer: profile.incomes.map((i) => i.category).join(", ") || "NONE",
-        reason: "Category selection drives both tax and filing triggers.",
-      };
     case "income_list":
       return {
         answer: profile.incomes.map((i) => `${i.category} ${i.grossAmount} ${i.currency || ""} ${i.period || "YEAR"}`).join("; ") || "NONE",

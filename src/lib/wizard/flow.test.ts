@@ -15,10 +15,10 @@ describe('Wizard Flow Logic', () => {
 
     it('skips work_mismatch_details if flag is false', () => {
         const profile: TaxProfile = { ...DEFAULT_PROFILE, hasWorkLocationMismatch: false };
-        // Sequence: check -> work_mismatch_details (conditional) -> income_intro
+        // Sequence: check -> work_mismatch_details (conditional) -> income_list
 
-        // From check, since mismatch is false, it should skip 'work_mismatch_details' and go to 'income_intro'
-        expect(getNextStep('work_mismatch_check', profile)).toBe('income_intro');
+        // From check, since mismatch is false, it should skip 'work_mismatch_details' and go to 'income_list'
+        expect(getNextStep('work_mismatch_check', profile)).toBe('income_list');
     });
 
     it('shows work_mismatch_details if flag is true', () => {

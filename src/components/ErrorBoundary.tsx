@@ -4,7 +4,7 @@ interface Props {
   children: ReactNode;
   /** Optional label shown in the error card (e.g. "Wizard", "Dashboard") */
   context?: string;
-  /** Called when an error is caught — use for external logging */
+  /** Called when an error is caught - use for external logging */
   onError?: (error: Error, info: ErrorInfo) => void;
 }
 

@@ -22,7 +22,7 @@ const COUNTRY_META: Record<string, CountryMeta> = {
         taxAuthority: 'Национална агенция за приходите (НАП)',
         formName: 'Декларація по чл. 50 ЗДДФЛ',
         formCode: 'НАП-ФЛ-2024',
-        portalName: 'НАП — inetdec.nra.bg',
+        portalName: 'НАП - inetdec.nra.bg',
         portalUrl: 'https://inetdec.nra.bg/',
         deadline: '30 квітня наступного року',
         instructions: [
@@ -39,13 +39,13 @@ const COUNTRY_META: Record<string, CountryMeta> = {
         taxAuthority: 'Krajowa Administracja Skarbowa (KAS)',
         formName: 'PIT-37 / PIT-36 / PIT-38',
         formCode: 'KAS-PIT-2024',
-        portalName: 'e-Urząd Skarbowy — podatki.gov.pl',
+        portalName: 'e-Urząd Skarbowy - podatki.gov.pl',
         portalUrl: 'https://e-urzadskarbowy.gov.pl/',
         deadline: '30 квітня наступного року',
         instructions: [
             'Увійдіть на портал e-Urząd Skarbowy через профіль довіреної особи або PESEL.',
             'Дохід від роботи → форма PIT-37; від бізнесу / фрілансу → PIT-36; від інвестицій → PIT-38.',
-            'Портал автоматично завантажує дані від роботодавців — перевірте їх.',
+            'Портал автоматично завантажує дані від роботодавців - перевірте їх.',
             'Додайте іноземні доходи вручну у відповідному додатку PIT/ZG.',
             'Вкажіть вирахування (діти, пенсія IKZE/IKE, пожертви тощо).',
             'Підпишіть декларацію та надішліть онлайн.',
@@ -57,7 +57,7 @@ const COUNTRY_META: Record<string, CountryMeta> = {
         taxAuthority: 'Державна податкова служба України (ДПС)',
         formName: 'Декларація про майновий стан і доходи',
         formCode: 'ДПС-F0100115',
-        portalName: 'Кабінет платника — cabinet.tax.gov.ua',
+        portalName: 'Кабінет платника - cabinet.tax.gov.ua',
         portalUrl: 'https://cabinet.tax.gov.ua/',
         deadline: '1 травня наступного року (або через Дію)',
         instructions: [
@@ -76,15 +76,15 @@ const COUNTRY_META: Record<string, CountryMeta> = {
         taxAuthority: 'Bundeszentralamt für Steuern (BZSt)',
         formName: 'Einkommensteuererklärung',
         formCode: 'ESt 1 A – 2024',
-        portalName: 'ELSTER — elster.de',
+        portalName: 'ELSTER - elster.de',
         portalUrl: 'https://www.elster.de/',
-        deadline: '31 липня наступного року (з консультантом — до 28 лютого через рік)',
+        deadline: '31 липня наступного року (з консультантом - до 28 лютого через рік)',
         instructions: [
             'Зареєструйтесь або увійдіть до ELSTER (потрібна попередня реєстрація поштою).',
             'Оберіть "Einkommensteuererklärung" за відповідний рік.',
-            'Anlage N — дохід від найму (Einkünfte aus nichtselbständiger Arbeit).',
-            'Anlage KAP — доходи від капіталу (дивіденди, відсотки).',
-            'Anlage AUS — закордонні доходи та надбавки.',
+            'Anlage N - дохід від найму (Einkünfte aus nichtselbständiger Arbeit).',
+            'Anlage KAP - доходи від капіталу (дивіденди, відсотки).',
+            'Anlage AUS - закордонні доходи та надбавки.',
             'Перевірте автоматично заповнені дані від роботодавця (Lohnsteuerbescheinigung).',
             'Вкажіть вирахування: профвитрати, інвалідність, пожертви.',
             'Підпишіть та надішліть декларацію.',
@@ -101,7 +101,7 @@ const COUNTRY_META: Record<string, CountryMeta> = {
         deadline: 'Травень–червень (конкретна дата залежить від департаменту)',
         instructions: [
             'Увійдіть на портал impots.gouv.fr з France Connect або особистим паролем.',
-            'Оберіть "Déclarer mes revenus" — дані найманих працівників вже попередньо заповнені.',
+            'Оберіть "Déclarer mes revenus" - дані найманих працівників вже попередньо заповнені.',
             'Перевірте суми в рубриках 1AJ/1BJ (зарплата) та 2DC (дивіденди).',
             'Додайте закордонні доходи у додаток 2047.',
             'Перевірте кількість "parts fiscales" (сімейний коефіцієнт).',
@@ -115,12 +115,12 @@ const COUNTRY_META: Record<string, CountryMeta> = {
         taxAuthority: 'Agencia Estatal de Administración Tributaria (AEAT)',
         formName: 'Declaración del IRPF',
         formCode: 'Modelo 100 – 2024',
-        portalName: 'Agencia Tributaria — sede.agenciatributaria.gob.es',
+        portalName: 'Agencia Tributaria - sede.agenciatributaria.gob.es',
         portalUrl: 'https://sede.agenciatributaria.gob.es/',
         deadline: '30 червня наступного року',
         instructions: [
             'Увійдіть на Renta Web через Cl@ve PIN, DNI-e або сертифікат.',
-            'AEAT підготує "borrador" (чернетку) — перевірте всі дані.',
+            'AEAT підготує "borrador" (чернетку) - перевірте всі дані.',
             'Вкажіть автономну спільноту (comunidad autónoma) для коректного tramo autonómico.',
             'Перевірте доходи від нерухомості, дивідендів та продажу активів.',
             'Заявіть вирахування: іпотека, діти, інвалідність, пожертви.',
@@ -212,9 +212,9 @@ export function buildTaxReportHtml(
             return `<tr>
               <td class="idx">${i + 1}</td>
               <td>${esc(INCOME_LABELS[inc.category] ?? inc.category)}</td>
-              <td class="center">${esc(inc.sourceCountry ?? '—')}</td>
+              <td class="center">${esc(inc.sourceCountry ?? '-')}</td>
               <td class="right mono">${fmt(annual, inc.currency ?? currency)}</td>
-              <td class="right mono">${withheld > 0 ? fmt(withheld, inc.currency ?? currency) : '—'}</td>
+              <td class="right mono">${withheld > 0 ? fmt(withheld, inc.currency ?? currency) : '-'}</td>
             </tr>`;
           }).join('');
 
@@ -233,8 +233,8 @@ export function buildTaxReportHtml(
         ? '<tr><td colspan="5" class="empty-cell">Розбивка недоступна</td></tr>'
         : (calc.breakdown ?? []).map((item, i) => {
             const sectionLabel = SECTION_LABELS[item.section] ?? esc(item.section);
-            const rateStr = typeof item.rate === 'number' ? `${(item.rate * 100).toFixed(2)}%` : '—';
-            const baseStr = typeof item.base === 'number' ? fmt(item.base, item.currency ?? currency) : '—';
+            const rateStr = typeof item.rate === 'number' ? `${(item.rate * 100).toFixed(2)}%` : '-';
+            const baseStr = typeof item.base === 'number' ? fmt(item.base, item.currency ?? currency) : '-';
             const noteStr = item.note ? `<br/><span class="note-text">${esc(item.note)}</span>` : '';
             return `<tr>
               <td class="idx">${i + 1}</td>
@@ -256,7 +256,7 @@ export function buildTaxReportHtml(
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Попередній податковий розрахунок — ${esc(meta.name)} ${profile.taxYear}</title>
+<title>Попередній податковий розрахунок - ${esc(meta.name)} ${profile.taxYear}</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Arial,Helvetica,sans-serif;font-size:12.5px;color:#222;background:#fff;line-height:1.5}
@@ -380,7 +380,7 @@ ol.steps li:last-child{border-bottom:none}
   <div class="res-main">
     <div class="res-label">Орієнтовний податок до сплати</div>
     <div class="res-amount">${esc(hasOverpay ? `+${fmt(da(overpayment), currency)}` : fmt(da(finalTaxDue), currency))}</div>
-    <div class="res-note">${hasOverpay ? 'Переплата — можливе повернення коштів' : isZero ? 'Додатковий податок відсутній' : 'Належить до сплати до бюджету'}</div>
+    <div class="res-note">${hasOverpay ? 'Переплата - можливе повернення коштів' : isZero ? 'Додатковий податок відсутній' : 'Належить до сплати до бюджету'}</div>
   </div>
   <div class="res-table">
     <table>
@@ -478,4 +478,22 @@ export function downloadTaxReport(
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+}
+
+export function printTaxReportAsPdf(
+    profile: TaxProfile,
+    calc: TaxCalculationResult,
+    residence: ResidenceResult,
+    obligations: ObligationResult,
+    currency: string
+): void {
+    const html = buildTaxReportHtml(profile, calc, residence, obligations, currency);
+    const win = window.open('', '_blank');
+    if (!win) return;
+    win.document.write(html);
+    win.document.close();
+    win.addEventListener('load', () => {
+        win.focus();
+        win.print();
+    });
 }

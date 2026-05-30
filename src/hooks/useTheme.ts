@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 
 export type Theme = "light" | "dark";
 
-// Module-level singleton — single source of truth, no Context needed
+// Module-level singleton - single source of truth, no Context needed
 let _theme: Theme = (localStorage.getItem("theme") as Theme) || "dark";
 const _listeners = new Set<(t: Theme) => void>();
 

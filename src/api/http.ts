@@ -23,7 +23,7 @@ export interface ApiOptions {
 
 // ── In-memory access token store ────────────────────────────────────────────
 //
-// The access token lives only in this module's closure — not in localStorage,
+// The access token lives only in this module's closure - not in localStorage,
 // not in sessionStorage, not in any DOM-accessible storage.
 //
 // XSS code running in the page can still read this variable (it runs in the

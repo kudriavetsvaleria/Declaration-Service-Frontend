@@ -2,10 +2,10 @@
  * DTT (Double Taxation Treaty) analysis for Ukrainian citizens in EU countries.
  *
  * Key OECD Model Convention articles implemented:
- *   Art. 4  — Tax Residence tie-breaker
- *   Art. 15 — Dependent personal services (employment income)
- *   Art. 10/11/12 — Dividends / Interest / Royalties withholding limits
- *   Art. 23 — Elimination of double taxation (credit or exemption method)
+ *   Art. 4  - Tax Residence tie-breaker
+ *   Art. 15 - Dependent personal services (employment income)
+ *   Art. 10/11/12 - Dividends / Interest / Royalties withholding limits
+ *   Art. 23 - Elimination of double taxation (credit or exemption method)
  *
  * Practical scenarios covered:
  *   1. Ukrainian resident employed by a local EU employer → taxed in EU
@@ -17,6 +17,11 @@
 
 import { TaxProfile } from '../types';
 import { getTreaty, UkraineTreaty } from './ukraine-eu-treaties';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 export type DttScenario =
     | 'RESIDENT_LOCAL_EMPLOYER'       // >183 days or local employer → pay local tax
@@ -198,8 +203,8 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
             daysInHostCountry: countDaysInCountry(profile, cc),
             art15ExceptionPossible: false,
             incomeAnalysis: [],
-            reasons: [`No DTT data found for Ukraine–${cc}. Please verify manually.`],
-            warnings: ['Treaty data missing. Consult a tax professional.'],
+            reasons: [l(`Даних ДПО для України–${cc} не знайдено. Перевірте вручну.`, `No DTT data found for Ukraine–${cc}. Please verify manually.`)],
+            warnings: [l('Дані договору відсутні. Зверніться до податкового фахівця.', 'Treaty data missing. Consult a tax professional.')],
             requiresProfessionalAdvice: true
         };
     }
@@ -212,27 +217,32 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
     const incomeAnalysis = analyzePassiveIncome(profile, cc, treaty);
     let requiresPro = false;
 
-    reasons.push(`Ukraine–${treaty.hostCountryName} DTT in force since ${treaty.inForceYear}.`);
+    reasons.push(l(`ДПО Україна–${treaty.hostCountryName} чинний з ${treaty.inForceYear} р.`, `Ukraine–${treaty.hostCountryName} DTT in force since ${treaty.inForceYear}.`));
 
     // ── Scenario 1: Temporary Protection ──────────────────────────────────
     if (isTemporaryProtection) {
-        reasons.push('User holds Temporary Protection (EU Directive 2001/55/EC) status.');
-        reasons.push(`Days in ${treaty.hostCountryName}: ${daysInHost}.`);
+        reasons.push(l('Користувач має статус тимчасового захисту (EU Directive 2001/55/EC).', 'User holds Temporary Protection (EU Directive 2001/55/EC) status.'));
+        reasons.push(l(`Днів у ${treaty.hostCountryName}: ${daysInHost}.`, `Days in ${treaty.hostCountryName}: ${daysInHost}.`));
 
         if (daysInHost >= 183) {
-            reasons.push(
+            reasons.push(l(
+                `Фізична присутність ≥183 днів → ймовірно податковий резидент ${treaty.hostCountryName} за внутрішнім законодавством.`,
                 `Physical presence ≥183 days → likely tax resident in ${treaty.hostCountryName} under domestic law.`
-            );
-            reasons.push(
-                'As resident: employment income is taxable in host country. ' +
-                `Ukraine uses ${treaty.ukraineRelieveMethod} method to eliminate double taxation.`
-            );
-            warnings.push(
+            ));
+            reasons.push(l(
+                `Як резидент: трудовий дохід оподатковується в країні перебування. Україна застосовує метод ${treaty.ukraineRelieveMethod} для усунення подвійного оподаткування.`,
+                `As resident: employment income is taxable in host country. Ukraine uses ${treaty.ukraineRelieveMethod} method to eliminate double taxation.`
+            ));
+            warnings.push(l(
+                'Особи під тимчасовим захистом можуть зберігати статус податкового резидента України згідно з українським законодавством ' +
+                '(ст. 14.1.213 ПКУ). Це створює ситуацію подвійного резидентства. ' +
+                'Для визначення остаточного резидентства необхідно застосувати тест центру інтересів (ст. 4 ДПО). ' +
+                'Рекомендується консультація фахівця.',
                 'Temporary Protection holders may retain Ukrainian tax residency under Ukrainian domestic law ' +
                 '(Art. 14.1.213 of the Tax Code of Ukraine). This creates a dual-residency situation. ' +
                 'The DTT tie-breaker rules (Art. 4) must be applied to determine final residency. ' +
                 'Professional advice is strongly recommended.'
-            );
+            ));
             requiresPro = true;
 
             return {
@@ -252,36 +262,38 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
                 requiresProfessionalAdvice: requiresPro
             };
         } else {
-            reasons.push(
-                `Physical presence <183 days. Residency in ${treaty.hostCountryName} uncertain. ` +
-                'Check center of vital interests test.'
-            );
-            warnings.push(
+            reasons.push(l(
+                `Фізична присутність <183 днів. Резидентство у ${treaty.hostCountryName} невизначено. Перевірте тест центру інтересів.`,
+                `Physical presence <183 days. Residency in ${treaty.hostCountryName} uncertain. Check center of vital interests test.`
+            ));
+            warnings.push(l(
+                'Особи під тимчасовим захистом з менш ніж 183 днями перебування можуть не визнаватися резидентами, зберігаючи українське резидентство. ' +
+                'Дохід від роботи у країні перебування все одно оподатковується там (ст. 15).',
                 'Temporary Protection holders with <183 days in the host country may still be ' +
                 'considered non-resident there, retaining Ukrainian tax residency. ' +
                 'Income from work performed in the host country is still taxable there (Art. 15).'
-            );
+            ));
             requiresPro = true;
         }
     }
 
     // ── Scenario 2: Passive income only ───────────────────────────────────
     if (onlyPassive && !employmentFromHost) {
-        reasons.push(
+        reasons.push(l(
+            `Усі доходи з ${treaty.hostCountryName} є пасивними (дивіденди/відсотки/роялті).`,
             `All income from ${treaty.hostCountryName} is passive (dividends/interest/royalties).`
-        );
+        ));
         for (const ia of incomeAnalysis) {
             if (ia.potentialOverwithholding) {
-                reasons.push(
-                    `${ia.category}: domestic rate ${((ia.domesticWithholdingRate ?? 0) * 100).toFixed(0)}% ` +
-                    `exceeds treaty limit ${((ia.treatyWithholdingRate ?? 0) * 100).toFixed(0)}%. ` +
-                    'You may claim a refund of the excess withholding tax.'
-                );
+                reasons.push(l(
+                    `${ia.category}: внутрішня ставка ${((ia.domesticWithholdingRate ?? 0) * 100).toFixed(0)}% перевищує ліміт ДПО ${((ia.treatyWithholdingRate ?? 0) * 100).toFixed(0)}%. Можливе повернення надміру утриманого податку.`,
+                    `${ia.category}: domestic rate ${((ia.domesticWithholdingRate ?? 0) * 100).toFixed(0)}% exceeds treaty limit ${((ia.treatyWithholdingRate ?? 0) * 100).toFixed(0)}%. You may claim a refund of the excess withholding tax.`
+                ));
             } else {
-                reasons.push(
-                    `${ia.category}: treaty withholding limit ${((ia.treatyWithholdingRate ?? 0) * 100).toFixed(0)}% ` +
-                    'applies; domestic rate is already within treaty limits.'
-                );
+                reasons.push(l(
+                    `${ia.category}: ліміт утримання за ДПО ${((ia.treatyWithholdingRate ?? 0) * 100).toFixed(0)}% застосовується; внутрішня ставка не перевищує ліміт.`,
+                    `${ia.category}: treaty withholding limit ${((ia.treatyWithholdingRate ?? 0) * 100).toFixed(0)}% applies; domestic rate is already within treaty limits.`
+                ));
             }
         }
 
@@ -303,27 +315,39 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
 
     // ── Scenario 3: Art. 15 employment income analysis ────────────────────
     if (employmentFromHost || localEmployer) {
-        reasons.push(`Employment income / local employer detected in ${treaty.hostCountryName}.`);
-        reasons.push(`Days in ${treaty.hostCountryName}: ${daysInHost}.`);
+        reasons.push(l(
+            `Дохід від зайнятості / місцевий роботодавець виявлені в ${treaty.hostCountryName}.`,
+            `Employment income / local employer detected in ${treaty.hostCountryName}.`
+        ));
+        reasons.push(l(
+            `Днів у ${treaty.hostCountryName}: ${daysInHost}.`,
+            `Days in ${treaty.hostCountryName}: ${daysInHost}.`
+        ));
 
         if (localEmployer) {
             // Art. 15 para 1: when employer is resident in source country,
-            // the 183-day exception (para 2) does NOT apply — source country can always tax.
-            reasons.push(
+            // the 183-day exception (para 2) does NOT apply - source country can always tax.
+            reasons.push(l(
+                `Роботодавець є резидентом ${treaty.hostCountryName} → виняток ст. 15 п. 2 ` +
+                'НЕ застосовується. Дохід від зайнятості оподатковується в країні перебування незалежно від кількості днів.',
                 `Employer is resident in ${treaty.hostCountryName} → Art. 15 para 2 exception ` +
                 'does NOT apply. Employment income is taxable in the host country regardless of days spent.'
-            );
+            ));
 
             const outcome: DttTaxOutcome = treaty.ukraineRelieveMethod === 'EXEMPTION'
                 ? 'PAY_HOST_COUNTRY_ONLY'
                 : 'PAY_HOST_COUNTRY_CREDIT_UA';
 
-            reasons.push(
+            reasons.push(l(
+                `Україна застосовує метод ${treaty.ukraineRelieveMethod}: ` +
+                (treaty.ukraineRelieveMethod === 'EXEMPTION'
+                    ? `дохід, оподаткований у ${treaty.hostCountryName}, звільняється від українського податку.`
+                    : `податок, сплачений у ${treaty.hostCountryName}, може бути зарахований проти українського податкового зобов'язання.`),
                 `Ukraine uses ${treaty.ukraineRelieveMethod} method: ` +
                 (treaty.ukraineRelieveMethod === 'EXEMPTION'
                     ? `income taxed in ${treaty.hostCountryName} is exempt from Ukrainian tax.`
                     : `tax paid in ${treaty.hostCountryName} can be credited against Ukrainian tax liability.`)
-            );
+            ));
 
             return {
                 hostCountry: cc,
@@ -341,7 +365,7 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
             };
         }
 
-        // No local employer — check Art. 15 para 2 exception
+        // No local employer - check Art. 15 para 2 exception
         // Exception applies when ALL three conditions are met:
         //   (a) <183 days in source country in any 12-month period
         //   (b) remuneration paid by employer NOT resident in source country
@@ -350,15 +374,20 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
         const art15Possible = daysInHost < 183 && !localEmployer;
 
         if (art15Possible) {
-            reasons.push(
+            reasons.push(l(
+                `Днів у ${treaty.hostCountryName} < 183, і роботодавець не є там резидентом. ` +
+                'Виняток ст. 15 п. 2 може застосовуватись: дохід від зайнятості оподатковується ЛИШЕ в Україні.',
                 `Days in ${treaty.hostCountryName} < 183 and employer is not resident there. ` +
                 'Art. 15 para 2 exception may apply: employment income taxable ONLY in Ukraine.'
-            );
-            warnings.push(
+            ));
+            warnings.push(l(
+                'Виняток ст. 15 п. 2 також вимагає, щоб витрати на винагороду НЕ несло ' +
+                `постійне представництво роботодавця в ${treaty.hostCountryName}. ` +
+                'Уточніть це у свого роботодавця, перш ніж дійти висновку про відсутність місцевого податку.',
                 'Art. 15 para 2 exception requires also that the cost of remuneration is NOT borne by ' +
                 `a permanent establishment of the employer in ${treaty.hostCountryName}. ` +
                 'Verify this with your employer before concluding no local tax is due.'
-            );
+            ));
 
             return {
                 hostCountry: cc,
@@ -377,13 +406,16 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
         }
 
         // >183 days, no local employer
-        reasons.push(
+        reasons.push(l(
+            `Днів у ${treaty.hostCountryName} ≥ 183. ` +
+            `Ймовірно, ви є податковим резидентом ${treaty.hostCountryName} → дохід від зайнятості оподатковується там.`,
             `Days in ${treaty.hostCountryName} ≥ 183. ` +
             `Likely tax resident in ${treaty.hostCountryName} → employment income taxable there.`
-        );
-        reasons.push(
+        ));
+        reasons.push(l(
+            `Україна застосовує метод ${treaty.ukraineRelieveMethod} для усунення подвійного оподаткування.`,
             `Ukraine uses ${treaty.ukraineRelieveMethod} method for relief.`
-        );
+        ));
 
         return {
             hostCountry: cc,
@@ -404,7 +436,10 @@ export function analyzeDTT(profile: TaxProfile, hostCountry: string): DttResult 
     }
 
     // ── Fallback ───────────────────────────────────────────────────────────
-    warnings.push('Unable to determine a specific DTT scenario. Please review income data.');
+    warnings.push(l(
+        'Неможливо визначити конкретний сценарій ДПО. Будь ласка, перегляньте дані про доходи.',
+        'Unable to determine a specific DTT scenario. Please review income data.'
+    ));
     return {
         hostCountry: cc,
         treaty,

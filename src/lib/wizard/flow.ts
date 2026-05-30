@@ -54,7 +54,7 @@ export const WIZARD_GROUPS = [
     {
         id: 'income',
         title: 'Income',
-        steps: ['income_intro', 'income_list', 'assets_ukraine', 'social_insurance', 'financial_assistance'] as StepId[]
+        steps: ['income_list', 'assets_ukraine', 'social_insurance', 'financial_assistance'] as StepId[]
     },
     {
         id: 'deductions',
@@ -88,8 +88,7 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'residence_vital_interests': { id: 'residence_vital_interests', title: 'Vital Interests' },
     'tax_class': { id: 'tax_class', title: 'Tax Class' },
     'tax_regime': { id: 'tax_regime', title: 'Tax Regime' },
-    'income_intro': { id: 'income_intro', title: 'Income Sources' },
-    'income_list': { id: 'income_list', title: 'Manage Income' },
+    'income_list': { id: 'income_list', title: 'Income Sources' },
     'assets_ukraine': { id: 'assets_ukraine', title: 'Foreign Assets Context' },
     'social_insurance': { id: 'social_insurance', title: 'Social Insurance' },
     'financial_assistance': { id: 'financial_assistance', title: 'Benefits and Assistance' },
@@ -121,17 +120,19 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
 export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
     switch (stepId) {
         case 'residence_country':
-            // Country must be selected (or pending — applied on "Далі" in WizardShell)
+            // Country must be selected (or pending - applied on "Далі" in WizardShell)
             return (profile.residencePeriods.length > 0 && !!profile.residencePeriods[0]?.country)
                 || !!profile.pendingResidenceCountry;
-        case 'income_intro':
-            if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
-            if (!isPlFilingModeCompatible(profile)) return false;
-            return profile.incomes.length > 0 && profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category));
         case 'income_list':
             if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
             if (!isPlFilingModeCompatible(profile)) return false;
             if (!profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category))) return false;
+            // Self-employed / FOP users declare income via dedicated fields, not income_list.
+            // Consider the step "valid" (passable) if self-employed revenue is provided.
+            if (
+                (profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE' && (profile.selfEmployedRevenue ?? 0) > 0) ||
+                (profile.entrepreneurStatus === 'FOP' && (profile.fopAnnualRevenue ?? 0) > 0)
+            ) return true;
             return profile.incomes.length > 0 && profile.incomes.some(i => !!i.grossAmount && i.grossAmount > 0);
         
         default:
@@ -234,7 +235,7 @@ export function getTreeNodes(currentStep: StepId, profile: TaxProfile, visitedSt
         const relevant = isStepRelevant(stepId, profile);
         const visited = visitedSet.has(stepId);
 
-        // Hide irrelevant steps entirely — even if previously visited.
+        // Hide irrelevant steps entirely - even if previously visited.
         if (!relevant) return;
 
         const isAhead = visited && currentIndex >= 0 && index > currentIndex;

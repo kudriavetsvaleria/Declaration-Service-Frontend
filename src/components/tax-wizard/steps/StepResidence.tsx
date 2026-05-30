@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { StepProps } from '@/lib/wizard/types';
 import { Plus, Trash2, Check, Info, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,14 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         label: t(`countryNames.${code}`) || getCountryName(code),
         flag: COUNTRY_FLAGS[code] || '🌍',
     }));
+
+    // Auto-select the country as default for vital interests step
+    useEffect(() => {
+        if (stepId === 'residence_vital_interests' && !profile.centerOfVitalInterests) {
+            const defaultCountry = profile.residencePeriods[0]?.country || 'BG';
+            setProfile(p => ({ ...p, centerOfVitalInterests: defaultCountry }));
+        }
+    }, [stepId]);
 
     const updateDateYear = (dateValue: string, year: number): string => {
         if (!dateValue || !dateValue.includes('-')) {
@@ -114,7 +122,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                     </p>
                 </div>
 
-                {/* Inline confirmation — only when user already filled subsequent steps */}
+                {/* Inline confirmation - only when user already filled subsequent steps */}
                 {pendingCountry && (
                     <div className="animate-in fade-in slide-in-from-top-1 flex items-start gap-3 rounded-lg bg-muted/60 px-4 py-3 text-sm">
                         <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-amber-400" />
@@ -279,8 +287,8 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                 value: year,
                 label: String(year),
                 desc: i === 0
-                    ? (t('wizard.residence_year.current') || 'Поточний податковий рік')
-                    : (t('wizard.residence_year.previous') || 'Попередній рік')
+                    ? (t('wizard.residence_year.current') || 'Поточний податковий рік (дедлайн: квітень {nextYear})').replace('{nextYear}', String(year + 1))
+                    : (t('wizard.residence_year.previous') || 'Попередній рік (прострочена подача)')
             };
         });
 
@@ -467,6 +475,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
     if (stepId === 'residence_vital_interests') {
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
         const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
+
         
         return (
             <div className="space-y-6 animate-in fade-in">
@@ -485,7 +494,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                         </Tooltip>
                     </h3>
                     <p className="text-muted-foreground">
-                        {t('wizard.vital_interests.subtitle') || `Де був ваш центр життєвих інтересів у ${profile.taxYear}?`}
+                        {(t('wizard.vital_interests.subtitle') || `Де був ваш центр життєвих інтересів у {year} (сім'я, дім)?`).replace('{year}', String(profile.taxYear))}
                     </p>
                 </div>
 
@@ -493,7 +502,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                     {[
                         { value: countryCode, label: countryName },
                         { value: 'ABROAD', label: t('wizard.vital_interests.abroad') || 'За кордоном' },
-                        { value: 'UNCERTAIN', label: t('wizard.vital_interests.uncertain') || 'Невизначено / Інше' },
+                        { value: 'UNCERTAIN', label: t('wizard.vital_interests.uncertain') || 'Важко визначити' },
                     ].map(option => {
                         const isSelected = profile.centerOfVitalInterests === option.value;
                         return (

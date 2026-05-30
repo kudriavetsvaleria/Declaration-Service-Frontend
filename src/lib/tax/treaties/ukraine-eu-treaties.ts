@@ -8,7 +8,7 @@
  * relieveMethod describes how the RESIDENCE country eliminates double taxation:
  *   - CREDIT: resident can deduct foreign tax paid from domestic tax liability
  *   - EXEMPTION: resident's foreign-source income is exempt from domestic tax
- *     (often "exemption with progression" — income is excluded but raises the rate on remaining income)
+ *     (often "exemption with progression" - income is excluded but raises the rate on remaining income)
  */
 
 export type TreatyReliefMethod = 'CREDIT' | 'EXEMPTION' | 'NONE';
@@ -252,7 +252,7 @@ export const UKRAINE_EU_TREATIES: Record<string, UkraineTreaty> = {
         interestWithholdingRate: 10,
         royaltiesWithholdingRate: 10,
         employmentTaxedAtSource: true,
-        notes: 'Both countries use exemption method — one of the few Ukraine treaties with mutual exemption.'
+        notes: 'Both countries use exemption method - one of the few Ukraine treaties with mutual exemption.'
     },
     LV: {
         hostCountry: 'LV',

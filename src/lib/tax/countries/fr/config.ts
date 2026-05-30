@@ -8,7 +8,7 @@ export const FR_TAX_CONFIG = {
         loansDeclarable: 5000
     },
     progressiveBrackets: [
-        // 2025 brackets (for 2024 income), indexed +1.8% vs 2023 — Loi de finances 2025.
+        // 2025 brackets (for 2024 income), indexed +1.8% vs 2023 - Loi de finances 2025.
         { from: 0,      to: 11497,  rate: 0.0 },
         { from: 11497,  to: 29315,  rate: 0.11 },
         { from: 29315,  to: 83823,  rate: 0.30 },

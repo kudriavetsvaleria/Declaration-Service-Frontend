@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { setCurrentLanguage } from '@/i18n/currentLanguage';
 import { useTheme } from '@/hooks/useTheme';
 import { StepProps, StepId } from '@/lib/wizard/types';
 import { Badge } from '@/components/ui/badge';
@@ -11,26 +12,12 @@ import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, M
 import { calculateTax as calculateTaxBackend } from '@/api/declarations';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
-import { downloadBulgariaDeclarationDraft } from '@/lib/tax/exports/bgDeclarationDraft';
-import { downloadTaxReport } from '@/lib/tax/exports/taxReportExport';
+import { downloadTaxReport, printTaxReportAsPdf } from '@/lib/tax/exports/taxReportExport';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
 // ─── Static label maps ────────────────────────────────────────────────────────
-
-function getFilingRecommendationText(verdict: string): string {
-    if (verdict === 'MUST_FILE') {
-        return 'Потрібно подати декларацію. Підстава: правила країни у вашому сценарії прямо вимагають подання.';
-    }
-    if (verdict === 'LIKELY_MUST_FILE') {
-        return 'Ймовірно потрібно подати декларацію. Рекомендується подання або уточнення з податковим консультантом.';
-    }
-    if (verdict === 'LIKELY_NO_FILE') {
-        return 'Ймовірно подавати декларацію не потрібно. Зазвичай це буває при відсутності місцевого доходу або повному утриманні податку роботодавцем.';
-    }
-    return 'Недостатньо даних для однозначного висновку. Перевірте кроки анкети або додайте відсутні дані.';
-}
 
 const INCOME_CATEGORY_LABELS: Record<string, { uk: string; en: string }> = {
     EMPLOYMENT:    { uk: 'Зайнятість',        en: 'Employment' },
@@ -59,32 +46,21 @@ const SECTION_LABELS: Record<string, { uk: string; en: string }> = {
 
 // ─── Verdict / confidence badge helpers ───────────────────────────────────────
 
-function verdictLabel(verdict: string): string {
-    if (verdict === 'MUST_FILE')        return 'Потрібно подати';
-    if (verdict === 'LIKELY_MUST_FILE') return 'Ймовірно треба подати';
-    if (verdict === 'LIKELY_NO_FILE')   return 'Подавати не потрібно';
-    return 'Невизначено';
-}
-
-function residenceLabel(status: string): string {
-    if (status === 'RESIDENT')     return 'Резидент';
-    if (status === 'NON_RESIDENT') return 'Нерезидент';
-    return 'Невизначено';
-}
-
-function confidenceLabel(level: string): string {
-    if (level === 'HIGH')   return 'Впевненість: висока';
-    if (level === 'MEDIUM') return 'Впевненість: середня';
-    if (level === 'LOW')    return 'Впевненість: низька';
-    return level;
-}
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     const { t, language } = useLanguage();
     const { theme } = useTheme();
     const isDark = theme === 'dark';
+
+    const verdictLabel = (verdict: string) =>
+        t(`wizard.summary.verdict.${verdict}`) || verdict;
+    const residenceLabel = (status: string) =>
+        t(`wizard.summary.status.${status}`) || status;
+    const confidenceLabel = (level: string) =>
+        t(`wizard.summary.confidence.${level}`) || level;
+    const getFilingRecommendationText = (verdict: string) =>
+        t(`wizard.summary.filingRecommendation.${verdict}`) || verdict;
 
     const translateCategory = (cat: string): string => {
         const entry = INCOME_CATEGORY_LABELS[cat];
@@ -108,6 +84,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     const [backendError, setBackendError] = useState<string | null>(null);
 
     useEffect(() => {
+        setCurrentLanguage(language); // sync singleton before calc so l() uses current lang
         const facts = deriveFacts(profile);
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
         const taxSystem = getCountryTaxSystem(countryCode);
@@ -117,7 +94,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
         setObligations(taxSystem.determineObligations(profile, facts, res));
         setCalc(taxSystem.calculateTax(profile));
         setCurrency(displayCurrency);
-    }, [profile]);
+    }, [profile, language]);
 
     if (!residence || !obligations || !calc) {
         return <div className="p-8 text-center text-muted-foreground">{t('common.loading') || 'Підготовка даних...'}</div>;
@@ -143,6 +120,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     };
 
     const runCalculation = async () => {
+        setCurrentLanguage(language);
         setIsCalculating(true);
         setUsingLocalFallback(false);
         setBackendError(null);
@@ -167,13 +145,20 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     // ── Pre-calculation validation ─────────────────────────────────────────────
     type ValidationIssue = { stepId: StepId; label: string; description: string };
     const validationIssues: ValidationIssue[] = [];
-    if (profile.incomes.length === 0) {
+
+    // Self-employed/FOP users declare income via selfEmployedRevenue / fopAnnualRevenue
+    // instead of the income_list step — so skip the income_list validation for them.
+    const hasSelfEmployedIncome =
+        (profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE' && (profile.selfEmployedRevenue ?? 0) > 0) ||
+        (profile.entrepreneurStatus === 'FOP' && (profile.fopAnnualRevenue ?? 0) > 0);
+
+    if (!hasSelfEmployedIncome && profile.incomes.length === 0) {
         validationIssues.push({
-            stepId: 'income_intro',
+            stepId: 'income_list',
             label: t('wizard.summary.validation.incomeSourceLabel') || 'Income Sources',
             description: t('wizard.summary.validation.incomeSourceDesc') || 'Select at least one income source to declare',
         });
-    } else if (profile.incomes.every(i => !i.grossAmount || i.grossAmount === 0)) {
+    } else if (!hasSelfEmployedIncome && profile.incomes.every(i => !i.grossAmount || i.grossAmount === 0)) {
         validationIssues.push({
             stepId: 'income_list',
             label: t('wizard.summary.validation.incomeAmountLabel') || 'Income Amounts',
@@ -188,32 +173,30 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     // ── Skipped deductions hints ───────────────────────────────────────────────
     type DeductionHint = { stepId: StepId; label: string; description: string };
     const skippedHints: DeductionHint[] = [];
-    const uk = language === 'uk';
-
     if (countryCode === 'BG') {
         if (profile.deductions.children.length === 0)
-            skippedHints.push({ stepId: 'deductions_children', label: uk ? 'Пільга на дітей' : 'Children Deduction', description: uk ? 'До 18 000 BGN вирахування за дітей до 18 років' : 'Up to 18,000 BGN for children under 18' });
+            skippedHints.push({ stepId: 'deductions_children', label: t('wizard.summary.hints.bgChildrenLabel'), description: t('wizard.summary.hints.bgChildrenDesc') });
         if (!profile.deductions.hasDisability)
-            skippedHints.push({ stepId: 'deductions_disability', label: uk ? 'Пільга з інвалідності' : 'Disability Deduction', description: uk ? '7 920 BGN при ступені інвалідності 50%+' : '7,920 BGN for 50%+ disability' });
+            skippedHints.push({ stepId: 'deductions_disability', label: t('wizard.summary.hints.bgDisabilityLabel'), description: t('wizard.summary.hints.bgDisabilityDesc') });
         if (!profile.deductions.mortgageInterest.hasMortgage)
-            skippedHints.push({ stepId: 'deductions_mortgage', label: uk ? 'Іпотечні відсотки' : 'Mortgage Interest', description: uk ? 'Вирахування відсотків для молодих сімей до 35 р.' : 'Interest deduction for young families under 35' });
+            skippedHints.push({ stepId: 'deductions_mortgage', label: t('wizard.summary.hints.bgMortgageLabel'), description: t('wizard.summary.hints.bgMortgageDesc') });
         if (!profile.deductions.education.hasEducationExpenses)
-            skippedHints.push({ stepId: 'deductions_education', label: uk ? 'Витрати на навчання' : 'Education Expenses', description: uk ? 'До 5 000 BGN за витрати на освіту' : 'Up to 5,000 BGN for education expenses' });
+            skippedHints.push({ stepId: 'deductions_education', label: t('wizard.summary.hints.bgEducationLabel'), description: t('wizard.summary.hints.bgEducationDesc') });
         if (profile.deductions.voluntaryContributions.pension === 0 && profile.deductions.voluntaryContributions.health === 0)
-            skippedHints.push({ stepId: 'deductions_voluntary', label: uk ? 'Добровільні внески' : 'Voluntary Contributions', description: uk ? 'Пенсійні та медичні внески зменшують базу оподаткування' : 'Voluntary pension & health contributions reduce taxable base' });
+            skippedHints.push({ stepId: 'deductions_voluntary', label: t('wizard.summary.hints.bgVoluntaryLabel'), description: t('wizard.summary.hints.bgVoluntaryDesc') });
         if (profile.deductions.donations.length === 0)
-            skippedHints.push({ stepId: 'deductions_donations', label: uk ? 'Благодійні пожертви' : 'Charitable Donations', description: uk ? 'До 5% від доходу за пожертви на публічні організації' : 'Up to 5% of income for charitable donations' });
+            skippedHints.push({ stepId: 'deductions_donations', label: t('wizard.summary.hints.bgDonationsLabel'), description: t('wizard.summary.hints.bgDonationsDesc') });
         if (!profile.deductions.homeRenovation.hasRenovation)
-            skippedHints.push({ stepId: 'deductions_renovation', label: uk ? 'Ремонт житла' : 'Home Renovation', description: uk ? 'До 2 000 BGN за ремонт основного місця проживання' : 'Up to 2,000 BGN for primary residence renovation' });
+            skippedHints.push({ stepId: 'deductions_renovation', label: t('wizard.summary.hints.bgRenovationLabel'), description: t('wizard.summary.hints.bgRenovationDesc') });
     } else if (countryCode === 'PL') {
         if (profile.deductions.children.length === 0)
-            skippedHints.push({ stepId: 'deductions_children', label: uk ? 'Пільга на дітей' : 'Children Deduction', description: uk ? 'До 2 700 PLN на кожну дитину' : 'Up to 2,700 PLN per child' });
+            skippedHints.push({ stepId: 'deductions_children', label: t('wizard.summary.hints.plChildrenLabel'), description: t('wizard.summary.hints.plChildrenDesc') });
         if (!profile.deductions.hasDisability)
-            skippedHints.push({ stepId: 'deductions_disability', label: uk ? 'Пільга з інвалідності' : 'Disability Deduction', description: uk ? '1 000–2 000 PLN при ступені інвалідності 50%+' : '1,000–2,000 PLN for 50%+ disability' });
+            skippedHints.push({ stepId: 'deductions_disability', label: t('wizard.summary.hints.plDisabilityLabel'), description: t('wizard.summary.hints.plDisabilityDesc') });
         if (!profile.deductions.medical?.hasMedicalExpenses)
-            skippedHints.push({ stepId: 'deductions_medical', label: uk ? 'Медичні витрати' : 'Medical Expenses', description: uk ? 'До 7 500 PLN на рік за медичні витрати' : 'Up to 7,500 PLN per year for medical expenses' });
+            skippedHints.push({ stepId: 'deductions_medical', label: t('wizard.summary.hints.plMedicalLabel'), description: t('wizard.summary.hints.plMedicalDesc') });
         if (!profile.deductions.pension?.hasPensionContributions)
-            skippedHints.push({ stepId: 'deductions_pension', label: uk ? 'Внески IKZE/IKE' : 'IKZE/IKE Contributions', description: uk ? 'До 8 000 PLN (IKZE) та 12 000 PLN (IKE) у пенсійні фонди' : 'Up to 8,000 PLN (IKZE) / 12,000 PLN (IKE) pension funds' });
+            skippedHints.push({ stepId: 'deductions_pension', label: t('wizard.summary.hints.plPensionLabel'), description: t('wizard.summary.hints.plPensionDesc') });
     }
     const regimeLabel = profile.taxRegime === 'FLAT_RATE'
         ? '19%'
@@ -243,7 +226,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                     {profile.residencePeriods.map((p, i) => (
                         <div key={i} className="flex justify-between">
                             <span>{t(`countryNames.${p.country}`) || (() => { try { return getCountryTaxSystem(p.country).countryName; } catch { return p.country; } })()}:</span>
-                            <span className="font-mono text-foreground">{p.start} — {p.end}</span>
+                            <span className="font-mono text-foreground">{p.start} - {p.end}</span>
                         </div>
                     ))}
                 </div>
@@ -257,38 +240,32 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                         {t('common.edit') || 'Редагувати'}
                     </Button>
                 </div>
-                <div className="overflow-x-auto">
-                <Table>
-                    <TableBody>
-                        {profile.incomes.length === 0 ? (
-                            <TableRow>
-                                <TableCell className="text-center text-muted-foreground py-4">{t('wizard.summary.noIncome') || 'Дохід не задекларовано.'}</TableCell>
-                            </TableRow>
-                        ) : profile.incomes.map((inc, i) => (
-                            <TableRow key={i} className="hover:bg-transparent">
-                                <TableCell className="py-2 text-sm text-muted-foreground">{translateCategory(inc.category)}</TableCell>
-                                <TableCell className="py-2 text-sm text-muted-foreground">{inc.sourceCountry}</TableCell>
-                                <TableCell className="py-2 text-sm text-right font-mono text-foreground font-medium">
-                                    {(() => {
-                                        const period = inc.period || 'YEAR';
-                                        const months = period === 'MONTH' ? Math.min(12, Math.max(1, inc.monthsActive || 12)) : 1;
-                                        const annualAmount = (inc.grossAmount || 0) * months;
-                                        return (
-                                            <div>
-                                                <div>{annualAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} {inc.currency}</div>
-                                                {period === 'MONTH' && (
-                                                    <div className="text-[11px] text-muted-foreground font-normal">
-                                                        {(inc.grossAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} × {months} {t('wizard.income.period.month') || 'міс.'}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })()}
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
+                <div className="divide-y divide-border/40">
+                    {profile.incomes.length === 0 ? (
+                        <p className="text-center text-muted-foreground py-4 text-sm">{t('wizard.summary.noIncome') || 'Дохід не задекларовано.'}</p>
+                    ) : profile.incomes.map((inc, i) => {
+                        const period = inc.period || 'YEAR';
+                        const months = period === 'MONTH' ? Math.min(12, Math.max(1, inc.monthsActive || 12)) : 1;
+                        const annualAmount = (inc.grossAmount || 0) * months;
+                        return (
+                            <div key={i} className="flex items-center justify-between px-4 py-2.5 gap-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span className="text-sm text-foreground font-medium">{translateCategory(inc.category)}</span>
+                                    <span className="text-xs text-muted-foreground bg-muted/50 px-1.5 py-0.5 rounded font-mono">{inc.sourceCountry}</span>
+                                </div>
+                                <div className="text-right shrink-0">
+                                    <div className="text-sm font-mono font-semibold text-foreground">
+                                        {annualAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} <span className="text-xs font-normal text-muted-foreground">{inc.currency}</span>
+                                    </div>
+                                    {period === 'MONTH' && (
+                                        <div className="text-[11px] text-muted-foreground font-normal">
+                                            {(inc.grossAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })} × {months} {t('wizard.income.period.month') || 'міс.'}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
         </div>
@@ -318,12 +295,10 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                 <Info className="w-4 h-4 text-blue-400 shrink-0" />
                                 <div>
                                     <p className="text-sm font-semibold text-blue-500 dark:text-blue-400">
-                                        {uk ? 'Можливі пільги не заповнено' : 'Potential deductions not filled in'}
+                                        {t('wizard.summary.skippedDeductionsTitle')}
                                     </p>
                                     <p className="text-xs text-blue-500/70 dark:text-blue-400/70 mt-0.5">
-                                        {uk
-                                            ? 'Якщо маєте право — поверніться та заповніть, щоб зменшити суму податку.'
-                                            : 'If you qualify — go back and fill them in to reduce your tax liability.'}
+                                        {t('wizard.summary.skippedDeductionsSubtitle')}
                                     </p>
                                 </div>
                             </div>
@@ -340,7 +315,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                             className="shrink-0 h-7 text-xs text-blue-500 dark:text-blue-400 hover:text-blue-600 hover:bg-blue-500/10"
                                             onClick={() => onJump && onJump(hint.stepId)}
                                         >
-                                            {uk ? 'Заповнити' : 'Fill in'}
+                                            {t('wizard.summary.fillIn')}
                                             <ChevronRight className="w-3 h-3 ml-1" />
                                         </Button>
                                     </div>
@@ -389,7 +364,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             </div>
                         )}
 
-                        {/* Confirmation note — only shown when valid */}
+                        {/* Confirmation note - only shown when valid */}
                         {canCalculate && (
                             <div className="flex items-start gap-3 p-4 bg-muted/30 border rounded-md text-sm text-muted-foreground max-w-lg">
                                 <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-muted-foreground/60" />
@@ -446,7 +421,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             </div>
                             {normalizedOverpayment > 0 ? (
                                 <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
-                                    {t('wizard.summary.taxOverpayment') || 'Переплата — можливе повернення від органу'}
+                                    {t('wizard.summary.taxOverpayment') || 'Переплата - можливе повернення від органу'}
                                 </p>
                             ) : normalizedFinalTaxDue === 0 ? (
                                 <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
@@ -454,7 +429,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                 </p>
                             ) : calc.taxPaidBGN > 0 && normalizedFinalTaxDue > 0 ? (
                                 <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
-                                    {language === 'uk' ? 'До самостійної оплати за декларацією' : 'Remaining to pay via declaration'}
+                                    {t('wizard.summary.remainingToPay')}
                                 </p>
                             ) : calc.earlyFilingDiscount > 0 ? (
                                 <p className="text-xs mt-1" style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.50)' }}>
@@ -468,12 +443,12 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                  style={{ borderTop: isDark ? '1px solid rgb(51,65,85)' : '1px solid rgba(37,99,235,0.15)' }}>
                                 <div className="flex justify-between items-center text-xs"
                                      style={{ color: isDark ? '#94a3b8' : 'rgba(15,23,42,0.55)' }}>
-                                    <span>{language === 'uk' ? 'Загальна сума податків' : 'Total tax calculated'}</span>
+                                    <span>{t('wizard.summary.totalTaxCalculated')}</span>
                                     <span className="font-mono">{formatAmount(displayAmount(calc.estimatedTaxBGN))} {currency}</span>
                                 </div>
                                 <div className="flex justify-between items-center text-xs"
                                      style={{ color: isDark ? '#4ade80' : '#16a34a' }}>
-                                    <span>{language === 'uk' ? 'Вже утримано / сплачено' : 'Already withheld / paid'}</span>
+                                    <span>{t('wizard.summary.alreadyWithheld')}</span>
                                     <span className="font-mono">−{formatAmount(displayAmount(calc.taxPaidBGN))} {currency}</span>
                                 </div>
                             </div>
@@ -489,7 +464,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                 <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                     <TrendingDown className="w-4 h-4 text-muted-foreground" />
-                                    {language === 'uk' ? 'Деталі розрахунку' : 'Calculation Details'}
+                                    {t('wizard.summary.calcDetails')}
                                 </span>
                             </AccordionTrigger>
                             <AccordionContent className="px-4 pb-5 pt-2">
@@ -501,7 +476,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                             <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
                                             <div className="flex-1 space-y-1.5">
                                                 <p className="font-semibold text-amber-300 text-xs">
-                                                    {t('wizard.summary.localFallbackTitle') || 'Локальний розрахунок — сервер недоступний'}
+                                                    {t('wizard.summary.localFallbackTitle') || 'Локальний розрахунок - сервер недоступний'}
                                                 </p>
                                                 <p className="text-amber-400/80 text-xs">
                                                     {t('wizard.summary.localFallback') || 'Результати розраховані локально і можуть відрізнятися від офіційного серверного розрахунку.'}
@@ -521,209 +496,136 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                     </div>
                                 )}
 
-                                {/* Total gross income */}
-                                <div className="mb-4 pb-4 border-b border-border/50">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                        {t('wizard.summary.incomeSummary') || 'Підсумок доходу'}
-                                    </p>
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-sm text-muted-foreground inline-flex items-center gap-1.5">
-                                            {t('wizard.summary.totalGrossIncome') || 'Загальний брутто-дохід'}
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <button type="button" className="text-muted-foreground/50 hover:text-muted-foreground" aria-label="info">
-                                                        <Info className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </TooltipTrigger>
-                                                <TooltipContent className="max-w-xs text-xs leading-relaxed">
-                                                    {t('wizard.summary.totalGrossIncomeHelp') || 'Сумарний річний дохід до податків. Місячні суми перемножені на кількість місяців.'}
-                                                </TooltipContent>
-                                            </Tooltip>
-                                        </span>
-                                        <span className="font-mono font-semibold text-foreground">
-                                            {formatAmount(displayAmount(calc.totalIncomeBGN))} <span className="text-xs text-muted-foreground font-normal">{currency}</span>
-                                        </span>
-                                    </div>
-                                    {Object.keys(calc.currencyBreakdown).length > 1 && (
-                                        <div className="mt-2 pl-3 border-l-2 border-border/40 space-y-1">
-                                            {Object.entries(calc.currencyBreakdown).map(([curr, amount]) => (
-                                                <div key={curr} className="flex justify-between text-xs text-muted-foreground">
-                                                    <span>{curr}:</span>
-                                                    <span className="font-mono">{formatAmount(displayAmount(amount))}</span>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Taxable income + tax rate row */}
-                                <div className="mb-4 pb-4 border-b border-border/50 space-y-2">
-                                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                        {t('wizard.summary.taxCalculation') || 'Розрахунок податку'}
-                                    </p>
-                                    <div className="flex justify-between items-center py-1.5 bg-muted/30 rounded px-3">
-                                        <span className="text-sm font-medium text-foreground">{t('wizard.summary.taxableIncome') || 'Оподатковуваний дохід'}</span>
-                                        <span className="font-mono font-semibold text-foreground">
-                                            {formatAmount(displayAmount(calc.totalTaxableIncomeBGN))} <span className="text-xs text-muted-foreground font-normal">{currency}</span>
-                                        </span>
-                                    </div>
-                                    <div className="flex justify-between items-center py-1.5 px-3">
-                                        <span className="text-sm text-muted-foreground">
-                                            {t('wizard.summary.incomeTax') || 'Податок на дохід'}
-                                            <span className="text-xs text-muted-foreground/60 ml-1.5">{incomeTaxRateLabel}</span>
-                                        </span>
-                                        <span className="font-mono text-sm font-medium text-foreground">
-                                            {formatAmount(displayAmount(calc.estimatedTaxBGN))} <span className="text-xs text-muted-foreground">{currency}</span>
-                                        </span>
-                                    </div>
-                                    {calc.taxPaidBGN > 0 && (
-                                        <div className="flex justify-between items-center py-1.5 bg-green-500/10 rounded px-3 border border-green-500/20">
-                                            <span className="text-sm text-green-400 font-medium">{t('wizard.summary.taxAlreadyPaid') || 'Податок вже сплачено/утримано'}</span>
-                                            <span className="font-mono text-sm font-semibold text-green-400">
-                                                −{formatAmount(displayAmount(calc.taxPaidBGN))} <span className="text-xs">{currency}</span>
+                                {/* Row helper */}
+                                {(() => {
+                                    const Row = ({ label, hint, value, color = 'text-foreground', bold = false }: {
+                                        label: React.ReactNode; hint?: string; value: string; color?: string; bold?: boolean;
+                                    }) => (
+                                        <div className="flex justify-between items-center py-1.5">
+                                            <span className="text-sm text-muted-foreground">
+                                                {label}
+                                                {hint && <span className="text-xs text-muted-foreground/55 ml-1.5">{hint}</span>}
+                                            </span>
+                                            <span className={`font-mono text-sm ${bold ? 'font-semibold' : 'font-medium'} ${color} whitespace-nowrap`}>
+                                                {value} <span className="text-xs text-muted-foreground font-normal">{currency}</span>
                                             </span>
                                         </div>
-                                    )}
-                                </div>
-
-                                {/* Social contributions */}
-                                {(calc.socialSecurityBGN > 0 || calc.healthInsuranceBGN > 0) && (
-                                    <div className="mb-4 pb-4 border-b border-border/50">
-                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                            {t('wizard.summary.socialContributions') || 'Соціальні внески'}
-                                        </p>
-                                        <div className="space-y-2">
-                                            {calc.socialSecurityBGN > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">
-                                                        {countryCode === 'PL' ? 'ZUS (пенсійні/інвалідні)' : 'Соціальне страхування'}
-                                                        <span className="text-xs text-muted-foreground/60 ml-1.5">{countryCode === 'PL' ? '11.26%' : '13.18%'}</span>
-                                                    </span>
-                                                    <span className="font-mono text-sm text-red-400 font-medium">
-                                                        −{formatAmount(displayAmount(calc.socialSecurityBGN))} <span className="text-xs">{currency}</span>
-                                                    </span>
-                                                </div>
-                                            )}
-                                            {calc.healthInsuranceBGN > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">
-                                                        {'Медичне страхування'}
-                                                        <span className="text-xs text-muted-foreground/60 ml-1.5">{countryCode === 'PL' ? '9%' : '3.2%'}</span>
-                                                    </span>
-                                                    <span className="font-mono text-sm text-red-400 font-medium">
-                                                        −{formatAmount(displayAmount(calc.healthInsuranceBGN))} <span className="text-xs">{currency}</span>
-                                                    </span>
-                                                </div>
-                                            )}
+                                    );
+                                    const TotalRow = ({ label, value, color = 'text-green-400' }: { label: string; value: string; color?: string }) => (
+                                        <div className={`flex justify-between items-center py-1.5 px-3 mt-1 rounded border ${color === 'text-green-400' ? 'bg-green-500/10 border-green-500/20' : 'bg-muted/30 border-border/40'}`}>
+                                            <span className={`text-sm font-semibold ${color}`}>{label}</span>
+                                            <span className={`font-mono text-sm font-bold ${color} whitespace-nowrap`}>
+                                                {value} <span className="text-xs font-normal">{currency}</span>
+                                            </span>
                                         </div>
-                                    </div>
-                                )}
+                                    );
+                                    const SectionHeader = ({ label }: { label: string }) => (
+                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2 mt-4 first:mt-0">{label}</p>
+                                    );
 
-                                {/* Deductions */}
-                                {calc.deductions && calc.deductions.total > 0 && (
-                                    <div className="mb-4 pb-4 border-b border-border/50">
-                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                            {t('wizard.summary.totalDeductions') || 'Податкові пільги'}
-                                        </p>
-                                        <div className="space-y-2">
-                                            {calc.deductions.children > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.childrenTitle') || 'Пільга на дітей'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.children))} <span className="text-xs">{currency}</span></span>
+                                    return (
+                                        <div className="space-y-0 divide-y divide-border/30">
+
+                                            {/* Income summary */}
+                                            <div className="pb-3">
+                                                <SectionHeader label={t('wizard.summary.incomeSummary') || 'Підсумок доходу'} />
+                                                <div className="flex justify-between items-center py-1.5">
+                                                    <span className="text-sm text-muted-foreground inline-flex items-center gap-1.5">
+                                                        {t('wizard.summary.totalGrossIncome') || 'Загальний брутто-дохід'}
+                                                        <Tooltip>
+                                                            <TooltipTrigger asChild>
+                                                                <button type="button" className="text-muted-foreground/50 hover:text-muted-foreground" aria-label="info">
+                                                                    <Info className="w-3.5 h-3.5" />
+                                                                </button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent className="max-w-xs text-xs leading-relaxed">
+                                                                {t('wizard.summary.totalGrossIncomeHelp') || 'Сумарний річний дохід до податків.'}
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                    </span>
+                                                    <span className="font-mono text-sm font-semibold text-foreground whitespace-nowrap">
+                                                        {formatAmount(displayAmount(calc.totalIncomeBGN))} <span className="text-xs text-muted-foreground font-normal">{currency}</span>
+                                                    </span>
                                                 </div>
-                                            )}
-                                            {calc.deductions.disability > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.disabilityTitle') || 'Пільга з інвалідності'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.disability))} <span className="text-xs">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {calc.deductions.mortgage > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.mortgageTitle') || 'Іпотечні відсотки'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.mortgage))} <span className="text-xs">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {calc.deductions.education > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.educationTitle') || 'Витрати на навчання'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.education))} <span className="text-xs">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {calc.deductions.voluntary > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.voluntaryTitle') || 'Добровільні внески'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.voluntary))} <span className="text-xs">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {calc.deductions.donations > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.donationsTitle') || 'Благодійні пожертви'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.donations))} <span className="text-xs">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {calc.deductions.renovation > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">{t('wizard.deductions.renovationTitle') || 'Ремонт житла'}</span>
-                                                    <span className="font-mono text-sm text-green-400 font-medium">−{formatAmount(displayAmount(calc.deductions.renovation))} <span className="text-xs">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            <div className="flex justify-between items-center py-1.5 bg-green-500/10 rounded px-3 border border-green-500/20 mt-1">
-                                                <span className="text-sm font-semibold text-green-400">{language === 'uk' ? 'Разом пільги' : 'Total deductions'}</span>
-                                                <span className="font-mono text-sm font-bold text-green-400">−{formatAmount(displayAmount(calc.deductions.total))} <span className="text-xs">{currency}</span></span>
+                                                {Object.keys(calc.currencyBreakdown).length > 1 && (
+                                                    <div className="mt-1 ml-3 space-y-0.5">
+                                                        {Object.entries(calc.currencyBreakdown).map(([curr, amount]) => (
+                                                            <div key={curr} className="flex justify-between text-xs text-muted-foreground/70">
+                                                                <span>{curr}</span>
+                                                                <span className="font-mono">{formatAmount(displayAmount(amount))}</span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                )}
                                             </div>
-                                        </div>
-                                    </div>
-                                )}
 
-                                {/* Special income taxes */}
-                                {(calc.dividendTax > 0 || calc.rentTax > 0 || (calc.interestTax ?? 0) > 0 || (calc.propertySaleTax ?? 0) > 0) && (
-                                    <div className="mb-2">
-                                        <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                            {t('wizard.summary.specialIncomeTaxes') || 'Податки на спеціальні доходи'}
-                                        </p>
-                                        <div className="space-y-2">
-                                            {calc.dividendTax > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">
-                                                        {t('wizard.summary.dividendTax') || 'Податок на дивіденди'}
-                                                        <span className="text-xs text-muted-foreground/60 ml-1.5">{countryCode === 'PL' ? '19%' : '5%'}</span>
-                                                    </span>
-                                                    <span className="font-mono text-sm font-medium text-foreground">{formatAmount(displayAmount(calc.dividendTax))} <span className="text-xs text-muted-foreground">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {calc.rentTax > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">
-                                                        {t('wizard.summary.rentTax') || 'Податок на оренду'}
-                                                        <span className="text-xs text-muted-foreground/60 ml-1.5">{countryCode === 'PL' ? `${((profile.lumpSumRate || 0.085) * 100).toFixed(1)}%` : '10%'}</span>
-                                                    </span>
-                                                    <span className="font-mono text-sm font-medium text-foreground">{formatAmount(displayAmount(calc.rentTax))} <span className="text-xs text-muted-foreground">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {(calc.interestTax ?? 0) > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">
-                                                        {t('wizard.summary.interestTax') || 'Податок на відсотки'}
-                                                        <span className="text-xs text-muted-foreground/60 ml-1.5">{countryCode === 'PL' ? '19%' : '10%'}</span>
-                                                    </span>
-                                                    <span className="font-mono text-sm font-medium text-foreground">{formatAmount(displayAmount(calc.interestTax ?? 0))} <span className="text-xs text-muted-foreground">{currency}</span></span>
-                                                </div>
-                                            )}
-                                            {(calc.propertySaleTax ?? 0) > 0 && (
-                                                <div className="flex justify-between items-center py-1">
-                                                    <span className="text-sm text-muted-foreground">
-                                                        {t('wizard.summary.propertySaleTax') || 'Податок на продаж майна'}
-                                                        <span className="text-xs text-muted-foreground/60 ml-1.5">{countryCode === 'PL' ? '19%' : '10%'}</span>
-                                                    </span>
-                                                    <span className="font-mono text-sm font-medium text-foreground">{formatAmount(displayAmount(calc.propertySaleTax ?? 0))} <span className="text-xs text-muted-foreground">{currency}</span></span>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-                                )}
+                                            {/* Tax calculation */}
+                                            <div className="py-3">
+                                                <SectionHeader label={t('wizard.summary.taxCalculation') || 'Розрахунок податку'} />
+                                                <Row label={t('wizard.summary.taxableIncome') || 'Оподатковуваний дохід'} value={formatAmount(displayAmount(calc.totalTaxableIncomeBGN))} />
+                                                <Row label={t('wizard.summary.incomeTax') || 'Податок на дохід'} hint={incomeTaxRateLabel} value={formatAmount(displayAmount(calc.estimatedTaxBGN))} />
+                                                {calc.taxPaidBGN > 0 && (
+                                                    <TotalRow
+                                                        label={t('wizard.summary.taxAlreadyPaid') || 'Податок вже сплачено/утримано'}
+                                                        value={`−${formatAmount(displayAmount(calc.taxPaidBGN))}`}
+                                                    />
+                                                )}
+                                            </div>
 
-                                {/* ЄСВ informational block — Ukraine only */}
+                                            {/* Social contributions */}
+                                            {(calc.socialSecurityBGN > 0 || calc.healthInsuranceBGN > 0) && (
+                                                <div className="py-3">
+                                                    <SectionHeader label={t('wizard.summary.socialContributions') || 'Соціальні внески'} />
+                                                    {calc.socialSecurityBGN > 0 && (
+                                                        <Row
+                                                            label={countryCode === 'PL' ? t('wizard.summary.zusLabel') : t('wizard.summary.socialSecurityLabel')}
+                                                            hint={countryCode === 'PL' ? '11.26%' : '13.18%'}
+                                                            value={`−${formatAmount(displayAmount(calc.socialSecurityBGN))}`}
+                                                            color="text-red-400"
+                                                        />
+                                                    )}
+                                                    {calc.healthInsuranceBGN > 0 && (
+                                                        <Row
+                                                            label={t('wizard.summary.healthInsuranceLabel')}
+                                                            hint={countryCode === 'PL' ? '9%' : '3.2%'}
+                                                            value={`−${formatAmount(displayAmount(calc.healthInsuranceBGN))}`}
+                                                            color="text-red-400"
+                                                        />
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            {/* Deductions */}
+                                            {calc.deductions && calc.deductions.total > 0 && (
+                                                <div className="py-3">
+                                                    <SectionHeader label={t('wizard.summary.totalDeductions') || 'Податкові пільги'} />
+                                                    {calc.deductions.children > 0 && <Row label={t('wizard.deductions.childrenTitle') || 'Пільга на дітей'} value={`−${formatAmount(displayAmount(calc.deductions.children))}`} color="text-green-400" />}
+                                                    {calc.deductions.disability > 0 && <Row label={t('wizard.deductions.disabilityTitle') || 'Пільга з інвалідності'} value={`−${formatAmount(displayAmount(calc.deductions.disability))}`} color="text-green-400" />}
+                                                    {calc.deductions.mortgage > 0 && <Row label={t('wizard.deductions.mortgageTitle') || 'Іпотечні відсотки'} value={`−${formatAmount(displayAmount(calc.deductions.mortgage))}`} color="text-green-400" />}
+                                                    {calc.deductions.education > 0 && <Row label={t('wizard.deductions.educationTitle') || 'Витрати на навчання'} value={`−${formatAmount(displayAmount(calc.deductions.education))}`} color="text-green-400" />}
+                                                    {calc.deductions.voluntary > 0 && <Row label={t('wizard.deductions.voluntaryTitle') || 'Добровільні внески'} value={`−${formatAmount(displayAmount(calc.deductions.voluntary))}`} color="text-green-400" />}
+                                                    {calc.deductions.donations > 0 && <Row label={t('wizard.deductions.donationsTitle') || 'Благодійні пожертви'} value={`−${formatAmount(displayAmount(calc.deductions.donations))}`} color="text-green-400" />}
+                                                    {calc.deductions.renovation > 0 && <Row label={t('wizard.deductions.renovationTitle') || 'Ремонт житла'} value={`−${formatAmount(displayAmount(calc.deductions.renovation))}`} color="text-green-400" />}
+                                                    <TotalRow label={t('wizard.summary.totalDeductionsLabel')} value={`−${formatAmount(displayAmount(calc.deductions.total))}`} />
+                                                </div>
+                                            )}
+
+                                            {/* Special income taxes */}
+                                            {(calc.dividendTax > 0 || calc.rentTax > 0 || (calc.interestTax ?? 0) > 0 || (calc.propertySaleTax ?? 0) > 0) && (
+                                                <div className="py-3">
+                                                    <SectionHeader label={t('wizard.summary.specialIncomeTaxes') || 'Податки на спеціальні доходи'} />
+                                                    {calc.dividendTax > 0 && <Row label={t('wizard.summary.dividendTax') || 'Дивіденди'} hint={countryCode === 'PL' ? '19%' : '5%'} value={formatAmount(displayAmount(calc.dividendTax))} />}
+                                                    {calc.rentTax > 0 && <Row label={t('wizard.summary.rentTax') || 'Оренда'} hint={countryCode === 'PL' ? `${((profile.lumpSumRate || 0.085) * 100).toFixed(1)}%` : '10%'} value={formatAmount(displayAmount(calc.rentTax))} />}
+                                                    {(calc.interestTax ?? 0) > 0 && <Row label={t('wizard.summary.interestTax') || 'Відсотки'} hint={countryCode === 'PL' ? '19%' : '10%'} value={formatAmount(displayAmount(calc.interestTax ?? 0))} />}
+                                                    {(calc.propertySaleTax ?? 0) > 0 && <Row label={t('wizard.summary.propertySaleTax') || 'Продаж майна'} hint={countryCode === 'PL' ? '19%' : '10%'} value={formatAmount(displayAmount(calc.propertySaleTax ?? 0))} />}
+                                                </div>
+                                            )}
+
+                                        </div>
+                                    );
+                                })()}
+
+                                {/* ЄСВ informational block - Ukraine only */}
                                 {(() => {
                                     if (countryCode !== 'UA') return null;
                                     const uaEmployerIncomes = profile.incomes.filter(inc =>
@@ -739,26 +641,33 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         return inc.currency === 'UAH' ? sum + annual * 0.22 : sum;
                                     }, 0);
                                     if (totalEsv === 0) return null;
+                                    const esvPaid = uaEmployerIncomes.some(inc => inc.esvPaid === true);
                                     return (
                                         <div className="mb-4 pb-4 border-b border-border/50">
                                             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                                {language === 'uk' ? 'Додаткова інформація' : 'Additional Information'}
+                                                {t('wizard.summary.additionalInfo')}
                                             </p>
-                                            <div className="flex items-start gap-2.5 p-3 rounded-lg bg-blue-500/10 border border-blue-500/20">
-                                                <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-400" />
+                                            <div className={`flex items-start gap-2.5 p-3 rounded-lg ${esvPaid ? 'bg-green-500/10 border border-green-500/25' : 'bg-blue-500/10 border border-blue-500/20'}`}>
+                                                <Info className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${esvPaid ? 'text-green-400' : 'text-blue-400'}`} />
                                                 <div className="flex-1">
                                                     <div className="flex justify-between items-center">
                                                         <span className="text-sm text-foreground">
-                                                            {language === 'uk' ? 'Орієнтовна сума ЄСВ (22%)' : 'Estimated USC (22%)'}
+                                                            {t('wizard.summary.usvEstimate')}
+                                                            {esvPaid && (
+                                                                <span className="ml-2 text-xs font-semibold text-green-400 uppercase tracking-wide">
+                                                                    ✓ {language === 'uk' ? 'сплачено' : 'paid'}
+                                                                </span>
+                                                            )}
                                                         </span>
-                                                        <span className="font-mono text-sm font-semibold text-foreground">
+                                                        <span className={`font-mono text-sm font-semibold ${esvPaid ? 'text-green-400' : 'text-foreground'}`}>
                                                             ~{formatAmount(totalEsv)} UAH
                                                         </span>
                                                     </div>
                                                     <p className="text-xs text-muted-foreground mt-1">
-                                                        {language === 'uk'
-                                                            ? 'Нараховується роботодавцем окремо поверх зарплати і не входить до вашої декларації.'
-                                                            : 'Charged by the employer on top of salary. Not included in your personal tax return.'}
+                                                        {esvPaid
+                                                            ? (language === 'uk' ? 'Роботодавець нарахував та сплатив ЄСВ за вас.' : 'Your employer calculated and paid the SSC on your behalf.')
+                                                            : t('wizard.summary.usvNote')
+                                                        }
                                                     </p>
                                                 </div>
                                             </div>
@@ -804,7 +713,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                 <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                     <FileText className="w-4 h-4 text-muted-foreground" />
-                                    {language === 'uk' ? 'Обов\'язок подачі декларації' : 'Filing Obligation'}
+                                    {t('wizard.summary.filingObligationTitle')}
                                 </span>
                             </AccordionTrigger>
                             <AccordionContent className="px-4 pb-5 pt-2">
@@ -827,7 +736,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                 {obligations.reasons.length > 0 && (
                                     <div className="mb-3">
                                         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                                            {language === 'uk' ? 'Підстави' : 'Reasons'}
+                                            {t('wizard.summary.reasons')}
                                         </p>
                                         <ul className="space-y-1.5">
                                             {obligations.reasons.map((reason, i) => (
@@ -854,39 +763,24 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                         {calc.dtt?.hasTreaty && (() => {
                             const dtt = calc.dtt!;
 
-                            const scenarioLabel: Record<string, string> = {
-                                RESIDENT_LOCAL_EMPLOYER:   uk ? 'Резидент з місцевим роботодавцем' : 'Resident with local employer',
-                                REMOTE_WORKER_UA_EMPLOYER: uk ? 'Дистанційна робота для UA роботодавця' : 'Remote work for Ukrainian employer',
-                                TEMPORARY_PROTECTION:      uk ? 'Тимчасовий захист (EU Directive)' : 'Temporary Protection status',
-                                PASSIVE_INCOME_ONLY:       uk ? 'Лише пасивний дохід' : 'Passive income only',
-                                DUAL_RESIDENT_TIEBREAKER:  uk ? 'Подвійне резидентство' : 'Dual residency tie-breaker',
-                                UA_RESIDENT_FOREIGN_INCOME:uk ? 'Резидент UA з іноземним доходом' : 'UA resident with foreign income',
-                                UNKNOWN:                   uk ? 'Сценарій невизначено' : 'Scenario unknown',
+                            const outcomeColorMap: Record<string, string> = {
+                                PAY_HOST_COUNTRY_ONLY:     'text-blue-400',
+                                PAY_HOST_COUNTRY_CREDIT_UA:'text-amber-400',
+                                PAY_UA_ONLY:               'text-green-400',
+                                SPLIT_LIABILITY:           'text-orange-400',
+                                CONSULT_SPECIALIST:        'text-red-400',
+                                UNKNOWN:                   'text-muted-foreground',
                             };
-
-                            const outcomeConfig: Record<string, { label: string; color: string }> = {
-                                PAY_HOST_COUNTRY_ONLY:    { label: uk ? `Податок лише в ${dtt.hostCountry}` : `Tax in ${dtt.hostCountry} only`,                                              color: 'text-blue-400' },
-                                PAY_HOST_COUNTRY_CREDIT_UA:{ label: uk ? `Податок у ${dtt.hostCountry} + залік в UA` : `Tax in ${dtt.hostCountry} + credit in UA`,                          color: 'text-amber-400' },
-                                PAY_UA_ONLY:              { label: uk ? 'Податок лише в Україні' : 'Tax in Ukraine only',                                                                    color: 'text-green-400' },
-                                SPLIT_LIABILITY:          { label: uk ? 'Зобов\'язання розподілені між країнами' : 'Liability split between countries',                                      color: 'text-orange-400' },
-                                CONSULT_SPECIALIST:       { label: uk ? 'Потрібна консультація фахівця' : 'Professional advice required',                                                    color: 'text-red-400' },
-                                UNKNOWN:                  { label: uk ? 'Результат невизначено' : 'Outcome unknown',                                                                          color: 'text-muted-foreground' },
-                            };
-
-                            const reliefLabel: Record<string, string> = {
-                                CREDIT:    uk ? 'Залік (Art. 23B) — податок сплачений за кордоном зараховується в UA' : 'Credit method (Art. 23B)',
-                                EXEMPTION: uk ? 'Звільнення (Art. 23A) — дохід звільнено від UA податку' : 'Exemption method (Art. 23A)',
-                                NONE:      uk ? 'Метод усунення не визначено' : 'No relief method identified',
-                            };
-
-                            const outcome = outcomeConfig[dtt.taxOutcome] ?? outcomeConfig.UNKNOWN;
+                            const outcomeColor = outcomeColorMap[dtt.taxOutcome] ?? outcomeColorMap.UNKNOWN;
+                            const outcomeLabel = t(`wizard.summary.dtt.outcome.${dtt.taxOutcome}`, { country: dtt.hostCountry })
+                                || t('wizard.summary.dtt.outcome.UNKNOWN', { country: dtt.hostCountry });
 
                             return (
                                 <AccordionItem value="dtt" className="border rounded-lg overflow-hidden">
                                     <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                         <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                             <Scale className="w-4 h-4 text-muted-foreground" />
-                                            {uk ? 'Договір про уникнення подвійного оподаткування' : 'Double Taxation Treaty'}
+                                            {t('wizard.summary.dttTitle')}
                                         </span>
                                     </AccordionTrigger>
                                     <AccordionContent className="px-4 pb-5 pt-2 space-y-4">
@@ -894,36 +788,38 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         {/* Treaty header */}
                                         <div className="p-3 rounded-lg bg-muted/30 border border-border/50">
                                             <p className="text-sm font-semibold text-foreground mb-1">
-                                                {uk ? `Україна — ${dtt.treaty?.hostCountryName ?? dtt.hostCountry}` : `Ukraine — ${dtt.treaty?.hostCountryName ?? dtt.hostCountry}`}
+                                                {`Ukraine - ${dtt.treaty?.hostCountryName ?? dtt.hostCountry}`}
                                                 {dtt.treaty?.inForceYear && (
                                                     <span className="text-xs font-normal text-muted-foreground ml-2">
-                                                        ({uk ? 'чинний з' : 'in force since'} {dtt.treaty.inForceYear})
+                                                        ({t('wizard.summary.inForceSince')} {dtt.treaty.inForceYear})
                                                     </span>
                                                 )}
                                             </p>
                                             <p className="text-xs text-muted-foreground">
-                                                {uk ? 'Сценарій:' : 'Scenario:'}{' '}
-                                                <span className="font-medium text-foreground">{scenarioLabel[dtt.scenario] ?? dtt.scenario}</span>
+                                                {t('wizard.summary.dttScenarioLabel')}{' '}
+                                                <span className="font-medium text-foreground">
+                                                    {t(`wizard.summary.dtt.scenario.${dtt.scenario}`) || dtt.scenario}
+                                                </span>
                                             </p>
                                         </div>
 
                                         {/* Tax outcome */}
                                         <div className="space-y-2">
                                             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                                                {uk ? 'Висновок' : 'Outcome'}
+                                                {t('wizard.summary.dttOutcomeLabel')}
                                             </p>
                                             <div className="flex items-start gap-2 p-3 rounded-lg bg-muted/20 border border-border/40">
                                                 <Info className="w-4 h-4 shrink-0 mt-0.5 text-muted-foreground" />
                                                 <div className="space-y-1">
-                                                    <p className={`text-sm font-semibold ${outcome.color}`}>{outcome.label}</p>
+                                                    <p className={`text-sm font-semibold ${outcomeColor}`}>{outcomeLabel}</p>
                                                     <p className="text-xs text-muted-foreground">
-                                                        {reliefLabel[dtt.ukraineRelieveMethod] ?? dtt.ukraineRelieveMethod}
+                                                        {t(`wizard.summary.dtt.relief.${dtt.ukraineRelieveMethod}`) || dtt.ukraineRelieveMethod}
                                                     </p>
                                                     <p className="text-xs text-muted-foreground">
-                                                        {uk ? `Днів у ${dtt.hostCountry}:` : `Days in ${dtt.hostCountry}:`}{' '}
+                                                        {t('wizard.summary.dttDaysIn', { country: dtt.hostCountry })}{' '}
                                                         <span className={`font-medium ${dtt.daysInHostCountry >= 183 ? 'text-amber-400' : 'text-foreground'}`}>
                                                             {dtt.daysInHostCountry}
-                                                            {dtt.daysInHostCountry >= 183 ? ' (≥183 — резидент)' : ' (<183)'}
+                                                            {' '}{dtt.daysInHostCountry >= 183 ? t('wizard.summary.dttDaysResident') : t('wizard.summary.dttDaysNonResident')}
                                                         </span>
                                                     </p>
                                                 </div>
@@ -934,11 +830,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         {dtt.art15ExceptionPossible && (
                                             <div className="flex items-start gap-2 p-3 rounded-lg bg-green-500/10 border border-green-500/20 text-xs text-green-400">
                                                 <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                                                <span>
-                                                    {uk
-                                                        ? 'Art. 15 пар. 2 може застосовуватись: дохід від роботи на UA роботодавця оподатковується лише в Україні (менше 183 днів, відсутній місцевий роботодавець).'
-                                                        : 'Art. 15 para 2 may apply: income from work for a Ukrainian employer taxed only in Ukraine (under 183 days, no local employer).'}
-                                                </span>
+                                                <span>{t('wizard.summary.art15Note')}</span>
                                             </div>
                                         )}
 
@@ -946,7 +838,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         {dtt.reasons.length > 0 && (
                                             <div className="space-y-1.5">
                                                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                                                    {uk ? 'Підстави' : 'Reasoning'}
+                                                    {t('wizard.summary.dttReasons')}
                                                 </p>
                                                 <ul className="space-y-1.5">
                                                     {dtt.reasons.map((r, i) => (
@@ -963,7 +855,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         {dtt.incomeAnalysis.length > 0 && (
                                             <div className="space-y-2">
                                                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                                                    {uk ? 'Утримання на пасивний дохід' : 'Passive income withholding'}
+                                                    {t('wizard.summary.dttPassiveWithholding')}
                                                 </p>
                                                 <div className="rounded-lg border border-border/50 overflow-hidden">
                                                     {dtt.incomeAnalysis.map((ia, i) => (
@@ -971,14 +863,14 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                                             <span className="text-muted-foreground">{ia.category}</span>
                                                             <div className="flex items-center gap-3 text-right">
                                                                 <span className="text-muted-foreground/70">
-                                                                    {uk ? 'Нац.:' : 'Dom.:'} {ia.domesticWithholdingRate != null ? `${(ia.domesticWithholdingRate * 100).toFixed(0)}%` : '—'}
+                                                                    {t('wizard.summary.dttDomRate')} {ia.domesticWithholdingRate != null ? `${(ia.domesticWithholdingRate * 100).toFixed(0)}%` : '-'}
                                                                 </span>
                                                                 <span className="text-muted-foreground/70">
-                                                                    {uk ? 'ДПО:' : 'DTT:'} {ia.treatyWithholdingRate != null ? `${(ia.treatyWithholdingRate * 100).toFixed(0)}%` : '—'}
+                                                                    {t('wizard.summary.dttTreatyRate')} {ia.treatyWithholdingRate != null ? `${(ia.treatyWithholdingRate * 100).toFixed(0)}%` : '-'}
                                                                 </span>
                                                                 {ia.potentialOverwithholding && (
                                                                     <Badge className="text-[10px] bg-amber-500/20 text-amber-400 border-amber-500/30">
-                                                                        {uk ? 'Зайве утримання' : 'Over-withheld'}
+                                                                        {t('wizard.summary.dttOverWithheld')}
                                                                     </Badge>
                                                                 )}
                                                             </div>
@@ -1004,11 +896,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                         {dtt.requiresProfessionalAdvice && (
                                             <div className="flex items-start gap-2 p-3 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-400">
                                                 <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                                                <span>
-                                                    {uk
-                                                        ? 'Ситуація є складною — рекомендується консультація з податковим фахівцем або юристом.'
-                                                        : 'This situation is complex — professional tax advice is recommended.'}
-                                                </span>
+                                                <span>{t('wizard.summary.dttProfessionalAdvice')}</span>
                                             </div>
                                         )}
 
@@ -1022,7 +910,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                 <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                     <MapPin className="w-4 h-4 text-muted-foreground" />
-                                    {language === 'uk' ? 'Статус резидентства' : 'Residency Status'}
+                                    {t('wizard.summary.residencyStatusTitle')}
                                 </span>
                             </AccordionTrigger>
                             <AccordionContent className="px-4 pb-5 pt-2">
@@ -1050,7 +938,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             <AccordionTrigger className="px-4 py-3 hover:no-underline hover:bg-muted/30 [&[data-state=open]]:bg-muted/30">
                                 <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
                                     <ClipboardList className="w-4 h-4 text-muted-foreground" />
-                                    {language === 'uk' ? 'Вхідні дані' : 'Input Data'}
+                                    {t('wizard.summary.inputData')}
                                 </span>
                             </AccordionTrigger>
                             <AccordionContent className="px-4 pb-5 pt-2">
@@ -1061,29 +949,35 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                     </Accordion>
 
                     {/* ══ ZONE 3: Footer ══════════════════════════════════════ */}
-                    <div className="flex flex-col items-center gap-3 pt-2 pb-4">
-                        <p className="text-xs text-muted-foreground max-w-md text-center">
+                    <div className="flex items-center justify-between gap-6 pt-3 pb-4">
+                        <p className="text-xs text-muted-foreground whitespace-nowrap">
                             {t('wizard.summary.disclaimer') || 'Це автоматичний попередній розрахунок і не є офіційною податковою консультацією.'}
                         </p>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="gap-2"
-                            onClick={() => downloadTaxReport(profile, calc, residence, obligations, currency)}
-                        >
-                            <Download className="w-4 h-4" />
-                            {language === 'uk' ? 'Завантажити звіт' : 'Download Report'}
-                        </Button>
-                        {countryCode === 'BG' && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-xs text-muted-foreground"
-                                onClick={() => downloadBulgariaDeclarationDraft(profile, calc, residence, obligations, currency)}
-                            >
-                                {language === 'uk' ? 'Болгарська декларація (чернетка)' : 'Bulgaria Declaration Draft'}
-                            </Button>
-                        )}
+                        <div className="flex flex-col items-end gap-1.5 shrink-0">
+                            <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                                {t('wizard.summary.downloadReport') || 'Завантажити'}
+                            </span>
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="gap-1.5"
+                                    onClick={() => downloadTaxReport(profile, calc, residence, obligations, currency)}
+                                >
+                                    <Download className="w-3.5 h-3.5" />
+                                    HTML
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="gap-1.5"
+                                    onClick={() => printTaxReportAsPdf(profile, calc, residence, obligations, currency)}
+                                >
+                                    <Download className="w-3.5 h-3.5" />
+                                    PDF
+                                </Button>
+                            </div>
+                        </div>
                     </div>
 
                 </div>

@@ -49,7 +49,7 @@ export function isIncomeInScope(
 
 /**
  * Returns the fraction of the tax year the user spent in the given country (0–1).
- * Used to prorate YEAR-period incomes — if the user was there the full year the result is 1.0.
+ * Used to prorate YEAR-period incomes - if the user was there the full year the result is 1.0.
  */
 export function getResidenceFraction(profile: TaxProfile, countryCode: string): number {
     const cc = countryCode.toUpperCase();

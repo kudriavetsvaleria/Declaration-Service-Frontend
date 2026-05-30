@@ -1,7 +1,6 @@
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
-    hasIncome,
     shouldAskFamilyStatus,
     shouldAskFinancialAssistance,
     shouldAskSocialInsurance
@@ -26,11 +25,10 @@ export function getWizardGroupsUA(): WizardGroup[] {
             id: 'income',
             title: 'Income',
             steps: [
-                'deductions_fop',       // Step 1: FOP yes/no — gates the entire income flow
+                'deductions_fop',       // Step 1: FOP yes/no - gates the entire income flow
                 'fop_group',            // Step 2a: FOP group + VAT (only if FOP=YES)
                 'fop_financials',       // Step 2b: revenue / expenses / USC (only if FOP=YES)
-                'income_intro',         // Step 2c: income category selection (only if FOP=NO)
-                'income_list',          // Step 2d: income amounts (only if FOP=NO)
+                'income_list',          // Step 2c: income sources + amounts (only if FOP=NO)
                 'assets_ukraine',
                 'social_insurance',
                 'financial_assistance'
@@ -72,14 +70,9 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
             return isFop;
 
         // ── Regular income branch (NO) ────────────────────────────────────────
-        case 'income_intro':
-            // Hidden by default — only shown when user is NOT a FOP
-            return !isFop;
-
         case 'income_list':
-            // Hidden by default — only shown when user is NOT a FOP and has income
-            if (isFop) return false;
-            return hasIncome(profile);
+            // Always shown when user is NOT a FOP (user adds income here directly)
+            return !isFop;
 
         // ─────────────────────────────────────────────────────────────────────
         case 'assets_ukraine':

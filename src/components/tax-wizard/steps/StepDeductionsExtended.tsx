@@ -6,9 +6,12 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
+import { getCountryTaxSystem, getCountryCurrency } from '@/lib/tax/core/country-registry';
+
+const DEDUCTION_CURRENCIES = ['BGN', 'EUR', 'USD', 'PLN', 'GBP', 'UAH'];
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
@@ -16,6 +19,8 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const taxSystem = getCountryTaxSystem(countryCode);
     const currency = taxSystem.currency;
+    const countryCurrency = getCountryCurrency(countryCode, profile.taxYear);
+    const availableCurrencies = Array.from(new Set([countryCurrency, ...DEDUCTION_CURRENCIES]));
 
     // --- CHILDREN DEDUCTIONS ---
     if (stepId === 'deductions_children') {
@@ -481,7 +486,8 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                         expenses: [...prev.deductions.education.expenses, {
                             id: newId,
                             type: 'SELF',
-                            amount: 0
+                            amount: 0,
+                            currency: countryCurrency
                         }]
                     }
                 }
@@ -505,7 +511,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             });
         };
 
-        const updateEducationExpense = (index: number, field: 'type' | 'amount' | 'description', value: any) => {
+        const updateEducationExpense = (index: number, field: 'type' | 'amount' | 'description' | 'currency', value: any) => {
             setProfile(prev => {
                 const newExpenses = [...prev.deductions.education.expenses];
                 newExpenses[index] = { ...newExpenses[index], [field]: value };
@@ -529,21 +535,25 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                 <div className="space-y-4">
                     {profile.deductions.education.expenses.map((expense, index) => (
                         <Card key={expense.id} className="p-4 border-l-4 border-l-primary">
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.forWhom') || 'For Whom?'}</Label>
-                                    <select
-                                        className="w-full h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            <div className="flex items-end gap-4">
+                                <div className="flex-1 space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.forWhom') || 'Для кого?'}</Label>
+                                    <Select
                                         value={expense.type}
-                                        onChange={(e) => updateEducationExpense(index, 'type', e.target.value)}
+                                        onValueChange={(v) => updateEducationExpense(index, 'type', v)}
                                     >
-                                        <option value="SELF">{t('wizard.deductions.self') || 'Self'}</option>
-                                        <option value="CHILD">{t('wizard.deductions.child') || 'Child'}</option>
-                                        <option value="SPOUSE">{t('wizard.deductions.spouse') || 'Spouse'}</option>
-                                    </select>
+                                        <SelectTrigger className="w-full">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="SELF">{t('wizard.deductions.self') || 'Self'}</SelectItem>
+                                            <SelectItem value="CHILD">{t('wizard.deductions.child') || 'Child'}</SelectItem>
+                                            <SelectItem value="SPOUSE">{t('wizard.deductions.spouse') || 'Spouse'}</SelectItem>
+                                        </SelectContent>
+                                    </Select>
                                 </div>
-                                <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationAmount') || 'Amount'}</Label>
+                                <div className="flex-1 space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationAmount') || 'Сума'}</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -554,41 +564,60 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationDescription') || 'Description (optional)'}</Label>
-                                    <Input
-                                        value={expense.description || ''}
-                                        onChange={(e) => updateEducationExpense(index, 'description', e.target.value)}
-                                        placeholder={t('wizard.deductions.educationDescriptionPlaceholder') || 'e.g., University tuition'}
-                                    />
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.currency') || 'Валюта'}</Label>
+                                    <Select
+                                        value={expense.currency || countryCurrency}
+                                        onValueChange={(v) => updateEducationExpense(index, 'currency', v)}
+                                    >
+                                        <SelectTrigger className="w-[90px]">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {availableCurrencies.map(c => (
+                                                <SelectItem key={c} value={c}>{c}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
-                            </div>
-                            <div className="mt-4 flex justify-end">
-                                <Button variant="ghost" size="sm" onClick={() => removeEducationExpense(index)} className="text-red-600">
-                                    <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.remove') || 'Remove'}
-                                </Button>
+                                <div>
+                                    <Button variant="ghost" size="sm" onClick={() => removeEducationExpense(index)} className="text-red-500 hover:text-red-700">
+                                        <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
+                                    </Button>
+                                </div>
                             </div>
                         </Card>
                     ))}
                 </div>
 
-                <div className="pt-4 border-t">
+                <div>
                     <Button variant="outline" onClick={addEducationExpense}>
                         <Plus className="w-4 h-4 mr-2" /> {t('wizard.deductions.addEducationExpense') || 'Add Education Expense'}
                     </Button>
                 </div>
 
-                {profile.deductions.education.expenses.length > 0 && (
+                {profile.deductions.education.expenses.length > 0 && (() => {
+                    const totals = profile.deductions.education.expenses.reduce<Record<string, number>>((acc, e) => {
+                        const cur = e.currency || countryCurrency;
+                        acc[cur] = (acc[cur] || 0) + (e.amount || 0);
+                        return acc;
+                    }, {});
+                    return (
                     <Card className="bg-blue-50 border-blue-200">
                         <CardContent className="p-4">
-                            <div className="flex justify-between items-center">
-                                <span className="font-semibold text-blue-800">{t('wizard.deductions.totalEducationExpenses') || 'Total Education Expenses'}:</span>
-                                <span className="text-xl font-bold text-blue-900">
-                                    {profile.deductions.education.expenses.reduce((sum, e) => sum + (e.amount || 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                                </span>
+                            <div className="flex justify-between items-start gap-4">
+                                <span className="font-semibold text-blue-800 pt-1">{t('wizard.deductions.totalEducationExpenses') || 'Загальні витрати на освіту'}:</span>
+                                <div className="text-right space-y-0.5">
+                                    {Object.entries(totals).map(([cur, total]) => (
+                                        <div key={cur} className="text-xl font-bold text-blue-900">
+                                            {total.toLocaleString('en-US', { minimumFractionDigits: 2 })} {cur}
+                                        </div>
+                                    ))}
+                                </div>
                             </div>
                         </CardContent>
                     </Card>
-                )}
+                    );
+                })()}
             </div>
         );
     }
@@ -700,17 +729,17 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                 <div className="space-y-4">
                     {profile.deductions.donations.map((donation, index) => (
                         <Card key={donation.id} className="p-4 border-l-4 border-l-primary">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.organizationName') || 'Organization Name'}</Label>
+                            <div className="flex items-end gap-4">
+                                <div className="flex-1 space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.organizationName') || 'Назва організації'}</Label>
                                     <Input
                                         value={donation.organization}
                                         onChange={(e) => updateDonation(index, 'organization', e.target.value)}
-                                        placeholder={t('wizard.deductions.organizationNamePlaceholder') || 'Organization name'}
+                                        placeholder={t('wizard.deductions.organizationNamePlaceholder') || 'Назва організації'}
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.donationAmount') || 'Amount'}</Label>
+                                <div className="w-36 space-y-2">
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.donationAmount') || 'Сума'}</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -720,26 +749,24 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                         placeholder="0.00"
                                     />
                                 </div>
-                            </div>
-                            <div className="mt-4 space-y-2">
-                                <div className="flex items-center space-x-2">
-                                    <Switch
-                                        checked={donation.isPublicBenefit || false}
-                                        onCheckedChange={(checked) => updateDonation(index, 'isPublicBenefit', checked)}
-                                    />
-                                    <Label className="text-sm">{t('wizard.deductions.publicBenefit') || 'Public Benefit Organization (higher deduction)'}</Label>
+                                <div>
+                                    <Button variant="ghost" size="sm" onClick={() => removeDonation(index)} className="text-red-500 hover:text-red-700">
+                                        <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
+                                    </Button>
                                 </div>
                             </div>
-                            <div className="mt-4 flex justify-end">
-                                <Button variant="ghost" size="sm" onClick={() => removeDonation(index)} className="text-red-600">
-                                    <Trash2 className="w-4 h-4 mr-2" /> {t('wizard.remove') || 'Remove'}
-                                </Button>
+                            <div className="mt-3 flex items-center gap-2">
+                                <Switch
+                                    checked={donation.isPublicBenefit || false}
+                                    onCheckedChange={(checked) => updateDonation(index, 'isPublicBenefit', checked)}
+                                />
+                                <Label className="text-sm">{t('wizard.deductions.publicBenefit') || 'Організація суспільної користі (більша пільга)'}</Label>
                             </div>
                         </Card>
                     ))}
                 </div>
 
-                <div className="pt-4 border-t">
+                <div>
                     <Button variant="outline" onClick={addDonation}>
                         <Plus className="w-4 h-4 mr-2" /> {t('wizard.deductions.addDonation') || 'Add Donation'}
                     </Button>

@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(data.token);
       setUser(data.user);
     } catch {
-      // No valid session cookie — this is the normal unauthenticated state.
+      // No valid session cookie - this is the normal unauthenticated state.
       setAccessToken(null);
       setUser(null);
     } finally {
@@ -124,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await logoutApi();
     } catch {
-      // best-effort — we always clear local state
+      // best-effort - we always clear local state
     } finally {
       setAccessToken(null);
       setUser(null);

@@ -44,14 +44,14 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         setLanguageState(lang);
     }, []);
 
-    // Stable `t` reference — only changes when `language` actually changes.
+    // Stable `t` reference - only changes when `language` actually changes.
     // Without useCallback, `t` is a new function on every render, which causes
     // any useEffect with `t` in deps to re-fire unnecessarily (including autosave).
     const t = useCallback((key: string, params?: Record<string, string>) => {
         return getTranslation(language, key, params);
     }, [language]);
 
-    // Stable context value — only changes when language or helpers change.
+    // Stable context value - only changes when language or helpers change.
     const contextValue = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
 
     return (

@@ -76,7 +76,7 @@ function declarationToDraft(d: DeclarationDto): WizardDraft | null {
             : ['residence_country'];
         return {
             id: d.id,
-            name: d.name ?? `Чернетка ${new Date(d.updatedAtUtc ?? d.createdAtUtc).toLocaleDateString()}`,
+            name: d.name ?? `Декларація ${new Date(d.updatedAtUtc ?? d.createdAtUtc).toLocaleDateString()}`,
             profile,
             currentStepId: stepId,
             visitedSteps: visited,
@@ -125,8 +125,7 @@ export function WizardShell() {
     const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
     const [renameDialogOpen, setRenameDialogOpen] = useState(false);
     const [renameValue, setRenameValue] = useState('');
-    const [createDialogOpen, setCreateDialogOpen] = useState(false);
-    const [createValue, setCreateValue] = useState('');
+    const [saveBeforeCreateOpen, setSaveBeforeCreateOpen] = useState(false);
     const [sessionHydrated, setSessionHydrated] = useState(false);
     const previousCountryRef = useRef<string>('');
     const skipCountryResetRef = useRef(false);
@@ -218,6 +217,23 @@ export function WizardShell() {
                     .sort((a, b) => b.updatedAt - a.updatedAt);
                 setDrafts(loaded);
                 try { localStorage.setItem(WIZARD_DRAFTS_CACHE_KEY(userId), JSON.stringify(loaded)); } catch {}
+                if (loaded.length >= MAX_DRAFTS) {
+                    setActiveDraftId(prev => {
+                        if (prev !== null) return prev;
+                        const newest = loaded[0];
+                        if (!newest) return prev;
+                        skipCountryResetRef.current = true;
+                        setProfile(newest.profile);
+                        setCurrentStepId(migrateLegacyStepId(newest.currentStepId));
+                        setVisitedSteps(
+                            Array.isArray(newest.visitedSteps) && newest.visitedSteps.length > 0
+                            ? newest.visitedSteps.map((step: StepId) => migrateLegacyStepId(step))
+                            : ['residence_country', migrateLegacyStepId(newest.currentStepId)]
+                        );
+                        setAutosaveToAccount(true);
+                        return newest.id;
+                    });
+                }
             })
             .catch(() => setDrafts((prev) => (prev.length === 0 ? prev : [])));
     }, [isAuthenticated, user?.id]);
@@ -325,7 +341,7 @@ export function WizardShell() {
                 visitedSteps: visitedStr,
             });
         } else {
-            const autoName = `Чернетка ${new Date().toLocaleDateString()}`;
+            const autoName = `Декларація ${new Date().toLocaleDateString()}`;
             const created  = await createDeclaration({
                 taxYear, countryCode, name: autoName,
                 profileSnapshot: snapshotStr,
@@ -451,52 +467,107 @@ export function WizardShell() {
         toast.success(t('wizard.drafts.loaded') || 'Чернетку завантажено');
     };
 
-    const handleCreateDraft = () => {
-        setCreateValue(`${t('wizard.drafts.manualName') || 'Чернетка'} ${new Date().toLocaleDateString()}`);
-        setCreateDialogOpen(true);
-    };
+    // Core: create a brand-new blank draft with auto-generated name and reset wizard to step 1
+    const createBlankDraftNow = async () => {
+        const autoName = `${t('wizard.drafts.manualName') ?? 'Чернетка'} ${new Date().toLocaleDateString()}`;
 
-    const confirmCreateDraft = async () => {
-        const trimmed = createValue.trim();
-        if (!trimmed) return;
+        // Reset wizard immediately - before the API call, so step 1 is guaranteed
+        const freshProfile = { ...DEFAULT_PROFILE };
+        skipCountryResetRef.current = true;
+        setProfile(freshProfile);
+        setCurrentStepId('residence_country');
+        setVisitedSteps(['residence_country']);
+        setActiveDraftId(null);
+        setAutosaveToAccount(false);
+        setIsSidebarOpen(false);
+        try { sessionStorage.removeItem(SESSION_DRAFT_KEY); } catch {}
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+
+        // Then persist to API (non-blocking for the UX reset above)
         try {
-            // Create a fresh blank declaration — no profile snapshot yet
             const created = await createDeclaration({
                 taxYear: new Date().getFullYear(),
                 countryCode: 'UA',
-                name: trimmed,
+                name: autoName,
             });
-
-            // Reset the wizard to a completely clean state
-            skipCountryResetRef.current = true;
-            setProfile(DEFAULT_PROFILE);
-            setCurrentStepId('residence_country');
-            setVisitedSteps(['residence_country']);
             setActiveDraftId(created.id);
             setAutosaveToAccount(true);
-            try { sessionStorage.removeItem(SESSION_DRAFT_KEY); } catch {}
-
             const newDraft: WizardDraft = {
                 id: created.id,
-                name: created.name ?? trimmed,
-                profile: DEFAULT_PROFILE,
+                name: created.name ?? autoName,
+                profile: freshProfile,
                 currentStepId: 'residence_country',
                 visitedSteps: ['residence_country'],
                 updatedAt: Date.now(),
             };
-            setDrafts(prev => [newDraft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt));
-            setCreateDialogOpen(false);
-            toast.success(t('wizard.drafts.created') || 'Нову чернетку створено');
+            setDrafts(prev => {
+                const next = [newDraft, ...prev].sort((a, b) => b.updatedAt - a.updatedAt);
+                if (user?.id) try { localStorage.setItem(WIZARD_DRAFTS_CACHE_KEY(user.id), JSON.stringify(next)); } catch {}
+                return next;
+            });
+            toast.success(t('wizard.drafts.created') ?? 'Нову чернетку створено');
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            const isLimit = msg.includes('ліміт') || msg.includes('Досягнуто');
-            if (isLimit) {
+            if (msg.includes('ліміт') || msg.includes('Досягнуто')) {
                 toast.error('Досягнуто ліміт 5 чернеток. Видаліть стару у профілі.', { duration: 6000 });
             } else {
-                toast.error(t('wizard.drafts.saveError') || 'Не вдалося зберегти чернетку');
+                toast.error(t('wizard.drafts.saveError') ?? 'Не вдалося створити чернетку');
             }
-            setCreateDialogOpen(false);
         }
+    };
+
+    const MAX_DRAFTS = 5;
+
+    const handleCreateDraft = () => {
+        if (drafts.length >= MAX_DRAFTS) {
+            toast.error(
+                language === 'uk'
+                    ? `Досягнуто ліміт ${MAX_DRAFTS} декларацій. Видаліть стару, щоб створити нову.`
+                    : `You have reached the limit of ${MAX_DRAFTS} declarations. Delete an old one to create a new one.`,
+                { duration: 6000 }
+            );
+            return;
+        }
+        if (hasProgress) {
+            setSaveBeforeCreateOpen(true);
+        } else {
+            void createBlankDraftNow();
+        }
+    };
+
+    const handleSaveCurrentAndCreate = async () => {
+        if (autosaveTimerRef.current) {
+            clearTimeout(autosaveTimerRef.current);
+            autosaveTimerRef.current = null;
+        }
+        if (isAuthenticated && hasProgress && autosaveToAccount) {
+            try {
+                await doSave({ profile, currentStepId, visitedSteps, activeDraftId }, {
+                    onCreated: (id, name) => {
+                        const saved: WizardDraft = {
+                            id, name, profile, currentStepId,
+                            visitedSteps: visitedSteps ?? [], updatedAt: Date.now(),
+                        };
+                        setActiveDraftId(id);
+                        setDrafts(prev => {
+                            const next = [saved, ...prev].sort((a, b) => b.updatedAt - a.updatedAt);
+                            if (user?.id) try { localStorage.setItem(WIZARD_DRAFTS_CACHE_KEY(user.id), JSON.stringify(next)); } catch {}
+                            return next;
+                        });
+                    },
+                });
+                toast.success(t('wizard.drafts.saved') ?? 'Чернетку збережено');
+            } catch {
+                // proceed even if save failed
+            }
+        }
+        setSaveBeforeCreateOpen(false);
+        await createBlankDraftNow();
+    };
+
+    const handleDiscardAndCreate = async () => {
+        setSaveBeforeCreateOpen(false);
+        await createBlankDraftNow();
     };
 
     const handleRenameDraft = () => {
@@ -660,7 +731,7 @@ export function WizardShell() {
                 />
             </div>
 
-            {/* Draft management — only when authenticated */}
+            {/* Draft management - only when authenticated */}
             {isAuthenticated && (
                 <div className="ds-wiz-drafts">
                     <div className="ds-wiz-drafts-label">
@@ -670,6 +741,7 @@ export function WizardShell() {
                     <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
                         <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
                             <SelectTrigger
+                                className="[&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:max-w-full [&_[data-slot=select-value]]:overflow-hidden [&_[data-slot=select-value]]:text-ellipsis [&_[data-slot=select-value]]:whitespace-nowrap"
                                 style={{
                                     background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
                                     border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.10)'}`,
@@ -677,12 +749,14 @@ export function WizardShell() {
                                     fontSize: 12,
                                     color: isDark ? '#e2e8f0' : '#0f172a',
                                     borderRadius: 8,
+                                    width: 160,
+                                    minWidth: 0,
+                                    overflow: 'hidden',
                                 }}
                             >
                                 <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="__none">{t('wizard.drafts.currentSession') || 'Поточна сесія'}</SelectItem>
                                 {drafts.map((d) => (
                                     <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
                                 ))}
@@ -701,10 +775,11 @@ export function WizardShell() {
                     </div>
                     <button
                         className="ds-wiz-draft-btn"
-                        style={{ display: 'flex', width: '100%', marginTop: 7, justifyContent: 'center', fontSize: 12 }}
+                        style={{ display: 'flex', width: '100%', marginTop: 7, justifyContent: 'center', fontSize: 12, opacity: drafts.length >= MAX_DRAFTS ? 0.45 : 1, cursor: drafts.length >= MAX_DRAFTS ? 'not-allowed' : 'pointer' }}
                         onClick={handleCreateDraft}
+                        title={drafts.length >= MAX_DRAFTS ? (language === 'uk' ? `Ліміт ${MAX_DRAFTS} декларацій досягнуто` : `Limit of ${MAX_DRAFTS} declarations reached`) : undefined}
                     >
-                        + {t('wizard.drafts.create') || 'Створити'}
+                        + {t('wizard.drafts.create') || 'Створити'} {drafts.length}/{MAX_DRAFTS}
                     </button>
                 </div>
             )}
@@ -770,16 +845,18 @@ export function WizardShell() {
                     <div className="ds-wiz-mob-drafts">
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                             <Select value={activeDraftId || '__none'} onValueChange={handleLoadDraft}>
-                                <SelectTrigger style={{
-                                    flex: 1, background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
-                                    border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.10)'}`,
-                                    height: 32, fontSize: 12, color: isDark ? '#e2e8f0' : '#0f172a', borderRadius: 8,
-                                }}>
+                                <SelectTrigger
+                                    className="[&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:max-w-full [&_[data-slot=select-value]]:overflow-hidden [&_[data-slot=select-value]]:text-ellipsis [&_[data-slot=select-value]]:whitespace-nowrap"
+                                    style={{
+                                        flex: 1, minWidth: 0, overflow: 'hidden',
+                                        background: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)',
+                                        border: `1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.10)'}`,
+                                        height: 32, fontSize: 12, color: isDark ? '#e2e8f0' : '#0f172a', borderRadius: 8,
+                                    }}>
                                     <SelectValue placeholder={t('wizard.drafts.select') || 'Вибрати чернетку'} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="__none">{t('wizard.drafts.currentSession') || 'Поточна сесія'}</SelectItem>
-                                    {drafts.map((d) => (
+                                        {drafts.map((d) => (
                                         <SelectItem key={d.id} value={d.id}>{d.name}</SelectItem>
                                     ))}
                                 </SelectContent>
@@ -821,7 +898,7 @@ export function WizardShell() {
                                 {language === 'uk' ? 'Режим перевірки тест-кейса' : 'Test case review mode'}
                                 {testCaseState.testCaseTitle && (
                                     <span style={{ fontWeight: 400, color: isDark ? 'rgba(199,210,254,0.65)' : 'rgba(55,48,163,0.70)', marginLeft: 6 }}>
-                                        — {typeof testCaseState.testCaseTitle === 'string'
+                                        - {typeof testCaseState.testCaseTitle === 'string'
                                             ? testCaseState.testCaseTitle
                                             : (testCaseState.testCaseTitle as LocalizedString)[language as keyof LocalizedString]
                                               ?? (testCaseState.testCaseTitle as LocalizedString).en}
@@ -942,54 +1019,67 @@ export function WizardShell() {
                 </div>
             )}
 
-            {/* Create draft dialog */}
-            <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
-                <DialogContent style={{
+            {/* Save-before-create confirmation dialog */}
+            <AlertDialog open={saveBeforeCreateOpen} onOpenChange={setSaveBeforeCreateOpen}>
+                <AlertDialogContent style={{
                     background: isDark ? 'rgb(8, 16, 36)' : '#ffffff',
                     border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
                     borderRadius: 16,
                     color: isDark ? '#f1f5f9' : '#0f172a',
-                    maxWidth: 400,
+                    maxWidth: 420,
                 }}>
-                    <DialogHeader>
-                        <DialogTitle style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 16, fontWeight: 700 }}>
-                            {t('wizard.drafts.namePrompt') || 'Назва чернетки'}
-                        </DialogTitle>
-                    </DialogHeader>
-                    <input
-                        value={createValue}
-                        onChange={(e) => setCreateValue(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && confirmCreateDraft()}
-                        autoFocus
-                        style={{
-                            width: '100%', padding: '8px 12px',
-                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)'}`,
-                            borderRadius: 8, color: isDark ? '#f1f5f9' : '#0f172a',
-                            fontSize: 13, outline: 'none',
-                        }}
-                    />
-                    <DialogFooter>
-                        <button onClick={() => setCreateDialogOpen(false)} style={{
-                            padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
-                            background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
-                            border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
-                            color: isDark ? '#e2e8f0' : '#0f172a',
+                    <AlertDialogHeader>
+                        <AlertDialogTitle style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 16, fontWeight: 700 }}>
+                            {t('wizard.drafts.saveBeforeCreateTitle') || 'Зберегти поточну чернетку?'}
+                        </AlertDialogTitle>
+                        <AlertDialogDescription style={{ color: isDark ? 'rgba(148,163,184,0.75)' : '#64748b', fontSize: 13 }}>
+                            {activeDraftId
+                                ? `«${(drafts.find(d => d.id === activeDraftId)?.name ?? t('wizard.drafts.currentSession') ?? 'Поточна сесія')}» - ${t('wizard.drafts.saveBeforeCreateDesc') ?? 'зберегти зміни перед тим, як почати нову чернетку?'}`
+                                : (t('wizard.drafts.saveBeforeCreateDescNew') || 'У вас є незбережений прогрес. Зберегти як нову чернетку перед тим, як почати?')
+                            }
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter style={{ flexDirection: 'column', gap: 8, alignItems: 'stretch' }}>
+                        <AlertDialogAction
+                            onClick={handleSaveCurrentAndCreate}
+                            style={{
+                                background: 'rgba(59,130,246,0.18)',
+                                border: '1px solid rgba(59,130,246,0.35)',
+                                color: '#60a5fa',
+                                borderRadius: 8,
+                                fontSize: 13,
+                                fontWeight: 600,
+                                padding: '9px 16px',
+                            }}
+                        >
+                            {t('wizard.drafts.saveAndCreate') || '💾 Зберегти і створити нову'}
+                        </AlertDialogAction>
+                        <AlertDialogAction
+                            onClick={handleDiscardAndCreate}
+                            style={{
+                                background: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                                border: `1px solid ${isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)'}`,
+                                color: isDark ? '#e2e8f0' : '#0f172a',
+                                borderRadius: 8,
+                                fontSize: 13,
+                                padding: '9px 16px',
+                            }}
+                        >
+                            {t('wizard.drafts.discardAndCreate') || 'Не зберігати, почати нову'}
+                        </AlertDialogAction>
+                        <AlertDialogCancel style={{
+                            background: 'transparent',
+                            border: 'none',
+                            color: isDark ? 'rgba(148,163,184,0.55)' : '#94a3b8',
+                            borderRadius: 8,
+                            fontSize: 13,
+                            padding: '6px 16px',
                         }}>
                             {t('common.cancel') || 'Скасувати'}
-                        </button>
-                        <button onClick={confirmCreateDraft} disabled={!createValue.trim()} style={{
-                            padding: '7px 16px', borderRadius: 8, fontSize: 13, cursor: 'pointer',
-                            background: 'rgba(59,130,246,0.18)',
-                            border: '1px solid rgba(59,130,246,0.35)',
-                            color: '#60a5fa',
-                            opacity: createValue.trim() ? 1 : 0.4,
-                        }}>
-                            {t('common.save') || 'Зберегти'}
-                        </button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                        </AlertDialogCancel>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* Rename draft dialog */}
             <Dialog open={renameDialogOpen} onOpenChange={setRenameDialogOpen}>

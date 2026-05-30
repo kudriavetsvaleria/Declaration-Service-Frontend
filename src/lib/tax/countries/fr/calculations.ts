@@ -3,6 +3,11 @@ import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { FR_TAX_CONFIG } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
 
@@ -19,7 +24,7 @@ function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', mon
 }
 
 // FR income tax brackets by tax year (income earned in that year, declared the following spring).
-// Sources: Loi de finances 2023/2024/2025 — indexed annually for inflation.
+// Sources: Loi de finances 2023/2024/2025 - indexed annually for inflation.
 type FrBracket = { from: number; to: number; rate: number };
 
 function getFrBrackets(taxYear: number): FrBracket[] {
@@ -123,7 +128,7 @@ export function calculateDeductionsFR(profile: TaxProfile, taxableIncome: number
 const MICRO_SOCIAL: Record<string, number> = {
     COMMERCIAL: 0.123,
     SERVICES:   0.212,
-    LIBERAL:    0.212, // BNC (non-regulated); CIPAV-regulated: 0.231 — use 0.212 for simplicity
+    LIBERAL:    0.212, // BNC (non-regulated); CIPAV-regulated: 0.231 - use 0.212 for simplicity
 };
 
 // Abatements (abattement forfaitaire) for computing PIT base
@@ -150,12 +155,14 @@ function calculateMicroEntrepreneurFR(profile: TaxProfile): TaxCalculationResult
     const grossRevenueEUR = toEUR(profile.selfEmployedRevenue || 0, currency);
     const revenueLimit = MICRO_LIMIT[actType];
     const overLimit = grossRevenueEUR > revenueLimit;
+    // If revenue exceeds 2× the limit, micro status is lost in the CURRENT year (Art. 50-0 CGI).
+    const overDoubleLimit = grossRevenueEUR > revenueLimit * 2;
 
     // Abatement (forfaitaire)
     const abatement = MICRO_ABATEMENT[actType];
     const taxBaseEUR = grossRevenueEUR * (1 - abatement);
 
-    // Income tax: apply quotient familial (parts) — use progressive FR brackets on base/parts
+    // Income tax: apply quotient familial (parts) - use progressive FR brackets on base/parts
     const parts = familyParts(profile);
     const taxPerPart = progressiveTaxFR(taxBaseEUR / parts, profile.taxYear);
     const pitEUR = taxPerPart * parts;
@@ -166,7 +173,39 @@ function calculateMicroEntrepreneurFR(profile: TaxProfile): TaxCalculationResult
 
     const finalTaxDue = pitEUR + socialEUR;
 
-    breakdown.push({ section: 'income', label: 'Валовий дохід (chiffre d\'affaires)', amount: grossRevenueEUR, currency: 'EUR', note: overLimit ? `⚠️ Перевищено ліміт мікропідприємця: ${revenueLimit.toLocaleString()} EUR (тип: ${actLabels[actType]})` : `Ліміт: ${revenueLimit.toLocaleString()} EUR` });
+    breakdown.push({
+        section: 'income',
+        label: 'Валовий дохід (chiffre d\'affaires)',
+        amount: grossRevenueEUR,
+        currency: 'EUR',
+        note: `Ліміт мікропідприємця (${actLabels[actType]}): ${revenueLimit.toLocaleString('fr-FR')} EUR/рік.`
+    });
+
+    // Warning when limit is exceeded
+    if (overDoubleLimit) {
+        breakdown.push({
+            section: 'summary',
+            label: '⛔ Критичне перевищення ліміту — мікростатус втрачено',
+            amount: grossRevenueEUR - revenueLimit,
+            currency: 'EUR',
+            note: `Дохід перевищує подвійний ліміт (${(revenueLimit * 2).toLocaleString('fr-FR')} EUR). ` +
+                  'Відповідно до Art. 50-0 CGI, мікрорежим втрачається вже з ПОТОЧНОГО року. ' +
+                  'Необхідно перейти на régime réel (реальні витрати). ' +
+                  'Розрахунок нижче є наближеним — зверніться до бухгалтера або consommateur fiscal.'
+        });
+    } else if (overLimit) {
+        breakdown.push({
+            section: 'summary',
+            label: '⚠️ Перевищено ліміт мікропідприємця',
+            amount: grossRevenueEUR - revenueLimit,
+            currency: 'EUR',
+            note: `Дохід перевищує ліміт ${revenueLimit.toLocaleString('fr-FR')} EUR. ` +
+                  'За Art. 50-0 CGI: якщо ліміт перевищено 2 роки поспіль — мікростатус втрачається з 1 січня наступного року. ' +
+                  'Для поточного року розрахунок ще застосовується за мікрорежимом (якщо це перший рік перевищення). ' +
+                  'Наступного року може знадобитися перехід на régime réel.'
+        });
+    }
+
     breakdown.push({ section: 'selfemployed', label: `Micro-entrepreneur: абатман ${(abatement * 100).toFixed(0)}% (${actLabels[actType]})`, amount: grossRevenueEUR * abatement, base: grossRevenueEUR, rate: abatement, currency: 'EUR' });
     breakdown.push({ section: 'selfemployed', label: 'Micro-entrepreneur: оподатковувана база', amount: taxBaseEUR, currency: 'EUR' });
     breakdown.push({ section: 'tax', label: 'Impôt sur le revenu (прогресивний)', amount: pitEUR, base: taxBaseEUR, currency: 'EUR', note: `Quotient familial: ${parts} частин` });
@@ -240,14 +279,15 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
     if (!isResident && outOfScopeEUR > 0) {
         breakdown.push({
             section: 'income',
-            label: 'Non-resident status',
+            label: l('Статус нерезидента', 'Non-resident status'),
             amount: 0,
             currency: 'EUR',
-            note: `Less than 183 days in France — only France-sourced income is subject to French income tax. Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`
+            note: l(`Менше 183 днів у Франції - лише доходи з французьких джерел підлягають французькому податку. Виключено іноземні доходи: ${outOfScopeEUR.toFixed(2)} EUR.`,
+                    `Less than 183 days in France - only France-sourced income is subject to French income tax. Excluded foreign-source income: ${outOfScopeEUR.toFixed(2)} EUR.`)
         });
     }
 
-    breakdown.push({ section: 'income', label: 'Total gross income', amount: totalIncomeEUR, currency: 'EUR', note: 'Converted from all declared currencies.' });
+    breakdown.push({ section: 'income', label: l('Загальний брутто-дохід', 'Total gross income'), amount: totalIncomeEUR, currency: 'EUR', note: l('Конвертовано з усіх задекларованих валют.', 'Converted from all declared currencies.') });
 
     const salaryExpenseAllowance = employmentIncomeEUR > 0
         ? Math.min(Math.max(employmentIncomeEUR * 0.1, 504), 14171)
@@ -258,20 +298,20 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
     const taxableRegularEUR = Math.max(0, preDeductionTaxable - appliedDeduction);
     const parts = Math.max(1, familyParts(profile));
 
-    breakdown.push({ section: 'deduction', label: 'Salary expense allowance / deductions / family quotient', amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR', note: `Family parts: ${parts.toFixed(2)}.` });
+    breakdown.push({ section: 'deduction', label: l('Витратна надбавка / відрахування / сімейний коефіцієнт', 'Salary expense allowance / deductions / family quotient'), amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR', note: l(`Сімейних частин: ${parts.toFixed(2)}.`, `Family parts: ${parts.toFixed(2)}.`) });
 
     const regularTaxEUR = progressiveTaxFR(taxableRegularEUR / parts, profile.taxYear) * parts;
     const investmentTaxEUR = specialBaseEUR * getFrPfu(profile.taxYear);
 
-    breakdown.push({ section: 'tax', label: 'Progressive income tax', amount: regularTaxEUR, base: taxableRegularEUR / parts, currency: 'EUR', note: `Calculated using ${parts.toFixed(2)} family parts.` });
-    if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: 'Investment income tax', amount: investmentTaxEUR, base: specialBaseEUR, rate: FR_TAX_CONFIG.flatInvestmentTaxRate, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: l('Прогресивний прибутковий податок', 'Progressive income tax'), amount: regularTaxEUR, base: taxableRegularEUR / parts, currency: 'EUR', note: l(`Розраховано з ${parts.toFixed(2)} сімейних частин.`, `Calculated using ${parts.toFixed(2)} family parts.`) });
+    if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на інвестиційний дохід (PFU)', 'Investment income tax (PFU)'), amount: investmentTaxEUR, base: specialBaseEUR, rate: FR_TAX_CONFIG.flatInvestmentTaxRate, currency: 'EUR' });
     const estimatedTaxEUR = regularTaxEUR + investmentTaxEUR;
 
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
 
-    breakdown.push({ section: 'payment', label: 'Tax already paid / withheld', amount: taxPaidEUR, currency: 'EUR' });
-    breakdown.push({ section: 'summary', label: 'Final tax due', amount: remainingTaxEUR, currency: 'EUR', note: overpayment > 0 ? `Overpayment: ${overpayment.toFixed(2)} EUR` : undefined });
+    breakdown.push({ section: 'payment', label: l('Податок вже сплачено / утримано', 'Tax already paid / withheld'), amount: taxPaidEUR, currency: 'EUR' });
+    breakdown.push({ section: 'summary', label: l('Підсумковий податок до сплати', 'Final tax due'), amount: remainingTaxEUR, currency: 'EUR', note: overpayment > 0 ? l(`Переплата: ${overpayment.toFixed(2)} EUR`, `Overpayment: ${overpayment.toFixed(2)} EUR`) : undefined });
 
     return {
         totalIncomeBGN: totalIncomeEUR,

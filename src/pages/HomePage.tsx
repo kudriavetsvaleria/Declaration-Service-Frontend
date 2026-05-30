@@ -40,7 +40,7 @@ const SignalComet: React.FC<{
       }
 
       if (tailRef.current) {
-        // Tail grows in first 18% and shrinks in last 18% — follows the arc exactly
+        // Tail grows in first 18% and shrinks in last 18% - follows the arc exactly
         const tailFactor = Math.min(t / 0.18, 1) * Math.min((1 - t) / 0.18, 1);
         const tailDeg = MAX_TAIL_DEG * tailFactor;
 
@@ -86,7 +86,7 @@ const SignalComet: React.FC<{
   );
 };
 
-// Static data (colors/codes only) — names/descs/facts resolved via t() inside the component
+// Static data (colors/codes only) - names/descs/facts resolved via t() inside the component
 const COUNTRIES_STATIC = [
   { code: 'PL', flag: '🇵🇱', tax: 'PIT',  rate: '12% / 32%', color: '#f87171', rgb: '248,113,113' },
   { code: 'BG', flag: '🇧🇬', tax: 'DDFL', rate: 'Flat 10%',  color: '#4ade80', rgb: '74,222,128'  },
@@ -113,7 +113,7 @@ const HERO_CARDS = [
     refund: 5040,  income: 280000, withheld: 55440, due: 50400 },
 ];
 
-// Node positions — derived from SVG: center=(200,200) radius=160, viewBox=400x400
+// Node positions - derived from SVG: center=(200,200) radius=160, viewBox=400x400
 // angle = -90 + i*60 deg → pos% = coord/400*100
 const NODE_POS = [
   [50,    10],   // PL  angle=-90°  x=200  y=40
@@ -131,7 +131,7 @@ export function HomePage() {
   const isDark = theme === 'dark';
   const onStart = () => navigate('/calculate');
 
-  // Translated country data — computed inside component so t() is available
+  // Translated country data - computed inside component so t() is available
   const COUNTRIES = React.useMemo(() => COUNTRIES_STATIC.map(c => ({
     ...c,
     name:  t(`countryNames.${c.code}`) || c.code,
@@ -178,7 +178,7 @@ export function HomePage() {
   const [signal, setSignal] = useState<{ color: string; fromAngle: number; toAngle: number; delta: number; key: number } | null>(null);
   // Glow: newly-selected node pulses its country colour for ~1 s
   const [glowCode, setGlowCode] = useState<string | null>(null);
-  // Pending: code being navigated TO — used to animate spoke fade-in/out
+  // Pending: code being navigated TO - used to animate spoke fade-in/out
   const [pendingCode, setPendingCode] = useState<string | null>(null);
 
   const selected = COUNTRIES.find(c => c.code === selectedCode)!;
@@ -256,7 +256,7 @@ export function HomePage() {
             </div>
           </div>
 
-          {/* Right — calculation card (auto-cycles through all countries) */}
+          {/* Right - calculation card (auto-cycles through all countries) */}
           <div className="ds-hero-right">
             <div className="ds-calc-card" style={{ opacity: cardVisible ? 1 : 0, transition: 'opacity 0.32s ease' }}>
               <div className="ds-calc-card-top">
@@ -320,7 +320,7 @@ export function HomePage() {
       {/* ══ HOW IT WORKS ══ */}
       <section className="ds-how" id="how" style={{ padding: '80px 0', scrollMarginTop: '145px' }}>
 
-        {/* heading — inside container */}
+        {/* heading - inside container */}
         <div className="ds-container">
           <div style={{ textAlign: 'center', marginBottom: 64 }}>
             <h2 style={{ fontFamily: "'Inter',sans-serif", fontWeight: 900, fontSize: 'clamp(28px,3.5vw,56px)', color: isDark ? '#f1f5f9' : 'var(--foreground)', letterSpacing: '-0.03em', lineHeight: 1.1, margin: 0 }}>
@@ -388,7 +388,7 @@ export function HomePage() {
           {/* Orbit layout */}
           <div className="ds-orbit-layout">
 
-            {/* Left: static outer wrapper — holds dimensions, never rotates */}
+            {/* Left: static outer wrapper - holds dimensions, never rotates */}
             <div className="ds-orbit-disc" style={{ position: 'relative', width: '570px', height: '570px', flexShrink: 0 }}>
 
               {/* Rotating disc */}
@@ -405,7 +405,7 @@ export function HomePage() {
                   <circle cx="200" cy="200" r="176" stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.18)"} strokeWidth="0.6"/>
                   {/* Main outer ring */}
                   <circle cx="200" cy="200" r="160" stroke={isDark ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.45)"} strokeWidth="1"/>
-                  {/* Mid ring — subtle depth */}
+                  {/* Mid ring - subtle depth */}
                   <circle cx="200" cy="200" r="108" stroke={isDark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.20)"} strokeWidth="0.6" strokeDasharray="4 8"/>
 
                   {/* Major tick marks at node positions */}
@@ -431,7 +431,7 @@ export function HomePage() {
                     );
                   })}
 
-                  {/* Radial spokes — from hub edge (r=52) to outer ring */}
+                  {/* Radial spokes - from hub edge (r=52) to outer ring */}
                   {COUNTRIES.map((c, i) => {
                     const a = (-90 + i * 60) * (Math.PI / 180);
                     // During animation: incoming spoke lights up, outgoing fades down
@@ -491,7 +491,7 @@ export function HomePage() {
                     );
                   })}
 
-                  {/* Signal comet — rAF-animated, disc-space coords → lands exactly on target */}
+                  {/* Signal comet - rAF-animated, disc-space coords → lands exactly on target */}
                   {signal && (
                     <SignalComet
                       key={signal.key}
@@ -527,7 +527,7 @@ export function HomePage() {
                 })}
               </div>
 
-              {/* Static center hub — lives OUTSIDE the rotating div, never moves */}
+              {/* Static center hub - lives OUTSIDE the rotating div, never moves */}
               <div style={{
                 position: 'absolute', top: '50%', left: '50%',
                 transform: 'translate(-50%, -50%)',
@@ -548,7 +548,7 @@ export function HomePage() {
               className={`ds-orbit-panel ${animating ? 'ds-orbit-panel--out' : 'ds-orbit-panel--in'}`}
               style={{ '--dcolor': selected.color, '--drgb': selected.rgb } as React.CSSProperties}
             >
-              {/* Header — centered, no flag */}
+              {/* Header - centered, no flag */}
               <div className="ds-opanel-head">
                 <h3 className="ds-opanel-name">{selected.name}</h3>
                 <span className="ds-opanel-tag-line">{selected.code} · {t('home.available')}</span>

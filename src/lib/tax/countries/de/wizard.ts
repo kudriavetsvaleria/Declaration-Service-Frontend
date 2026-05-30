@@ -1,7 +1,6 @@
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
-	hasIncome,
 	hasUkraineContext,
 	shouldAskFamilyStatus,
 	shouldAskSocialInsurance
@@ -28,7 +27,6 @@ export function getWizardGroupsDE(): WizardGroup[] {
 			steps: [
 				'selfemployed_gate',
 				'selfemployed_financials',
-				'income_intro',
 				'income_list',
 				'assets_ukraine',
 				'social_insurance',
@@ -61,8 +59,10 @@ export function isStepRelevantDE(stepId: string, profile: TaxProfile): boolean {
 		case 'work_mismatch_details':
 			return !!profile.hasWorkLocationMismatch;
 
-		case 'income_list':
-			return hasIncome(profile);
+		case 'income_list': {
+			const isSE = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
+			return !isSE;
+		}
 
 		case 'assets_ukraine':
 			return hasUkraineContext(profile);
@@ -78,13 +78,6 @@ export function isStepRelevantDE(stepId: string, profile: TaxProfile): boolean {
 
 		case 'selfemployed_financials':
 			return !!(profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE');
-
-		case 'income_intro':
-		case 'income_list': {
-			const isSE = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
-			if (isSE) return false;
-			return stepId === 'income_intro' ? true : hasIncome(profile);
-		}
 
 		case 'deductions_fop':
 			return false;

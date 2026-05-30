@@ -1,7 +1,6 @@
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
-    hasIncome,
     hasUkraineContext,
     shouldAskFinancialAssistance,
     shouldAskFamilyStatus,
@@ -29,7 +28,6 @@ export function getWizardGroupsBG(): WizardGroup[] {
             steps: [
                 'selfemployed_gate',
                 'selfemployed_financials',
-                'income_intro',
                 'income_list',
                 'assets_ukraine',
                 'social_insurance',
@@ -74,11 +72,9 @@ export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
         case 'selfemployed_financials':
             return !!isSelfEmployed;
 
-        // Income steps hidden when self-employed (they enter revenue in selfemployed_financials)
-        case 'income_intro':
+        // Income step hidden when self-employed (they enter revenue in selfemployed_financials)
         case 'income_list':
-            if (isSelfEmployed) return false;
-            return stepId === 'income_intro' ? true : hasIncome(profile);
+            return !isSelfEmployed;
 
         case 'assets_ukraine':
             return hasUkraineContext(profile);

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import { Info } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getFopConfigForYear } from '@/lib/tax/countries/ua/config';
 
 export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
@@ -230,23 +231,33 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
         const fopGroup = profile.fopGroup || '3';
         const isGroup3 = fopGroup === '3';
 
+        // Ліміти та ставки залежать від обраного податкового року
+        const fopYearCfg = getFopConfigForYear(profile.taxYear);
+        const fmt = (n: number) => n.toLocaleString('uk-UA');
+
         const fopGroupOptions: { value: '1' | '2' | '3' | 'GENERAL'; label: string; limits: string; rates: string; tooltip?: string }[] = [
             {
                 value: '1',
                 label: 'Група 1',
-                limits: 'Ліміт: 1 336 000 грн/рік',
-                rates: 'Фіксовано: 800 грн/міс єдиний податок + 800 грн/міс військовий збір'
+                limits: `Ліміт: ${fmt(fopYearCfg.group1.annualRevenueLimit)} грн/рік (167 × мін. зарплата ${profile.taxYear} р.)`,
+                rates: `Фіксовано: ${fopYearCfg.group1.singleTaxMonthly} грн/міс єдиний податок` +
+                       (fopYearCfg.group1.militaryLevyMonthly > 0
+                           ? ` + ${fopYearCfg.group1.militaryLevyMonthly} грн/міс військовий збір (з 2025)`
+                           : ' (без ВЗ до 2025)')
             },
             {
                 value: '2',
                 label: 'Група 2',
-                limits: 'Ліміт: 6 672 000 грн/рік',
-                rates: 'Фіксовано: 1 600 грн/міс єдиний податок + 800 грн/міс військовий збір'
+                limits: `Ліміт: ${fmt(fopYearCfg.group2.annualRevenueLimit)} грн/рік (834 × мін. зарплата ${profile.taxYear} р.)`,
+                rates: `Фіксовано: ${fopYearCfg.group2.singleTaxMonthly} грн/міс єдиний податок` +
+                       (fopYearCfg.group2.militaryLevyMonthly > 0
+                           ? ` + ${fopYearCfg.group2.militaryLevyMonthly} грн/міс військовий збір (з 2025)`
+                           : ' (без ВЗ до 2025)')
             },
             {
                 value: '3',
                 label: 'Група 3',
-                limits: 'Ліміт: 9 336 000 грн/рік',
+                limits: `Ліміт: ${fmt(fopYearCfg.group3.annualRevenueLimit)} грн/рік (1167 × мін. зарплата ${profile.taxYear} р.)`,
                 rates: profile.fopVatRegistered
                     ? '3% від виручки (платник ПДВ) + 1% військового збору'
                     : '5% від виручки + 1% військового збору'
@@ -256,7 +267,7 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                 label: 'Загальна система',
                 limits: 'Ліміт доходу — не встановлено',
                 rates: '18% ПДФО + 5% військового збору від чистого прибутку (доходи − витрати)',
-                tooltip: 'Ви залишаєтесь зареєстрованим підприємцем, але замість єдиного податку платите 18% ПДФО + 5% військового збору — і лише з чистого прибутку (виручка мінус документально підтверджені витрати). Якщо витрати великі (обладнання, оренда, зарплати) — це вигідніше, ніж 5% групи 3 від усієї виручки. Обирають також при перевищенні ліміту групи 3 або якщо клієнти потребують повної бухгалтерії.'
+                tooltip: 'Ви залишаєтесь зареєстрованим підприємцем, але замість єдиного податку платите 18% ПДФО + 5% військового збору - і лише з чистого прибутку (виручка мінус документально підтверджені витрати). Якщо витрати великі (обладнання, оренда, зарплати) - це вигідніше, ніж 5% групи 3 від усієї виручки. Обирають також при перевищенні ліміту групи 3 або якщо клієнти потребують повної бухгалтерії.'
             }
         ];
 
@@ -313,7 +324,7 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                     </CardContent>
                 </Card>
 
-                {/* VAT toggle — only for Group 3 */}
+                {/* VAT toggle - only for Group 3 */}
                 {isGroup3 && (
                     <Card className="p-6">
                         <CardContent className="p-0">
@@ -343,6 +354,18 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
         const fopGroup = profile.fopGroup || '3';
         const isGeneralSystem = fopGroup === 'GENERAL';
 
+        // Revenue limits per FOP group — залежать від обраного податкового року
+        const fopYearCfgFin = getFopConfigForYear(profile.taxYear);
+        const fopRevenueLimits: Record<string, number | null> = {
+            '1': fopYearCfgFin.group1.annualRevenueLimit,
+            '2': fopYearCfgFin.group2.annualRevenueLimit,
+            '3': fopYearCfgFin.group3.annualRevenueLimit,
+            'GENERAL': null,
+        };
+        const fopLimit = fopRevenueLimits[fopGroup];
+        const fopRevenue = profile.fopAnnualRevenue ?? 0;
+        const fopOverLimit = fopLimit !== null && fopRevenue > fopLimit;
+
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
@@ -351,7 +374,7 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                     </h3>
                     <p className="text-slate-600">
                         {isGeneralSystem
-                            ? (t('wizard.fop.financialsSubtitleGeneral') || 'Для загальної системи вкажіть виручку та підтверджені витрати — податок рахується з чистого прибутку.')
+                            ? (t('wizard.fop.financialsSubtitleGeneral') || 'Для загальної системи вкажіть виручку та підтверджені витрати - податок рахується з чистого прибутку.')
                             : (t('wizard.fop.financialsSubtitle') || 'Вкажіть річний оборот і фактично сплачений ЄСВ. Єдиний податок та військовий збір порахуємо автоматично.')}
                     </p>
                 </div>
@@ -378,9 +401,31 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                                     ? (t('wizard.fop.grossRevenueHint') || 'Усі надходження від діяльності до вирахування будь-яких витрат.')
                                     : (t('wizard.fop.annualRevenueHint') || 'Сума всіх надходжень від підприємницької діяльності за рік.')}
                             </p>
+
+                            {/* Live limit warning for groups 1/2/3 */}
+                            {fopOverLimit && fopLimit && (
+                                <div className="flex items-start gap-3 px-4 py-3 rounded-lg border-2 border-destructive bg-destructive/10 mt-2">
+                                    <span className="text-destructive text-base shrink-0">⛔</span>
+                                    <div className="space-y-1">
+                                        <p className="text-sm font-semibold text-destructive">
+                                            Перевищено ліміт виручки для групи {fopGroup}
+                                        </p>
+                                        <p className="text-xs text-destructive/80">
+                                            Ліміт {fopGroup} групи: <strong>{fopLimit.toLocaleString('uk-UA')} грн/рік</strong>.{' '}
+                                            Задекларовано: {fopRevenue.toLocaleString('uk-UA')} грн (+{(fopRevenue - fopLimit).toLocaleString('uk-UA')} грн понад ліміт).
+                                        </p>
+                                        <p className="text-xs text-destructive/80">
+                                            При перевищенні ліміту ФОП зобов'язаний{' '}
+                                            {fopGroup === '1' || fopGroup === '2'
+                                                ? `перейти до групи ${+fopGroup + 1} або на загальну систему з 1-го числа наступного місяця після перевищення (ПКУ ст. 293.8).`
+                                                : 'перейти на загальну систему оподаткування з 1-го числа наступного місяця після перевищення (ПКУ ст. 293.8). Сума понад ліміт оподатковується ПДФО 18% + ВЗ 5%.'}
+                                        </p>
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
-                        {/* Expenses — General system only */}
+                        {/* Expenses - General system only */}
                         {isGeneralSystem && (
                             <div className="space-y-2">
                                 <Label htmlFor="fop-expenses" className="text-sm font-semibold">
@@ -411,7 +456,7 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                                         </button>
                                     </TooltipTrigger>
                                     <TooltipContent className="max-w-xs text-xs leading-relaxed">
-                                        {t('wizard.fop.uscTooltip') || 'Мінімум ЄСВ: 22% від мінімальної зарплати (8 000 грн) = 1 760 грн/міс = 21 120 грн/рік (2025). Якщо залишити порожнім — порахуємо мінімум автоматично.'}
+                                        {t('wizard.fop.uscTooltip') || 'Мінімум ЄСВ: 22% від мінімальної зарплати (8 000 грн) = 1 760 грн/міс = 21 120 грн/рік (2025). Якщо залишити порожнім - порахуємо мінімум автоматично.'}
                                     </TooltipContent>
                                 </Tooltip>
                             </Label>

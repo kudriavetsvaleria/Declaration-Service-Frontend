@@ -1,6 +1,11 @@
 import { ObligationResult, ResidenceResult, TaxFacts, TaxProfile, RiskFlags } from './types';
 import { getEffectiveWorkCountry } from './facts';
 import { BG_TAX_CONFIG } from './countries/bg/config';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 export function determineObligations(
     profile: TaxProfile,
@@ -24,7 +29,7 @@ export function determineObligations(
 
     // TR_1: Resident + Foreign Income
     if (residence.status === 'RESIDENT' && facts.hasForeignIncome) {
-        reasons.push('Residents must declare worldwide income.');
+        reasons.push(l('Резиденти зобов\'язані декларувати дохід з усього світу.', 'Residents must declare worldwide income.'));
 
         // Check Source Rules for each foreign income
         profile.incomes.forEach(income => {
@@ -49,7 +54,7 @@ export function determineObligations(
     );
 
     if (residence.status === 'RESIDENT' && hasLocalUntaxed) {
-        reasons.push('Local non-employment income (Freelance/Rent) must be declared.');
+        reasons.push(l('Місцевий нетрудовий дохід (фріланс/оренда) підлягає декларуванню.', 'Local non-employment income (Freelance/Rent) must be declared.'));
         verdict = 'MUST_FILE';
         confidence = 'HIGH';
 
@@ -68,7 +73,7 @@ export function determineObligations(
         risks.loanThresholdsExceeded = true; // Needs verification
         annexes.add('Annex 11');
         if (residence.status === 'RESIDENT') {
-            reasons.push('Loans exceed reporting thresholds.');
+            reasons.push(l('Суми позик перевищують пороги декларування.', 'Loans exceed reporting thresholds.'));
             if (verdict !== 'MUST_FILE') verdict = 'LIKELY_MUST_FILE';
             confidence = 'MEDIUM';
         }
@@ -79,7 +84,7 @@ export function determineObligations(
         if (residence.status === 'RESIDENT') {
             risks.foreignAssetDisclosure = true;
             annexes.add('Annex 8');
-            reasons.push('Ownership of foreign shares/property may require disclosure.');
+            reasons.push(l('Наявність іноземних акцій/нерухомості може вимагати декларування.', 'Ownership of foreign shares/property may require disclosure.'));
             if (verdict !== 'MUST_FILE') verdict = 'LIKELY_MUST_FILE';
             confidence = 'LOW'; // Complex rules
         }
@@ -97,14 +102,14 @@ export function determineObligations(
             if (allEqualized) {
                 verdict = 'LIKELY_NO_FILE';
                 confidence = 'HIGH';
-                reasons.push('Only local employment income with year-end tax equalization performed.');
+                reasons.push(l('Лише місцевий трудовий дохід із щорічним вирівнюванням податку роботодавцем.', 'Only local employment income with year-end tax equalization performed.'));
             }
         }
     }
 
     // Default fallback
     if (verdict === 'UNCERTAIN') {
-        reasons.push('Insufficient triggers met for definitive result.');
+        reasons.push(l('Недостатньо підстав для однозначного висновку.', 'Insufficient triggers met for definitive result.'));
     }
 
     return {

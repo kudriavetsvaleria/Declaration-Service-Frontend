@@ -12,7 +12,7 @@ export type UserDto = {
   lastLoginAtUtc: string | null; // ISO 8601
 };
 
-// RefreshToken is no longer part of the response body — it lives in
+// RefreshToken is no longer part of the response body - it lives in
 // an HttpOnly cookie set by the server on login/register/refresh.
 export type AuthResponse = {
   token: string;
@@ -60,7 +60,7 @@ export function googleAuth(accessToken: string) {
   }, { skipRefresh: true });
 }
 
-// No body — the HttpOnly refresh-token cookie is sent automatically
+// No body - the HttpOnly refresh-token cookie is sent automatically
 // by the browser (credentials: "include" is set in http.ts).
 export function refreshToken() {
   return api<AuthResponse>("/api/v1/auth/refresh", {
@@ -68,7 +68,7 @@ export function refreshToken() {
   }, { skipRefresh: true });
 }
 
-// No body — the refresh-token cookie is read server-side and then cleared.
+// No body - the refresh-token cookie is read server-side and then cleared.
 export function logoutApi() {
   return api<{ message: string }>("/api/v1/auth/logout", {
     method: "POST",
