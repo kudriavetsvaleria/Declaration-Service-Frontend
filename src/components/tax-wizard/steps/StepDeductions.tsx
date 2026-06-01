@@ -76,19 +76,6 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
         );
     }
 
-    const updateLoans = (field: 'givenTotal' | 'receivedTotal' | 'outstandingTotal', value: number) => {
-        setProfile(prev => ({
-            ...prev,
-            triggers: {
-                ...prev.triggers,
-                loans: {
-                    ...prev.triggers.loans,
-                    [field]: value
-                }
-            }
-        }));
-    };
-
     if (stepId === 'deductions_intro') {
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
@@ -100,74 +87,6 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                         </p>
                     </CardContent>
                 </Card>
-            </div>
-        );
-    }
-
-    if (stepId === 'deductions_credits') {
-        return (
-            <div className="space-y-8 animate-in fade-in duration-500">
-                <div>
-                    <h3 className="text-lg font-medium mb-4">{t('wizard.deductions.loansTitle')}</h3>
-                    <Card>
-                        <CardHeader className="pb-3">
-                            <CardTitle className="text-base inline-flex items-center gap-1.5">
-                                {t('wizard.deductions.loansDeclarable')}
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <button type="button" className="text-slate-400 hover:text-slate-600">
-                                            <Info className="w-3.5 h-3.5" />
-                                        </button>
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-sm text-xs leading-relaxed">
-                                        {t('wizard.help.declarableLoans') || 'In some countries, large loan movements may trigger disclosure checks. Enter principal amounts (without interest).'}
-                                    </TooltipContent>
-                                </Tooltip>
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-6">
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.deductions.loansGiven')}</Label>
-                                    <Input type="number" min="0" value={profile.triggers.loans.givenTotal} onChange={(e) => updateLoans('givenTotal', parseFloat(e.target.value) || 0)} />
-                                    <p className="text-xs text-muted-foreground">{t('wizard.deductions.loansGivenDesc')}</p>
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.deductions.loansReceived')}</Label>
-                                    <Input type="number" min="0" value={profile.triggers.loans.receivedTotal} onChange={(e) => updateLoans('receivedTotal', parseFloat(e.target.value) || 0)} />
-                                    <p className="text-xs text-muted-foreground">{t('wizard.deductions.loansReceivedDesc')}</p>
-                                </div>
-                                <div className="space-y-2">
-                                    <Label>{t('wizard.deductions.outstanding')}</Label>
-                                    <Input type="number" min="0" value={profile.triggers.loans.outstandingTotal} onChange={(e) => updateLoans('outstandingTotal', parseFloat(e.target.value) || 0)} />
-                                    <p className="text-xs text-muted-foreground">{t('wizard.deductions.outstandingDesc')}</p>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                </div>
-
-                <Separator />
-
-                <div>
-                    <h3 className="text-lg font-medium mb-4">{t('wizard.deductions.assetsTitle')}</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <Card className="flex flex-row items-center justify-between p-6">
-                            <div className="space-y-0.5">
-                                <Label className="text-base">{t('wizard.deductions.shares')}</Label>
-                                <p className="text-xs text-muted-foreground">{t('wizard.deductions.sharesDesc')}</p>
-                            </div>
-                            <Switch checked={profile.triggers.foreignShares} onCheckedChange={(checked) => setProfile(prev => ({ ...prev, triggers: { ...prev.triggers, foreignShares: checked } }))} />
-                        </Card>
-                        <Card className="flex flex-row items-center justify-between p-6">
-                            <div className="space-y-0.5">
-                                <Label className="text-base">{t('wizard.deductions.property')}</Label>
-                                <p className="text-xs text-muted-foreground">{t('wizard.deductions.propertyDesc')}</p>
-                            </div>
-                            <Switch checked={profile.triggers.foreignProperty} onCheckedChange={(checked) => setProfile(prev => ({ ...prev, triggers: { ...prev.triggers, foreignProperty: checked } }))} />
-                        </Card>
-                    </div>
-                </div>
             </div>
         );
     }
@@ -385,17 +304,33 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                         <div className="space-y-2">
                             <Label htmlFor="fop-revenue" className="text-sm font-semibold">
                                 {isGeneralSystem
-                                    ? (t('wizard.fop.grossRevenue') || 'Річна виручка (до вирахування витрат), грн')
-                                    : (t('wizard.fop.annualRevenue') || 'Річний оборот ФОП (виручка), грн')}
+                                    ? (t('wizard.fop.grossRevenue') || 'Річна виручка (до вирахування витрат)')
+                                    : (t('wizard.fop.annualRevenue') || 'Річний оборот ФОП (виручка)')}
                             </Label>
-                            <Input
-                                id="fop-revenue"
-                                type="number"
-                                min="0"
-                                placeholder="0"
-                                value={profile.fopAnnualRevenue ?? ''}
-                                onChange={(e) => setProfile(prev => ({ ...prev, fopAnnualRevenue: parseFloat(e.target.value) || 0 }))}
-                            />
+                            <div className="flex gap-2">
+                                <Select
+                                    value={profile.fopCurrency || 'UAH'}
+                                    onValueChange={(val) => setProfile(prev => ({ ...prev, fopCurrency: val }))}
+                                >
+                                    <SelectTrigger className="w-24 h-10 shrink-0">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {['UAH', 'EUR', 'USD', 'GBP', 'PLN', 'BGN'].map(c => (
+                                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Input
+                                    id="fop-revenue"
+                                    type="number"
+                                    min="0"
+                                    placeholder="0"
+                                    className="h-10 flex-1"
+                                    value={profile.fopAnnualRevenue ?? ''}
+                                    onChange={(e) => setProfile(prev => ({ ...prev, fopAnnualRevenue: parseFloat(e.target.value) || 0 }))}
+                                />
+                            </div>
                             <p className="text-xs text-muted-foreground">
                                 {isGeneralSystem
                                     ? (t('wizard.fop.grossRevenueHint') || 'Усі надходження від діяльності до вирахування будь-яких витрат.')

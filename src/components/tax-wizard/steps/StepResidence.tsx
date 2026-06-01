@@ -292,10 +292,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                 <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${profile.residenceStatus?.type === option.value ? 'border-primary' : 'border-muted-foreground'}`}>
                                     {profile.residenceStatus?.type === option.value && <div className="w-2 h-2 rounded-full bg-primary" />}
                                 </div>
-                                <div className="flex-1">
-                                    <Label className="cursor-pointer font-medium block">{option.label}</Label>
-                                    <p className="text-xs text-muted-foreground mt-0.5">{option.desc}</p>
-                                </div>
+                                <Label className="flex-1 cursor-pointer font-medium">{option.label}</Label>
                             </div>
                         </Card>
                     ))}
@@ -394,12 +391,19 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
             return null;
         })();
 
+        const isPermanent = profile.residenceStatus?.type === 'PERMANENT_RESIDENCE';
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.residence_dates.title') || `When were you in ${countryName}?`}</h3>
+                    <h3 className="text-xl font-medium mb-2">
+                        {isPermanent
+                            ? (t('wizard.residence_dates.title_permanent') || 'Розрахунковий період')
+                            : (t('wizard.residence_dates.title') || `When were you in ${countryName}?`)}
+                    </h3>
                     <p className="text-muted-foreground">
-                        {t('wizard.residence_dates.subtitle') || `If you lived in ${countryName} for the full year, confirm the dates.`}
+                        {isPermanent
+                            ? (t('wizard.residence_dates.subtitle_permanent') || 'Вкажіть дати, за які розраховуватимуться ваші доходи та податки.')
+                            : (t('wizard.residence_dates.subtitle') || `If you lived in ${countryName} for the full year, confirm the dates.`)}
                     </p>
                 </div>
                 <div className="space-y-3">

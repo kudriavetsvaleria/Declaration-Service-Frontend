@@ -47,33 +47,54 @@ function getFopRevenueUAH(profile: TaxProfile): number {
         .reduce((sum, income) => sum + toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive), 0);
 }
 
-export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number) {
-    const totalDonations = profile.deductions.donations.reduce((sum, d) => sum + Math.max(0, d.amount || 0), 0);
+export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number, totalTaxableIncome?: number) {
+    // ст. 166.3.2 ПКУ: ліміт 4% від ЗАГАЛЬНОГО оподатковуваного доходу (не лише стандартної бази)
+    const donationsBase = Math.max(0, totalTaxableIncome ?? taxableIncome);
+    const totalDonations = profile.deductions.donations.reduce((sum, d) =>
+        sum + toUAH(Math.max(0, d.amount || 0), d.currency || 'UAH'), 0);
     const donations = Math.min(
         totalDonations,
-        Math.max(0, taxableIncome) * UA_TAX_CONFIG.deductions.donationsCapRatio
+        donationsBase * UA_TAX_CONFIG.deductions.donationsCapRatio
     );
 
+    // ст. 166.3.3 ПКУ: ліміт = 3 × мінімальна зарплата за кожний місяць навчання.
+    // Мінімальна зарплата на 1 січня: 2022→6500, 2023→6700, 2024→7100, 2025/2026→8000.
+    const minWageByYear: Record<number, number> = { 2022: 6500, 2023: 6700, 2024: 7100, 2025: 8000, 2026: 8000 };
+    const minWage = minWageByYear[profile.taxYear] ?? 8000;
+    const educationMonthlyLimit = 3 * minWage; // 3 × мінзарплата за місяць навчання
+    const educationAnnualLimit = educationMonthlyLimit * 12; // максимум за 12 місяців
     const educationRaw = profile.deductions.education.expenses.reduce((sum, e) => sum + Math.max(0, e.amount || 0), 0);
-    const education = Math.min(
-        educationRaw,
-        Math.max(0, taxableIncome) * UA_TAX_CONFIG.deductions.educationCapRatio
-    );
+    const education = Math.min(educationRaw, educationAnnualLimit);
 
-    // ст. 166.3.5 ПКУ: cap per contract = 1.4 × living wage per month.
-    // Living wage (прожитковий мінімум) for working-age persons: 3,028 UAH (2024), 3,226 UAH (2025+).
-    const livingWage = (profile.taxYear || 2024) >= 2025 ? 3226 : 3028;
-    const voluntaryMonthlyCap = livingWage * 1.4;
-    const voluntaryAnnualCap = voluntaryMonthlyCap * 12;
+    // ст. 166.3.5 ПКУ: ліміт = 1,4 × прожитковий мінімум за місяць на кожен договір.
+    // Прожитковий мінімум для працездатних на 1 січня:
+    const voluntaryLwByYear: Record<number, number> = { 2022: 2481, 2023: 2684, 2024: 3028, 2025: 3028, 2026: 3541 };
+    const voluntaryLw = voluntaryLwByYear[profile.taxYear] ?? 3541;
+    const voluntaryMonthlyCap = voluntaryLw * 1.4;
+    const voluntaryAnnualCap = Math.round(voluntaryMonthlyCap * 12);
     const voluntary = Math.min(
         Math.max(0, profile.deductions.voluntaryContributions.pension || 0) +
         Math.max(0, profile.deductions.voluntaryContributions.health || 0),
         voluntaryAnnualCap
     );
 
+    // ПСП (ст. 169 ПКУ): 50% прожиткового мінімуму × 12 місяців
+    // Living wage on Jan 1 per year:
+    const livingWageByYear: Record<number, number> = { 2022: 2481, 2023: 2684, 2024: 3028, 2025: 3028, 2026: 3541 };
+    const lw = livingWageByYear[profile.taxYear] ?? 3028;
+    const pspBase = Math.round(lw * 0.5 * 12); // 100% PSP annual
+
     let disability = 0;
-    if (profile.deductions.hasDisability && (profile.deductions.disabilityPercentage || 0) >= 50) {
-        disability = 18000;
+    const cat = profile.deductions.disabilityCategory;
+    if (profile.deductions.hasDisability && cat) {
+        if (cat === 'HERO_UBD') {
+            disability = Math.round(pspBase * 2); // 200% PSP (п. 169.1.4)
+        } else {
+            disability = Math.round(pspBase * 1.5); // 150% PSP (п. 169.1.3)
+        }
+    } else if (profile.deductions.hasDisability && (profile.deductions.disabilityPercentage || 0) >= 50) {
+        // fallback for non-UA or legacy data
+        disability = Math.round(pspBase * 1.5);
     }
 
     return {
@@ -148,8 +169,11 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
             taxPaidUAH += toUAH(income.taxPaidInUkraine || 0, income.taxPaidInUkraineCurrency || 'UAH');
         }
 
+        // Store the UAH-converted amount grouped by original currency.
+        // This ensures breakdown rows use the same rate as the calculation (rateStore live rate),
+        // preventing a mismatch with the total when static and live rates differ.
         const curr = income.currency || 'UAH';
-        currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
+        currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + amountUAH;
 
         if (!inScope) {
             outOfScopeUAH += amountUAH;
@@ -442,14 +466,18 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         propertySaleTaxUAH += calculatePropertySalePit(propertySaleBaseUAH, 1);
     }
 
-    const deductions = calculateDeductionsUA(profile, standardBaseUAH);
+    // Передаємо загальний оподатковуваний дохід для правильного розрахунку ліміту пожертв (4%)
+    const totalTaxableForDonations = standardBaseUAH + dividendBaseUAH + interestBaseUAH + propertySaleBaseUAH;
+    const deductions = calculateDeductionsUA(profile, standardBaseUAH, totalTaxableForDonations);
     const appliedDeduction = Math.min(standardBaseUAH, deductions.total);
+    // Вирахування (ст. 166 ПКУ) зменшують лише базу ПДФО — не базу ВЗ
     const taxableStandardUAH = Math.max(0, standardBaseUAH - appliedDeduction);
 
     const standardPitUAH = taxableStandardUAH * UA_TAX_CONFIG.rates.standardPit;
     const totalPitUAH = standardPitUAH + dividendTaxUAH + interestTaxUAH + propertySaleTaxUAH;
 
-    const militaryTaxBase = taxableStandardUAH + dividendBaseUAH + interestBaseUAH + propertySaleBaseUAH;
+    // ВЗ рахується від валового доходу (до вирахувань) — ст. 1-1 Закону про ВЗ
+    const militaryTaxBase = standardBaseUAH + dividendBaseUAH + interestBaseUAH + propertySaleBaseUAH;
     const militaryLevyUAH = militaryTaxBase * militaryLevyRate;
 
     if (appliedDeduction > 0) {

@@ -161,7 +161,7 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
         taxPaidBGN: 0,
         remainingTaxBGN: pitBGN,
         overpayment: 0,
-        currencyBreakdown: { [currency]: profile.selfEmployedRevenue || 0 },
+        currencyBreakdown: { [currency]: grossRevenueBGN },
         deductions: {
             children: 0, disability: 0, mortgage: 0,
             education: 0, voluntary: 0, donations: donationsDeductionBGN,

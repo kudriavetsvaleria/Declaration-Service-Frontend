@@ -252,7 +252,7 @@ function calculateMicroEntrepreneurFR(profile: TaxProfile): TaxCalculationResult
         taxPaidBGN: 0,
         remainingTaxBGN: pitEUR,
         overpayment: 0,
-        currencyBreakdown: { [currency]: profile.selfEmployedRevenue || 0 },
+        currencyBreakdown: { [currency]: grossRevenueEUR },
         deductions: { children: 0, disability: 0, mortgage: 0, education: 0, voluntary: 0, donations: 0, renovation: 0, total: grossRevenueEUR * abatement },
         dividendTax: 0, rentTax: 0, interestTax: 0, propertySaleTax: 0,
         earlyFilingDiscount: 0,
@@ -288,7 +288,7 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
         totalIncomeEUR += grossEUR;
 
         const curr = income.currency || 'EUR';
-        currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
+        currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + grossEUR;
 
         if (!inScope) {
             outOfScopeEUR += grossEUR;

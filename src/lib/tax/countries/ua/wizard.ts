@@ -30,7 +30,6 @@ export function getWizardGroupsUA(): WizardGroup[] {
             id: 'deductions',
             title: 'Deductions & Credits',
             steps: [
-                'deductions_credits',
                 'deductions_disability',
                 'deductions_education',
                 'deductions_voluntary',
@@ -49,6 +48,9 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
     const isFop = profile.entrepreneurStatus === 'FOP';
 
     switch (stepId) {
+        case 'residence_vital_interests':
+            return profile.residenceStatus?.type !== 'PERMANENT_RESIDENCE';
+
         // ── FOP branch (YES) ──────────────────────────────────────────────────
         case 'fop_group':
         case 'fop_financials':
@@ -69,6 +71,11 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
 
         case 'financial_assistance':
             return false;
+
+        case 'deductions_disability':
+            // PSP (ст. 169 ПКУ) applies only to employment income — hide for FOP and when no EMPLOYMENT income
+            if (isFop) return false;
+            return profile.incomes.some(i => i.category === 'EMPLOYMENT');
 
         default:
             return true;

@@ -49,7 +49,6 @@ export function getWizardGroupsPL(): WizardGroup[] {
             id: 'deductions',
             title: 'Deductions & Credits',
             steps: [
-                'deductions_credits',
                 'family_status',
                 'deductions_children',
                 'deductions_spouse',
@@ -75,6 +74,9 @@ export function getWizardGroupsPL(): WizardGroup[] {
  */
 export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
     switch (stepId) {
+        case 'residence_vital_interests':
+            return profile.residenceStatus?.type !== 'PERMANENT_RESIDENCE';
+
         case 'income_list':
             return hasIncome(profile);
 

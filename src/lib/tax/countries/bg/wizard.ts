@@ -34,7 +34,6 @@ export function getWizardGroupsBG(): WizardGroup[] {
             id: 'deductions',
             title: 'Deductions & Credits',
             steps: [
-                'deductions_credits',
                 'family_status',
                 'deductions_children',
                 'deductions_disability',
@@ -57,6 +56,9 @@ export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
     const isSelfEmployed = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
 
     switch (stepId) {
+        case 'residence_vital_interests':
+            return profile.residenceStatus?.type !== 'PERMANENT_RESIDENCE';
+
         // Self-employment gate is always shown in BG
         case 'selfemployed_gate':
             return true;

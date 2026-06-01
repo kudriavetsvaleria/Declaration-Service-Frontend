@@ -39,6 +39,7 @@ export interface TaxProfile {
     fopVatRegistered?: boolean;
     fopAnnualRevenue?: number;
     fopAnnualExpenses?: number;
+    fopCurrency?: string;
 
     // ── Generic self-employment (BG / PL / DE / FR / ES) ─────────────────────
     // Which self-employed status does the person hold in the residence country?
@@ -214,6 +215,8 @@ export interface TaxProfile {
         // Disability deduction (for taxpayer or dependents with 50%+ disability)
         hasDisability: boolean;
         disabilityPercentage?: number; // 50-100
+        // UA-specific: PSP category (ст. 169 ПКУ)
+        disabilityCategory?: 'GROUP_1_2' | 'CHILDHOOD' | 'CHORNOBYL' | 'HERO_UBD';
         
         // Mortgage interest deduction (for young families under 35)
         mortgageInterest: {
@@ -245,8 +248,9 @@ export interface TaxProfile {
         donations: Array<{
             id: string;
             organization: string;
-            amount: number; // In BGN
-            isPublicBenefit?: boolean; // Public benefit organizations get higher deduction
+            amount: number;
+            currency?: string;
+            isPublicBenefit?: boolean;
         }>;
         
         // Home renovation expenses (with contractor)

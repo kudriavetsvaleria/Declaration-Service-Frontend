@@ -296,6 +296,120 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
     // --- DISABILITY DEDUCTION ---
     if (stepId === 'deductions_disability') {
+        const isUA = countryCode.toUpperCase() === 'UA';
+
+        // PSP amounts per year (ст. 169 ПКУ): 50% of living wage monthly × 12
+        // Living wage (прожитковий мінімум) on Jan 1: 2022→2481, 2023→2684, 2024/2025→3028
+        const livingWageByYear: Record<number, number> = { 2022: 2481, 2023: 2684, 2024: 3028, 2025: 3028, 2026: 3541 };
+        const lw = livingWageByYear[profile.taxYear] ?? 3028;
+        const pspStandard   = Math.round(lw * 0.5 * 12);   // 100% — not used here but for reference
+        const psp150        = Math.round(lw * 0.5 * 1.5 * 12); // 150% PSP
+        const psp200        = Math.round(lw * 0.5 * 2.0 * 12); // 200% PSP
+
+        const UA_CATEGORIES = [
+            {
+                value: 'GROUP_1_2' as const,
+                label: 'Інвалідність I або II групи',
+                desc: `ПСП 150% — ${psp150.toLocaleString('uk-UA')} грн/рік (п. 169.1.3 ПКУ)`,
+                psp: psp150,
+            },
+            {
+                value: 'CHILDHOOD' as const,
+                label: 'Інвалід з дитинства',
+                desc: `ПСП 150% — ${psp150.toLocaleString('uk-UA')} грн/рік (п. 169.1.3 ПКУ)`,
+                psp: psp150,
+            },
+            {
+                value: 'CHORNOBYL' as const,
+                label: 'Ліквідатор ЧАЄС / постраждалий',
+                desc: `ПСП 150% — ${psp150.toLocaleString('uk-UA')} грн/рік (п. 169.1.3 ПКУ)`,
+                psp: psp150,
+            },
+            {
+                value: 'HERO_UBD' as const,
+                label: 'Герой України / УБД',
+                desc: `ПСП 200% — ${psp200.toLocaleString('uk-UA')} грн/рік (п. 169.1.4 ПКУ)`,
+                psp: psp200,
+            },
+        ];
+
+        if (isUA) {
+            const selectedCategory = profile.deductions.disabilityCategory;
+            return (
+                <div className="space-y-6 animate-in fade-in max-w-3xl">
+                    <div className="border-b border-border pb-4">
+                        <h3 className="text-2xl font-bold mb-2">Пільга на інвалідність (ПСП)</h3>
+                        <p className="text-muted-foreground">
+                            Податкова соціальна пільга (ст. 169 ПКУ) зменшує оподатковувану базу ПДФО для наймних працівників.
+                            Застосовується якщо місячна зарплата ≤ {Math.round(lw * 1.4).toLocaleString('uk-UA')} грн ({profile.taxYear} р.).
+                        </p>
+                    </div>
+
+                    <Card>
+                        <CardContent className="p-6 space-y-4">
+                            <Label className="text-base font-semibold block mb-2">
+                                Оберіть категорію пільги (або пропустіть якщо не підходить жодна):
+                            </Label>
+                            {/* None option */}
+                            <div
+                                className={`flex items-center gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${!selectedCategory ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                onClick={() => setProfile(prev => ({
+                                    ...prev,
+                                    deductions: { ...prev.deductions, hasDisability: false, disabilityCategory: undefined }
+                                }))}
+                            >
+                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${!selectedCategory ? 'border-primary' : 'border-muted-foreground'}`}>
+                                    {!selectedCategory && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                </div>
+                                <span className="text-sm font-medium">Не є інвалідом / не маю права на пільгу</span>
+                            </div>
+                            {UA_CATEGORIES.map(cat => {
+                                const isSelected = selectedCategory === cat.value;
+                                return (
+                                    <div
+                                        key={cat.value}
+                                        className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                        onClick={() => setProfile(prev => ({
+                                            ...prev,
+                                            deductions: { ...prev.deductions, hasDisability: true, disabilityCategory: cat.value }
+                                        }))}
+                                    >
+                                        <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                            {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                        </div>
+                                        <p className="text-sm font-medium">{cat.label}</p>
+                                    </div>
+                                );
+                            })}
+                        </CardContent>
+                    </Card>
+
+                    {selectedCategory && (() => {
+                        const chosen = UA_CATEGORIES.find(c => c.value === selectedCategory)!;
+                        const pctLabel = selectedCategory === 'HERO_UBD' ? '200%' : '150%';
+                        return (
+                            <Card className="bg-blue-500/8 border-blue-500/20">
+                                <CardContent className="p-4 flex gap-3">
+                                    <Info className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+                                    <div className="text-sm text-blue-300 space-y-1">
+                                        <p>
+                                            <strong>{chosen.label}</strong> — ПСП {pctLabel},{' '}
+                                            річна сума <strong>{chosen.psp.toLocaleString('uk-UA')} грн</strong>.
+                                        </p>
+                                        <p>
+                                            Зменшує базу ПДФО (18%). Пільга діє лише якщо місячна зарплата не перевищує{' '}
+                                            <strong>{Math.round(lw * 1.4).toLocaleString('uk-UA')} грн</strong> ({profile.taxYear} р.).
+                                        </p>
+                                    </div>
+                                </CardContent>
+                            </Card>
+                        );
+                    })()}
+                </div>
+            );
+        }
+
+        // Non-UA: generic disability question
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
@@ -543,9 +657,14 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             UA: 'Витрати на навчання',
             DE: 'Витрати на навчання (Berufsausbildungskosten)',
         };
+        const minWageByYear: Record<number, number> = { 2022: 6500, 2023: 6700, 2024: 7100, 2025: 8000, 2026: 8000 };
+        const eduMinWage = minWageByYear[profile.taxYear] ?? 8000;
+        const eduMonthlyLimit = 3 * eduMinWage;
+        const eduAnnualLimit = eduMonthlyLimit * 12;
+
         const educationSubtitles: Record<string, string> = {
             BG: 'Ви можете отримати пільгу на витрати на освіту для себе, чоловіка/дружини або дітей. Ліміт: 5 000 BGN/рік (ст. 22б ЗДДФЛ).',
-            UA: 'Ви можете отримати пільгу на витрати на навчання в українських закладах. Ліміт: 100% від загального оподатковуваного доходу (ст. 166.3.3 ПКУ).',
+            UA: `Витрати на навчання в українських закладах зменшують базу ПДФО (18%). Ліміт: 3 × мінзарплата за місяць навчання — до ${eduAnnualLimit.toLocaleString('uk-UA')} грн/рік (ст. 166.3.3 ПКУ).`,
             DE: 'Витрати на першу вищу освіту або професійну підготовку вираховуються як Sonderausgaben. Ліміт: 6 000 EUR/рік (§10 Abs. 1 Nr. 7 EStG). Витрати на підвищення кваліфікації для поточної роботи вже включені в Arbeitnehmer-Pauschbetrag.',
         };
 
@@ -561,12 +680,17 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                 </div>
 
                 {countryCode.toUpperCase() === 'UA' && (
-                    <Card className="bg-blue-50 border-blue-200">
+                    <Card className="bg-blue-500/8 border-blue-500/20">
                         <CardContent className="p-4 flex gap-3">
-                            <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                            <p className="text-sm text-blue-900">
-                                В Україні освітнє вирахування обмежене 100% від річного оподатковуваного доходу (ст. 166.3.3 ПКУ). Застосовується до всього задекларованого доходу, включаючи фріланс.
-                            </p>
+                            <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                            <div className="text-sm text-blue-300 space-y-1">
+                                <p>
+                                    <strong>Як це працює:</strong> введена сума вираховується з бази ПДФО — реальна економія становить <strong>18% від витрат на навчання</strong>. Військовий збір не зменшується.
+                                </p>
+                                <p>
+                                    Ліміт: <strong>3 × мінзарплата за місяць навчання</strong> ({eduMonthlyLimit.toLocaleString('uk-UA')} грн/міс у {profile.taxYear} р.) — максимум <strong>{eduAnnualLimit.toLocaleString('uk-UA')} грн/рік</strong>. Тільки українські навчальні заклади (ст. 166.3.3 ПКУ).
+                                </p>
+                            </div>
                         </CardContent>
                     </Card>
                 )}
@@ -700,8 +824,9 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         };
 
         const voluntaryYear = profile.taxYear || 2025;
-        const livingWage = voluntaryYear >= 2025 ? 3226 : 3028;
-        const voluntaryAnnualCap = Math.round(livingWage * 1.4 * 12);
+        const voluntaryLwByYear: Record<number, number> = { 2022: 2481, 2023: 2684, 2024: 3028, 2025: 3028, 2026: 3541 };
+        const voluntaryLw = voluntaryLwByYear[voluntaryYear] ?? 3541;
+        const voluntaryAnnualCap = Math.round(voluntaryLw * 1.4 * 12);
 
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
@@ -715,12 +840,17 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                 </div>
 
                 {cc === 'UA' && (
-                    <Card className="bg-blue-50 border-blue-200">
+                    <Card className="bg-blue-500/8 border-blue-500/20">
                         <CardContent className="p-4 flex gap-3">
-                            <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                            <p className="text-sm text-blue-900">
-                                Ліміт вирахування: 1,4 × прожитковий мінімум × 12 = <strong>{voluntaryAnnualCap.toLocaleString('uk-UA')} UAH на рік ({voluntaryYear})</strong>. Суми понад ліміт не враховуються (ст. 166.3.5 ПКУ).
-                            </p>
+                            <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                            <div className="text-sm text-blue-300 space-y-1">
+                                <p>
+                                    <strong>Умова:</strong> тільки внески до <strong>ліцензованих НПФ</strong> (недержавних пенсійних фондів) та офіційні договори <strong>ДМС</strong> (добровільного медичного страхування). Зменшують лише ПДФО (18%), ВЗ не зменшується.
+                                </p>
+                                <p>
+                                    <strong>Ліміт:</strong> 1,4 × прожитковий мінімум × 12 = <strong>{voluntaryAnnualCap.toLocaleString('uk-UA')} грн/рік ({voluntaryYear} р.)</strong>. Суми понад ліміт не враховуються (ст. 166.3.5 ПКУ).
+                                </p>
+                            </div>
                         </CardContent>
                     </Card>
                 )}
@@ -813,7 +943,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             }));
         };
 
-        const updateDonation = (index: number, field: 'organization' | 'amount' | 'isPublicBenefit', value: any) => {
+        const updateDonation = (index: number, field: 'organization' | 'amount' | 'isPublicBenefit' | 'currency', value: any) => {
             setProfile(prev => {
                 const newDonations = [...prev.deductions.donations];
                 newDonations[index] = { ...newDonations[index], [field]: value };
@@ -827,10 +957,26 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         const donationCountry = countryCode.toUpperCase();
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.donationsTitle') || 'Charitable Donations'}</h3>
-                    <p className="text-slate-600">{t('wizard.deductions.donationsSubtitle') || 'You can deduct donations to public benefit and charitable organizations.'}</p>
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">{t('wizard.deductions.donationsTitle') || 'Charitable Donations'}</h3>
+                    <p className="text-muted-foreground">{t('wizard.deductions.donationsSubtitle') || 'You can deduct donations to public benefit and charitable organizations.'}</p>
                 </div>
+
+                {donationCountry === 'UA' && (
+                    <Card className="bg-blue-500/8 border-blue-500/20">
+                        <CardContent className="p-4 flex gap-3">
+                            <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                            <div className="text-sm text-blue-300 space-y-1">
+                                <p>
+                                    <strong>Умова:</strong> тільки пожертви <strong>зареєстрованим в Україні НКО</strong>, внесеним до Реєстру неприбуткових організацій. Пожертви фізособам або незареєстрованим організаціям не підходять.
+                                </p>
+                                <p>
+                                    <strong>Ліміт:</strong> <strong>4% від загального річного доходу</strong> (ст. 166.3.2 ПКУ). Зменшує лише ПДФО (18%), ВЗ не зменшується.
+                                </p>
+                            </div>
+                        </CardContent>
+                    </Card>
+                )}
 
                 {(donationCountry === 'FR' || donationCountry === 'ES') && (
                     <Card className="bg-blue-50 border-blue-200">
@@ -857,30 +1003,48 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                         placeholder={t('wizard.deductions.organizationNamePlaceholder') || 'Назва організації'}
                                     />
                                 </div>
-                                <div className="w-36 space-y-2">
+                                <div className="space-y-2">
                                     <Label className="text-sm font-semibold">{t('wizard.deductions.donationAmount') || 'Сума'}</Label>
-                                    <Input
-                                        type="number"
-                                        min="0"
-                                        step="0.01"
-                                        value={donation.amount || ''}
-                                        onChange={(e) => updateDonation(index, 'amount', parseFloat(e.target.value) || 0)}
-                                        placeholder="0.00"
-                                    />
+                                    <div className="flex gap-2">
+                                        <Input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            className="w-32 h-10"
+                                            value={donation.amount || ''}
+                                            onChange={(e) => updateDonation(index, 'amount', parseFloat(e.target.value) || 0)}
+                                            placeholder="0.00"
+                                        />
+                                        <Select
+                                            value={donation.currency || countryCurrency}
+                                            onValueChange={(v) => updateDonation(index, 'currency', v)}
+                                        >
+                                            <SelectTrigger className="w-24 h-10 shrink-0">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {availableCurrencies.map(c => (
+                                                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
                                 </div>
-                                <div>
+                                <div className="pb-0.5">
                                     <Button variant="ghost" size="sm" onClick={() => removeDonation(index)} className="text-red-500 hover:text-red-700">
                                         <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
                                     </Button>
                                 </div>
                             </div>
-                            <div className="mt-3 flex items-center gap-2">
-                                <Switch
-                                    checked={donation.isPublicBenefit || false}
-                                    onCheckedChange={(checked) => updateDonation(index, 'isPublicBenefit', checked)}
-                                />
-                                <Label className="text-sm">{t('wizard.deductions.publicBenefit') || 'Організація суспільної користі (більша пільга)'}</Label>
-                            </div>
+                            {donationCountry !== 'UA' && (
+                                <div className="mt-3 flex items-center gap-2">
+                                    <Switch
+                                        checked={donation.isPublicBenefit || false}
+                                        onCheckedChange={(checked) => updateDonation(index, 'isPublicBenefit', checked)}
+                                    />
+                                    <Label className="text-sm">{t('wizard.deductions.publicBenefit') || 'Організація суспільної користі (більша пільга)'}</Label>
+                                </div>
+                            )}
                         </Card>
                     ))}
                 </div>

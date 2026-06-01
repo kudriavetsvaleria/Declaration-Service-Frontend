@@ -19,12 +19,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 
-// Static fallback exchange rates (base = country base currency, e.g. BGN per 1 X for BG).
-// Used when dynamic rates are unavailable.
-const STATIC_DISPLAY_RATES: Record<string, number> = {
-    BGN: 1, EUR: 1.95583, USD: 1.80, GBP: 2.31,
-    PLN: 0.45, UAH: 0.045, CZK: 0.078,
+// Static fallback rates — only used when live rates are unavailable.
+// Keyed as "base-currency per 1 unit" (same direction as rateStore output per country).
+const STATIC_RATES_BY_COUNTRY: Record<string, Record<string, number>> = {
+    UA:  { UAH: 1,       EUR: 45.5,   USD: 41.7,  GBP: 52.9,  PLN: 10.7,  CZK: 1.8,   BGN: 23.3  },
+    PL:  { PLN: 1,       EUR: 4.28,   USD: 3.97,  GBP: 5.03,  UAH: 0.097, CZK: 0.17,  BGN: 2.19  },
+    DE:  { EUR: 1,       USD: 0.926,  GBP: 0.853, PLN: 0.234, UAH: 0.022, CZK: 0.040, BGN: 0.511 },
+    FR:  { EUR: 1,       USD: 0.926,  GBP: 0.853, PLN: 0.234, UAH: 0.022, CZK: 0.040, BGN: 0.511 },
+    ES:  { EUR: 1,       USD: 0.926,  GBP: 0.853, PLN: 0.234, UAH: 0.022, CZK: 0.040, BGN: 0.511 },
+    BG:  { BGN: 1,       EUR: 1.956,  USD: 1.80,  GBP: 2.31,  PLN: 0.45,  UAH: 0.045, CZK: 0.078 },
 };
+// Alias for legacy references
+const STATIC_DISPLAY_RATES = STATIC_RATES_BY_COUNTRY['BG'];
 
 // ─── Static label maps ────────────────────────────────────────────────────────
 
@@ -142,16 +148,12 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
         return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
 
-    // effectiveRates[X] = base-country-currency per 1 X (e.g. BGN per 1 EUR = 1.95583 for BG).
-    // Live rates when available; otherwise a per-country fallback so non-BG calcs stay unbroken.
+    // effectiveRates[X] = "base-currency per 1 X" (e.g. 45.5 UAH per 1 EUR for UA).
+    // Priority: live rates from NBU/Frankfurter → per-country static fallback.
     const effectiveRates: Record<string, number> = (() => {
         if (savedRates) return savedRates;
-        const cc = profile.residencePeriods[0]?.country || 'BG';
-        // BG uses BGN-based static rates (includes UAH: 0.045 for the switcher).
-        if (cc === 'BG') return STATIC_DISPLAY_RATES;
-        // Other countries: the calc base == display currency, so rate = 1 is a no-op.
-        const primary = getCountryCurrency(cc, profile.taxYear);
-        return { [primary]: 1 };
+        const cc = (profile.residencePeriods[0]?.country || 'BG').toUpperCase();
+        return STATIC_RATES_BY_COUNTRY[cc] ?? STATIC_RATES_BY_COUNTRY['BG'];
     })();
 
     // displayAmount converts a base-currency value to the selected display currency.
@@ -186,7 +188,10 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
         try {
             const backendResult = await calculateTaxBackend(profile, countryCode);
-            setCalc(backendResult);
+            // Backend may return raw foreign-currency amounts in currencyBreakdown.
+            // Override with frontend-computed base-currency breakdown for consistent display.
+            const localCalc = getCountryTaxSystem(countryCode).calculateTax(profile);
+            setCalc({ ...backendResult, currencyBreakdown: localCalc.currencyBreakdown });
         } catch (err) {
             const taxSystem = getCountryTaxSystem(countryCode);
             setCalc(taxSystem.calculateTax(profile));
@@ -229,6 +234,25 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const mainPitForm = obligations.annexes.find(a => a === 'PIT-28' || a === 'PIT-36' || a === 'PIT-37');
+
+    // ── Foreign asset disclosure banner ───────────────────────────────────────
+    // Shown when user declared income (RENT / DIVIDEND / INTEREST) from a country
+    // different from their residence country. Does NOT affect tax calculation —
+    // only reminds about possible separate disclosure forms required in each country.
+    const foreignAssetIncomeCategories = ['RENT', 'DIVIDEND', 'INTEREST'] as const;
+    const hasForeignAssetIncome = profile.incomes.some(
+        i => foreignAssetIncomeCategories.includes(i.category as any) &&
+             (i.sourceCountry || '').toUpperCase() !== countryCode.toUpperCase()
+    );
+    const foreignDisclosureInfo: Record<string, { form: string; threshold: string; note: string }> = {
+        ES: { form: 'Modelo 720',      threshold: '> 50 000 EUR',   note: 'Декларування іноземних активів (рахунки, цінні папери, нерухомість). Термін: 31 березня.' },
+        BG: { form: 'Приложение 8',    threshold: 'будь-яка сума',  note: 'Доходи від іноземних джерел декларуються в Додатку 8 до форми ГДД-5.' },
+        FR: { form: 'Formulaire 3916', threshold: 'будь-який рахунок', note: 'Іноземні банківські рахунки та активи — Formulaire 3916-bis (щорічно разом з 2042).' },
+        DE: { form: 'Anlage AUS',      threshold: 'будь-яка сума',  note: 'Іноземні доходи (оренда, дивіденди) декларуються в Anlage AUS до Einkommensteuererklärung.' },
+        PL: { form: 'PIT/ZG',          threshold: 'будь-яка сума',  note: 'Іноземні доходи декларуються в додатку PIT/ZG до PIT-36. Рахунки за кордоном — банківська звітність СТРЦ.' },
+        UA: { form: 'Додаток Ф3',      threshold: 'будь-яка сума',  note: 'Іноземні доходи та активи декларуються у Додатку Ф3 до річної декларації про майновий стан (ПДФО).' },
+    };
+    const disclosureInfo = foreignDisclosureInfo[countryCode];
 
     // ── Skipped deductions hints ───────────────────────────────────────────────
     type DeductionHint = { stepId: StepId; label: string; description: string };
@@ -384,6 +408,29 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                         </div>
                     )}
 
+                    {/* Foreign asset disclosure banner */}
+                    {hasForeignAssetIncome && disclosureInfo && (
+                        <div className="w-full border border-amber-500/30 bg-amber-500/5 rounded-md overflow-hidden">
+                            <div className="flex items-center gap-2.5 px-4 py-3 border-b border-amber-500/20 bg-amber-500/10">
+                                <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                                <div>
+                                    <p className="text-sm font-semibold text-amber-600 dark:text-amber-400">
+                                        Окрема форма розкриття іноземних активів — {disclosureInfo.form}
+                                    </p>
+                                    <p className="text-xs text-amber-600/70 dark:text-amber-400/70 mt-0.5">
+                                        Не впливає на суму розрахованого податку, але може бути обов'язковою до подачі
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="px-4 py-3 text-sm text-foreground">
+                                <p className="text-xs leading-relaxed text-muted-foreground">{disclosureInfo.note}</p>
+                                <p className="text-xs mt-1.5 text-muted-foreground">
+                                    Поріг: <span className="font-medium text-foreground">{disclosureInfo.threshold}</span>
+                                </p>
+                            </div>
+                        </div>
+                    )}
+
                     <div className="flex flex-col items-center pt-4 pb-8 space-y-4">
                         {/* Validation gate */}
                         {!canCalculate && (
@@ -514,32 +561,32 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                             </div>
                         )}
 
-                    </div>
-
-                    {/* ══ Currency switcher ════════════════════════════════════ */}
-                    {switcherCurrencies.length > 1 && (
-                        <div className="flex items-center gap-2 px-1">
-                            <span className="text-xs text-muted-foreground">
-                                {language === 'uk' ? 'Показати в:' : 'Show in:'}
-                            </span>
-                            <div className="flex gap-1.5">
+                        {/* ── Currency switcher inside hero card ── */}
+                        {switcherCurrencies.length > 1 && (
+                            <div className="flex justify-center gap-2 mt-4 pt-4"
+                                 style={{ borderTop: isDark ? '1px solid rgb(51,65,85)' : '1px solid rgba(37,99,235,0.15)' }}>
                                 {switcherCurrencies.map(curr => (
                                     <button
                                         key={curr}
                                         type="button"
                                         onClick={() => setCurrency(curr)}
-                                        className={`px-3 py-1 rounded-md text-xs font-mono font-semibold border transition-colors ${
+                                        className={`px-5 py-2 rounded-lg text-sm font-mono font-bold tracking-wide transition-all duration-200 ${
                                             currency === curr
-                                                ? 'bg-primary text-primary-foreground border-primary'
-                                                : 'border-border text-muted-foreground hover:border-foreground hover:text-foreground bg-transparent'
+                                                ? isDark
+                                                    ? 'bg-blue-500/20 text-blue-300 border border-blue-500/50 shadow-sm shadow-blue-500/20'
+                                                    : 'bg-blue-600/10 text-blue-700 border border-blue-600/40 shadow-sm'
+                                                : isDark
+                                                    ? 'bg-white/5 text-slate-400 border border-white/10 hover:bg-white/10 hover:text-slate-200'
+                                                    : 'bg-black/5 text-slate-500 border border-black/10 hover:bg-black/10 hover:text-slate-700'
                                         }`}
                                     >
                                         {curr}
                                     </button>
                                 ))}
                             </div>
-                        </div>
-                    )}
+                        )}
+
+                    </div>
 
                     {/* ══ ZONE 2: Accordion ═══════════════════════════════════ */}
                     <Accordion type="multiple" defaultValue={['calc']} className="space-y-2">
@@ -634,25 +681,17 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                                 </div>
                                                 {Object.keys(calc.currencyBreakdown).length > 1 && (
                                                     <div className="mt-1 ml-3 space-y-0.5">
-                                                        {Object.entries(calc.currencyBreakdown).map(([curr, rawAmount]) => {
-                                                            // rawAmount is in `curr` (original income currency).
-                                                            // When rates are available: convert rawAmount → base → display currency.
-                                                            // Otherwise: show raw amount in original currency (informational).
-                                                            let displayValue: number;
-                                                            let displayLabel: string;
-                                                            if (effectiveRates) {
-                                                                const srcRate = effectiveRates[curr] ?? STATIC_DISPLAY_RATES[curr] ?? 1;
-                                                                const dstRate = effectiveRates[currency] ?? STATIC_DISPLAY_RATES[currency] ?? 1;
-                                                                displayValue = (rawAmount * srcRate) / dstRate;
-                                                                displayLabel = currency;
-                                                            } else {
-                                                                displayValue = rawAmount;
-                                                                displayLabel = curr;
-                                                            }
+                                                        {Object.entries(calc.currencyBreakdown).map(([curr, baseAmount]) => {
+                                                            // All countries now store amounts in their base currency (EUR for DE/FR/ES,
+                                                            // PLN for PL, BGN for BG, UAH for UA) — same rates used in calculation.
+                                                            // Universal formula: baseAmount / effectiveRates[displayCurrency]
+                                                            // effectiveRates[X] = "base per 1 X", so dividing converts base → X.
+                                                            const dstRate = effectiveRates[currency] ?? 1;
+                                                            const displayValue = dstRate > 0 ? baseAmount / dstRate : baseAmount;
                                                             return (
                                                                 <div key={curr} className="flex justify-between text-xs text-muted-foreground/70">
                                                                     <span>{curr}</span>
-                                                                    <span className="font-mono">{formatAmount(displayValue)} <span className="text-[10px]">{displayLabel}</span></span>
+                                                                    <span className="font-mono">{formatAmount(displayValue)} <span className="text-[10px]">{currency}</span></span>
                                                                 </div>
                                                             );
                                                         })}

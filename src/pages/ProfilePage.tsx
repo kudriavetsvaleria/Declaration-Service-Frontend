@@ -243,8 +243,8 @@ export function ProfilePage() {
 
   const inp = (extra?: React.CSSProperties): React.CSSProperties => ({
     width: '100%', boxSizing: 'border-box',
-    background: 'var(--input-background)',
-    border: '1px solid var(--border)',
+    background: 'rgba(255,255,255,0.05)',
+    border: '1px solid rgba(255,255,255,0.09)',
     borderRadius: 10, color: 'var(--foreground)', fontSize: 14, outline: 'none',
     padding: '10px 14px', transition: 'border-color .18s',
     ...extra,
@@ -502,15 +502,20 @@ export function ProfilePage() {
                     ] as const).map(({ label, val, set, ph }) => (
                       <div key={label}>
                         <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 5 }}>{label}</label>
-                        <input
-                          className={isEditingProfile ? 'pf-inp' : ''}
-                          value={val}
-                          onChange={mark(set as (v: string) => void)}
-                          placeholder={ph}
-                          disabled={!isEditingProfile}
-                          style={inp({ padding: '7px 11px', fontSize: 13, opacity: isEditingProfile ? 1 : 0.6, cursor: isEditingProfile ? 'text' : 'default' })}
-                          onKeyDown={e => { if (e.key === 'Enter' && profileDirty) saveProfile(); }}
-                        />
+                        {isEditingProfile ? (
+                          <input
+                            className="pf-inp"
+                            value={val}
+                            onChange={mark(set as (v: string) => void)}
+                            placeholder={ph}
+                            style={inp({ padding: '7px 11px', fontSize: 13 })}
+                            onKeyDown={e => { if (e.key === 'Enter' && profileDirty) saveProfile(); }}
+                          />
+                        ) : (
+                          <div style={{ padding: '7px 11px', fontSize: 13, fontWeight: 500, color: val ? 'var(--foreground)' : 'var(--muted-foreground)', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, minHeight: 36, display: 'flex', alignItems: 'center' }}>
+                            {val || <span style={{ opacity: 0.35 }}>{ph}</span>}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -563,7 +568,7 @@ export function ProfilePage() {
                   </div>
                   <div style={{ width: 160 }}>
                     <Select value={language} onValueChange={(val: any) => setLanguage(val)}>
-                      <SelectTrigger style={{ background: 'var(--input-background)', border: '1px solid var(--border)', color: 'var(--foreground)', borderRadius: 9, height: 37, fontSize: 13 }}>
+                      <SelectTrigger style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.09)', color: 'var(--foreground)', borderRadius: 9, height: 37, fontSize: 13 }}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

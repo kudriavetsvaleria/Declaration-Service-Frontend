@@ -136,7 +136,7 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
         const grossPLN = annualAmount * getRate(currency);
 
         totalIncomePLN += grossPLN;
-        currencyBreakdown[currency] = (currencyBreakdown[currency] || 0) + annualAmount;
+        currencyBreakdown[currency] = (currencyBreakdown[currency] || 0) + grossPLN;
 
         if (!inScope) {
             outOfScopePLN += grossPLN;
