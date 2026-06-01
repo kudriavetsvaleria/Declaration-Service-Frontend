@@ -7,6 +7,7 @@
 import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
+import { rateStore } from '../../services/rateStore';
 
 const PIT_SVOBODNA = 0.10; // 10% for свободна практика
 const PIT_ET       = 0.15; // 15% for ЕТ (commercial activity rate)
@@ -28,11 +29,27 @@ function getSocialThresholds(taxYear: number): { min: number; max: number } {
 }
 
 function toBGN(amount: number, currency?: string): number {
-    const rates: Record<string, number> = {
+    const staticRates: Record<string, number> = {
         BGN: 1, EUR: 1.95583, USD: 1.80, GBP: 2.31,
         PLN: 0.45, UAH: 0.045, CZK: 0.078,
     };
-    return (amount || 0) * (rates[currency || 'BGN'] ?? 1);
+    const rate = rateStore.getRate(currency || 'BGN', staticRates[currency || 'BGN'] ?? 1);
+    return (amount || 0) * rate;
+}
+
+// Art. 22 §1 ЗДДФЛ: 15% of income for public-benefit orgs, 5% for others, 65% combined cap
+function calculateDonationsBG(profile: TaxProfile, taxBase: number): number {
+    const base = Math.max(0, taxBase);
+    const publicTotal = profile.deductions.donations
+        .filter(d => d.isPublicBenefit)
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    const standardTotal = profile.deductions.donations
+        .filter(d => !d.isPublicBenefit)
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    return Math.min(
+        Math.min(publicTotal, base * 0.15) + Math.min(standardTotal, base * 0.05),
+        base * 0.65
+    );
 }
 
 export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResult {
@@ -51,9 +68,13 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
         : Math.min(toBGN(profile.selfEmployedExpenses || 0, currency), grossRevenueBGN);
     const taxBaseBGN = Math.max(0, grossRevenueBGN - expenseDeductionBGN);
 
+    // Donation deduction (Art. 22 ЗДДФЛ) applies after standard expense deduction
+    const donationsDeductionBGN = calculateDonationsBG(profile, taxBaseBGN);
+    const taxableAfterDonationsBGN = Math.max(0, taxBaseBGN - donationsDeductionBGN);
+
     // Income tax
     const pitRate = isSvobodna ? PIT_SVOBODNA : PIT_ET;
-    const pitBGN = taxBaseBGN * pitRate;
+    const pitBGN = taxableAfterDonationsBGN * pitRate;
 
     // Social contributions - on declared monthly income clamped to legal thresholds
     const thresholds = getSocialThresholds(profile.taxYear);
@@ -143,8 +164,8 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
         currencyBreakdown: { [currency]: profile.selfEmployedRevenue || 0 },
         deductions: {
             children: 0, disability: 0, mortgage: 0,
-            education: 0, voluntary: 0, donations: 0,
-            renovation: 0, total: expenseDeductionBGN,
+            education: 0, voluntary: 0, donations: donationsDeductionBGN,
+            renovation: 0, total: expenseDeductionBGN + donationsDeductionBGN,
         },
         dividendTax: 0,
         rentTax: 0,

@@ -1,5 +1,5 @@
 
-export type Language = 'uk' | 'en' | 'de' | 'nl' | 'pl';
+export type Language = 'uk' | 'en';
 const en = {
     nav: {
         home: 'Home',
@@ -71,8 +71,8 @@ const en = {
         },
 
         residence_country: {
-            title: 'Tax Residence Country',
-            subtitle: 'Select the country for your tax declaration. Supported: Bulgaria, Poland.'
+            title: 'Country of Declaration',
+            subtitle: 'Select the country for which you want to file a tax declaration.'
         },
         residence_status: {
             title: 'Residence Status',
@@ -1081,8 +1081,8 @@ const uk = {
         },
 
         residence_country: {
-            title: 'Країна податкової резидентності',
-            subtitle: 'Оберіть країну для подання декларації. Підтримуються: Болгарія, Польща.',
+            title: 'Країна декларації',
+            subtitle: 'Оберіть країну, за якою хочете подати декларацію.',
             selectCountry: 'Оберіть країну',
             changeCountry: 'Змінити країну',
             searchCountry: 'Пошук країни...',
@@ -1273,7 +1273,7 @@ const uk = {
                 EMPLOYMENT: 'Працевлаштування',
                 FREELANCE: 'Фріланс / Самозайнятість',
                 BUSINESS: 'Підприємницька діяльність',
-                RENT: 'Оренда / Роялті',
+                RENT: 'Оренда нерухомості',
                 DIVIDEND: 'Дивіденди',
                 INTEREST: 'Відсотки',
                 PENSION: 'Пенсія (недержавна/іноземна)',

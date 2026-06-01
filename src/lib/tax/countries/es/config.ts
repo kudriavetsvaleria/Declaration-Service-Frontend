@@ -127,6 +127,7 @@ export const ES_TAX_CONFIG = {
         PLN: 0.23,
         USD: 0.92,
         GBP: 1.17,
-        CZK: 0.04
+        CZK: 0.04,
+        UAH: 0.022  // 1 UAH ≈ 0.022 EUR (1 EUR ≈ 45.5 UAH, per UA_TAX_CONFIG)
     }
 };

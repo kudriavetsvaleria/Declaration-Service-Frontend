@@ -1,9 +1,8 @@
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
-    hasUkraineContext,
     shouldAskFamilyStatus,
-    shouldAskSocialInsurance
+    shouldAskFinancialAssistance
 } from '../shared/wizard-rules';
 
 export function getWizardGroupsES(): WizardGroup[] {
@@ -15,10 +14,8 @@ export function getWizardGroupsES(): WizardGroup[] {
                 'residence_country',
                 'residence_status',
                 'residence_year',
-                'residence_dates',
-                'work_mismatch_check',
-                'work_mismatch_details',
-                'residence_vital_interests'
+                'residence_vital_interests',
+                'residence_dates'
             ]
         },
         {
@@ -28,8 +25,8 @@ export function getWizardGroupsES(): WizardGroup[] {
                 'selfemployed_gate',
                 'selfemployed_financials',
                 'income_list',
-                'assets_ukraine',
-                'social_insurance'
+                'government_benefits',
+                'financial_assistance',  // shown for TEMPORARY_PROTECTION holders
             ]
         },
         {
@@ -41,7 +38,7 @@ export function getWizardGroupsES(): WizardGroup[] {
                 'deductions_children',
                 'deductions_disability',
                 'deductions_mortgage',
-                'deductions_education',
+                'deductions_voluntary',
                 'deductions_donations'
             ]
         },
@@ -55,19 +52,10 @@ export function getWizardGroupsES(): WizardGroup[] {
 
 export function isStepRelevantES(stepId: string, profile: TaxProfile): boolean {
     switch (stepId) {
-        case 'work_mismatch_details':
-            return !!profile.hasWorkLocationMismatch;
-
         case 'income_list': {
             const isSE = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
             return !isSE;
         }
-
-        case 'assets_ukraine':
-            return hasUkraineContext(profile);
-
-        case 'social_insurance':
-            return shouldAskSocialInsurance(profile);
 
         case 'family_status':
             return shouldAskFamilyStatus();
@@ -77,6 +65,13 @@ export function isStepRelevantES(stepId: string, profile: TaxProfile): boolean {
 
         case 'selfemployed_financials':
             return !!(profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE');
+
+        case 'government_benefits':
+            return true;
+
+        // Shown when user has TEMPORARY_PROTECTION status or Ukrainian context
+        case 'financial_assistance':
+            return shouldAskFinancialAssistance(profile);
 
         case 'deductions_fop':
             return false;

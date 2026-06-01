@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { setCurrentLanguage } from '@/i18n/currentLanguage';
 import { useTheme } from '@/hooks/useTheme';
@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { deriveFacts } from '@/lib/tax/facts';
 import { getCountryTaxSystem } from '@/lib/tax/core/country-registry';
 import { ObligationResult, ResidenceResult } from '@/lib/tax/types';
+import { fetchDynamicRates } from '@/lib/tax/services/exchangeRateService';
+import { rateStore } from '@/lib/tax/services/rateStore';
 import { TaxCalculationResult } from '@/lib/tax/calculations';
 import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, MapPin, ClipboardList, Download, ChevronRight, Scale } from 'lucide-react';
 import { calculateTax as calculateTaxBackend } from '@/api/declarations';
@@ -16,6 +18,13 @@ import { downloadTaxReport, printTaxReportAsPdf } from '@/lib/tax/exports/taxRep
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+
+// Static fallback exchange rates (base = country base currency, e.g. BGN per 1 X for BG).
+// Used when dynamic rates are unavailable.
+const STATIC_DISPLAY_RATES: Record<string, number> = {
+    BGN: 1, EUR: 1.95583, USD: 1.80, GBP: 2.31,
+    PLN: 0.45, UAH: 0.045, CZK: 0.078,
+};
 
 // ─── Static label maps ────────────────────────────────────────────────────────
 
@@ -79,22 +88,50 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
     const [calc, setCalc] = useState<TaxCalculationResult | null>(null);
     const [showResult, setShowResult] = useState(false);
     const [currency, setCurrency] = useState<string>('EUR');
+    const [savedRates, setSavedRates] = useState<Record<string, number> | null>(null);
     const [isCalculating, setIsCalculating] = useState(false);
     const [usingLocalFallback, setUsingLocalFallback] = useState(false);
     const [backendError, setBackendError] = useState<string | null>(null);
 
     useEffect(() => {
-        setCurrentLanguage(language); // sync singleton before calc so l() uses current lang
-        const facts = deriveFacts(profile);
-        const countryCode = profile.residencePeriods[0]?.country || 'BG';
-        const taxSystem = getCountryTaxSystem(countryCode);
-        const displayCurrency = getCountryCurrency(countryCode, profile.taxYear);
-        const res = taxSystem.determineResidence(profile, facts);
-        setResidence(res);
-        setObligations(taxSystem.determineObligations(profile, facts, res));
-        setCalc(taxSystem.calculateTax(profile));
-        setCurrency(displayCurrency);
+        let active = true;
+        setCurrentLanguage(language);
+
+        const run = async () => {
+            const facts = deriveFacts(profile);
+            const countryCode = profile.residencePeriods[0]?.country || 'BG';
+            const taxSystem = getCountryTaxSystem(countryCode);
+            const displayCurrency = getCountryCurrency(countryCode, profile.taxYear);
+            const res = taxSystem.determineResidence(profile, facts);
+
+            if (!active) return;
+            setResidence(res);
+            setObligations(taxSystem.determineObligations(profile, facts, res));
+            setCurrency(displayCurrency);
+
+            // Fetch dynamic rates (non-blocking — fall back to static config on failure)
+            const rates = await fetchDynamicRates(countryCode, profile.taxYear);
+            if (!active) return;
+            if (rates) {
+                rateStore.set(rates);
+                setSavedRates(rates);
+            }
+            setCalc(taxSystem.calculateTax(profile));
+            rateStore.clear();
+        };
+
+        void run();
+        return () => { active = false; };
     }, [profile, language]);
+
+    // Currency switcher — must be declared BEFORE any early returns (Rules of Hooks).
+    // Show when there are incomes in 2+ currencies (uses static rates if live rates not loaded yet).
+    const switcherCurrencies = useMemo(() => {
+        if (!calc) return [];
+        const cc = profile.residencePeriods[0]?.country || 'BG';
+        const primary = getCountryCurrency(cc, profile.taxYear);
+        return [...new Set([primary, ...Object.keys(calc.currencyBreakdown)])];
+    }, [calc, profile.residencePeriods, profile.taxYear]);
 
     if (!residence || !obligations || !calc) {
         return <div className="p-8 text-center text-muted-foreground">{t('common.loading') || 'Підготовка даних...'}</div>;
@@ -105,10 +142,24 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
         return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     };
 
-    const displayMultiplier = profile.residencePeriods[0]?.country === 'BG' && profile.taxYear >= 2026
-        ? 1 / 1.95583
-        : 1;
-    const displayAmount = (value: number): number => value * displayMultiplier;
+    // effectiveRates[X] = base-country-currency per 1 X (e.g. BGN per 1 EUR = 1.95583 for BG).
+    // Live rates when available; otherwise a per-country fallback so non-BG calcs stay unbroken.
+    const effectiveRates: Record<string, number> = (() => {
+        if (savedRates) return savedRates;
+        const cc = profile.residencePeriods[0]?.country || 'BG';
+        // BG uses BGN-based static rates (includes UAH: 0.045 for the switcher).
+        if (cc === 'BG') return STATIC_DISPLAY_RATES;
+        // Other countries: the calc base == display currency, so rate = 1 is a no-op.
+        const primary = getCountryCurrency(cc, profile.taxYear);
+        return { [primary]: 1 };
+    })();
+
+    // displayAmount converts a base-currency value to the selected display currency.
+    const displayAmount = (baseValue: number): number => {
+        const rate = effectiveRates[currency];
+        if (!rate || rate === 0) return baseValue;
+        return baseValue / rate;
+    };
 
     const normalizedFinalTaxDue = Math.max(0, Number(((calc.finalTaxDue ?? calc.remainingTaxBGN ?? 0) + Number.EPSILON).toFixed(2)));
     const normalizedOverpayment = Math.max(0, Number(((calc.overpayment || 0) + Number.EPSILON).toFixed(2)));
@@ -125,6 +176,14 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
         setUsingLocalFallback(false);
         setBackendError(null);
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
+
+        // Pre-fetch dynamic exchange rates; fall back silently on error
+        const rates = await fetchDynamicRates(countryCode, profile.taxYear);
+        if (rates) {
+            rateStore.set(rates);
+            setSavedRates(rates);
+        }
+
         try {
             const backendResult = await calculateTaxBackend(profile, countryCode);
             setCalc(backendResult);
@@ -134,6 +193,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
             setUsingLocalFallback(true);
             setBackendError(err instanceof Error ? err.message : 'Сервер недоступний');
         } finally {
+            rateStore.clear();
             setIsCalculating(false);
             setShowResult(true);
         }
@@ -456,6 +516,31 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
                     </div>
 
+                    {/* ══ Currency switcher ════════════════════════════════════ */}
+                    {switcherCurrencies.length > 1 && (
+                        <div className="flex items-center gap-2 px-1">
+                            <span className="text-xs text-muted-foreground">
+                                {language === 'uk' ? 'Показати в:' : 'Show in:'}
+                            </span>
+                            <div className="flex gap-1.5">
+                                {switcherCurrencies.map(curr => (
+                                    <button
+                                        key={curr}
+                                        type="button"
+                                        onClick={() => setCurrency(curr)}
+                                        className={`px-3 py-1 rounded-md text-xs font-mono font-semibold border transition-colors ${
+                                            currency === curr
+                                                ? 'bg-primary text-primary-foreground border-primary'
+                                                : 'border-border text-muted-foreground hover:border-foreground hover:text-foreground bg-transparent'
+                                        }`}
+                                    >
+                                        {curr}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
                     {/* ══ ZONE 2: Accordion ═══════════════════════════════════ */}
                     <Accordion type="multiple" defaultValue={['calc']} className="space-y-2">
 
@@ -549,12 +634,28 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                                 </div>
                                                 {Object.keys(calc.currencyBreakdown).length > 1 && (
                                                     <div className="mt-1 ml-3 space-y-0.5">
-                                                        {Object.entries(calc.currencyBreakdown).map(([curr, amount]) => (
-                                                            <div key={curr} className="flex justify-between text-xs text-muted-foreground/70">
-                                                                <span>{curr}</span>
-                                                                <span className="font-mono">{formatAmount(displayAmount(amount))}</span>
-                                                            </div>
-                                                        ))}
+                                                        {Object.entries(calc.currencyBreakdown).map(([curr, rawAmount]) => {
+                                                            // rawAmount is in `curr` (original income currency).
+                                                            // When rates are available: convert rawAmount → base → display currency.
+                                                            // Otherwise: show raw amount in original currency (informational).
+                                                            let displayValue: number;
+                                                            let displayLabel: string;
+                                                            if (effectiveRates) {
+                                                                const srcRate = effectiveRates[curr] ?? STATIC_DISPLAY_RATES[curr] ?? 1;
+                                                                const dstRate = effectiveRates[currency] ?? STATIC_DISPLAY_RATES[currency] ?? 1;
+                                                                displayValue = (rawAmount * srcRate) / dstRate;
+                                                                displayLabel = currency;
+                                                            } else {
+                                                                displayValue = rawAmount;
+                                                                displayLabel = curr;
+                                                            }
+                                                            return (
+                                                                <div key={curr} className="flex justify-between text-xs text-muted-foreground/70">
+                                                                    <span>{curr}</span>
+                                                                    <span className="font-mono">{formatAmount(displayValue)} <span className="text-[10px]">{displayLabel}</span></span>
+                                                                </div>
+                                                            );
+                                                        })}
                                                     </div>
                                                 )}
                                             </div>

@@ -87,49 +87,62 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             return false;
         };
 
-        const getChildDeduction = () => {
-            // Count only eligible children
+        const getChildDeduction = (): { amount: number; label: string } => {
             const eligibleChildren = profile.deductions.children.filter(child => {
                 const age = getChildAge(child.birthDate);
                 if (age === null) return false;
-                if (age < 18) return true; // Under 18 always eligible
-                if (age >= 18) {
-                    // 18+ eligible only if not working OR studying OR disabled
-                    return !child.isWorking || child.isStudying || child.isDisabled;
-                }
-                return false;
+                if (countryCode === 'ES') return age < 25 || child.isDisabled;
+                if (countryCode === 'DE') return age < 18 || child.isDisabled || child.isStudying;
+                if (age < 18) return true;
+                return !child.isWorking || !!child.isStudying || !!child.isDisabled;
             });
-            
             const count = eligibleChildren.length;
-            if (count === 0) return 0;
-            
-            // Country-specific deduction amounts
-            if (countryCode === 'PL') {
-                // Poland: 1,112.04 PLN per child
-                const CHILD_DEDUCTION_BASE = 1112.04;
-                const disabledCount = eligibleChildren.filter(c => c.isDisabled).length;
-                const baseDeduction = count * CHILD_DEDUCTION_BASE;
-                const disabledAdditional = disabledCount * CHILD_DEDUCTION_BASE;
-                return baseDeduction + disabledAdditional;
-            } else {
-                // Bulgaria: 300 EUR for 1, 600 EUR for 2, 900 EUR for 3+
-                if (count === 1) return 300;
-                if (count === 2) return 600;
-                // For 3+, calculate: 900 base + 150 per disabled child
-                const disabledCount = eligibleChildren.filter(c => c.isDisabled).length;
-                return 900 + (disabledCount * 150);
+            if (count === 0) return { amount: 0, label: '' };
+
+            if (countryCode === 'BG') {
+                const base = count === 1 ? 6000 : count === 2 ? 12000 : 18000;
+                const disabled = eligibleChildren.filter(c => c.isDisabled).length * 12000;
+                return { amount: base + disabled, label: `${base + disabled} BGN вирахування → ${((base + disabled) * 0.1).toFixed(0)} BGN економія` };
             }
+            if (countryCode === 'PL') {
+                const base = count * 1112.04;
+                return { amount: base, label: `${base.toFixed(2)} PLN` };
+            }
+            if (countryCode === 'DE') {
+                const amt = count * 4656;
+                return { amount: amt, label: `${amt} EUR Kinderfreibetrag` };
+            }
+            if (countryCode === 'ES') {
+                const rates = [2400, 2700, 4000, 4500];
+                let amt = 0;
+                eligibleChildren.forEach((c, i) => {
+                    amt += rates[Math.min(i, 3)];
+                    const age = getChildAge(c.birthDate);
+                    if (age !== null && age < 3) amt += 2800;
+                });
+                return { amount: amt, label: `${amt} EUR mínimo descendientes` };
+            }
+            if (countryCode === 'FR') {
+                const parts = count <= 2 ? count * 0.5 : 1 + (count - 2);
+                return { amount: 0, label: `+${parts} частин(и) до quotient familial` };
+            }
+            return { amount: 0, label: '' };
+        };
+
+        const childrenSubtitle: Record<string, string> = {
+            BG: 'Вирахування з бази: 6 000 BGN за 1 дитину, 12 000 за 2, 18 000 за 3+ (ст. 22в ЗДДФЛ). Для дітей до 18 років або повнолітніх, що не працюють.',
+            PL: 'Ви можете отримати пільги: 1 112.04 PLN за 1 дитину, 2 224.08 PLN за 2, 3 336.12 PLN за 3 і більше. Для дітей до 18 років або студентів/інвалідів до 25 років.',
+            DE: 'Kinderfreibetrag: 4 656 EUR на кожну дитину вираховується з оподатковуваного доходу (§32 EStG). Finanzamt автоматично порівнює з Kindergeld і вибирає вигіднішу опцію.',
+            FR: 'Квотієнт familial: кожна дитина збільшує кількість "частин", що знижує ставку. 1 дитина → +0.5 частини, 2 → +1, 3+ → +2 і більше.',
+            ES: 'Mínimo por descendientes (Art. 58 LIRPF): 1-а дитина 2 400 EUR, 2-а 2 700, 3-я 4 000, 4-а+ 4 500 EUR. Для дітей до 25 років. Якщо дитина молодше 3 років — +2 800 EUR.',
         };
 
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.childrenTitle') || 'Children Deductions'}</h3>
-                    <p className="text-slate-600">
-                        {countryCode === 'PL' 
-                            ? (t('wizard.deductions.childrenSubtitlePL') || 'Ви можете отримати пільги на утримуваних дітей: 1,112.04 PLN за 1 дитину, 2,224.08 PLN за 2, 3,336.12 PLN за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які навчаються або мають інвалідність.')
-                            : (t('wizard.deductions.childrenSubtitleBG') || 'Ви можете отримати пільги на утримуваних дітей: 300 EUR за 1 дитину, 600 EUR за 2, 900 EUR за 3 і більше. Тільки для дітей до 18 років АБО дорослих, які не працюють (якщо не навчаються або не мають інвалідності).')
-                        }
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">{t('wizard.deductions.childrenTitle') || 'Податкові пільги на дітей'}</h3>
+                    <p className="text-muted-foreground">
+                        {childrenSubtitle[countryCode] || 'Вкажіть дітей, яких ви утримуєте, щоб отримати відповідні пільги.'}
                     </p>
                 </div>
 
@@ -271,7 +284,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <div className="flex justify-between items-center">
                                 <span className="font-semibold text-green-800">{t('wizard.deductions.totalChildrenDeduction') || 'Total Children Deduction'}:</span>
                                 <span className="text-xl font-bold text-green-900">
-                                    {getChildDeduction().toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                                    {getChildDeduction().label || getChildDeduction().amount.toLocaleString('uk-UA')}
                                 </span>
                             </div>
                         </CardContent>
@@ -525,12 +538,38 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             });
         };
 
+        const educationTitles: Record<string, string> = {
+            BG: 'Витрати на освіту',
+            UA: 'Витрати на навчання',
+            DE: 'Витрати на навчання (Berufsausbildungskosten)',
+        };
+        const educationSubtitles: Record<string, string> = {
+            BG: 'Ви можете отримати пільгу на витрати на освіту для себе, чоловіка/дружини або дітей. Ліміт: 5 000 BGN/рік (ст. 22б ЗДДФЛ).',
+            UA: 'Ви можете отримати пільгу на витрати на навчання в українських закладах. Ліміт: 100% від загального оподатковуваного доходу (ст. 166.3.3 ПКУ).',
+            DE: 'Витрати на першу вищу освіту або професійну підготовку вираховуються як Sonderausgaben. Ліміт: 6 000 EUR/рік (§10 Abs. 1 Nr. 7 EStG). Витрати на підвищення кваліфікації для поточної роботи вже включені в Arbeitnehmer-Pauschbetrag.',
+        };
+
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.educationTitle') || 'Education Expenses'}</h3>
-                    <p className="text-slate-600">{t('wizard.deductions.educationSubtitle') || 'You can deduct education expenses for yourself, your spouse, or your children.'}</p>
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">
+                        {educationTitles[countryCode] || t('wizard.deductions.educationTitle') || 'Витрати на освіту'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {educationSubtitles[countryCode] || t('wizard.deductions.educationSubtitle') || 'Ви можете отримати пільгу на витрати на освіту для себе, чоловіка/дружини або дітей.'}
+                    </p>
                 </div>
+
+                {countryCode.toUpperCase() === 'UA' && (
+                    <Card className="bg-blue-50 border-blue-200">
+                        <CardContent className="p-4 flex gap-3">
+                            <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                            <p className="text-sm text-blue-900">
+                                В Україні освітнє вирахування обмежене 100% від річного оподатковуваного доходу (ст. 166.3.3 ПКУ). Застосовується до всього задекларованого доходу, включаючи фріланс.
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
 
                 <div className="space-y-4">
                     {profile.deductions.education.expenses.map((expense, index) => (
@@ -624,17 +663,74 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
     // --- VOLUNTARY CONTRIBUTIONS ---
     if (stepId === 'deductions_voluntary') {
+        const cc = (profile.residencePeriods[0]?.country || 'BG').toUpperCase();
+        const isDE = cc === 'DE';
+        const isFR = cc === 'FR';
+        const isES = cc === 'ES';
+
+        // Health field: only relevant for BG, DE, UA
+        const showHealth = !isFR && !isES;
+
+        const titles: Record<string, string> = {
+            DE: 'Vorsorgeaufwendungen (страхові внески)',
+            FR: 'Épargne retraite (пенсійні заощадження)',
+            ES: 'Plan de pensiones (пенсійний план)',
+        };
+        const subtitles: Record<string, string> = {
+            DE: 'Добровільні пенсійні та страхові внески. Загальний ліміт — 27 566 EUR (§10 EStG).',
+            FR: 'Внески на PER/PERP/Madelin вираховуються з доходу. Ліміт — 12 000 EUR.',
+            ES: 'Внески на plan de pensiones вираховуються з бази IRPF. Ліміт — 1 500 EUR.',
+        };
+        const pensionLabels: Record<string, string> = {
+            DE: 'Пенсійні внески — Altersvorsorge (EUR)',
+            FR: 'Внески на PER / PERP / Madelin (EUR)',
+            ES: 'Внески на plan de pensiones (EUR)',
+            BG: 'Добровільні пенсійні внески (BGN)',
+            UA: 'Добровільні пенсійні внески (UAH)',
+        };
+        const healthLabels: Record<string, string> = {
+            DE: 'Медичне страхування — Krankenversicherung (EUR)',
+            BG: 'Добровільне медичне страхування (BGN)',
+            UA: 'Добровільне медичне страхування (UAH)',
+        };
+        const caps: Record<string, string> = {
+            DE: 'Ліміт пенсія + медицина разом: 27 566 EUR',
+            FR: 'Ліміт: 12 000 EUR',
+            ES: 'Ліміт: 1 500 EUR',
+        };
+
+        const voluntaryYear = profile.taxYear || 2025;
+        const livingWage = voluntaryYear >= 2025 ? 3226 : 3028;
+        const voluntaryAnnualCap = Math.round(livingWage * 1.4 * 12);
+
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div className="border-b border-slate-200 pb-4">
-                    <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.voluntaryTitle') || 'Voluntary Contributions'}</h3>
-                    <p className="text-slate-600">{t('wizard.deductions.voluntarySubtitle') || 'You can deduct voluntary pension and health insurance contributions.'}</p>
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">
+                        {titles[cc] || t('wizard.deductions.voluntaryTitle') || 'Добровільні внески'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {subtitles[cc] || t('wizard.deductions.voluntarySubtitle') || 'Ви можете отримати пільгу на добровільні пенсійні та медичні внески.'}
+                    </p>
                 </div>
+
+                {cc === 'UA' && (
+                    <Card className="bg-blue-50 border-blue-200">
+                        <CardContent className="p-4 flex gap-3">
+                            <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                            <p className="text-sm text-blue-900">
+                                Ліміт вирахування: 1,4 × прожитковий мінімум × 12 = <strong>{voluntaryAnnualCap.toLocaleString('uk-UA')} UAH на рік ({voluntaryYear})</strong>. Суми понад ліміт не враховуються (ст. 166.3.5 ПКУ).
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
 
                 <Card>
                     <CardContent className="p-6 space-y-6">
                         <div className="space-y-2">
-                            <Label className="text-sm font-semibold">{t('wizard.deductions.voluntaryPension') || 'Voluntary Pension Contributions'}</Label>
+                            <Label className="text-sm font-semibold">
+                                {pensionLabels[cc] || t('wizard.deductions.voluntaryPension') || 'Добровільні пенсійні внески'}
+                            </Label>
                             <Input
                                 type="number"
                                 min="0"
@@ -653,26 +749,35 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                 placeholder="0.00"
                             />
                         </div>
-                        <div className="space-y-2">
-                            <Label className="text-sm font-semibold">{t('wizard.deductions.voluntaryHealth') || 'Voluntary Health Insurance'}</Label>
-                            <Input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={profile.deductions.voluntaryContributions.health || ''}
-                                onChange={(e) => setProfile(prev => ({
-                                    ...prev,
-                                    deductions: {
-                                        ...prev.deductions,
-                                        voluntaryContributions: {
-                                            ...prev.deductions.voluntaryContributions,
-                                            health: parseFloat(e.target.value) || 0
+
+                        {showHealth && (
+                            <div className="space-y-2">
+                                <Label className="text-sm font-semibold">
+                                    {healthLabels[cc] || t('wizard.deductions.voluntaryHealth') || 'Добровільне медичне страхування'}
+                                </Label>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={profile.deductions.voluntaryContributions.health || ''}
+                                    onChange={(e) => setProfile(prev => ({
+                                        ...prev,
+                                        deductions: {
+                                            ...prev.deductions,
+                                            voluntaryContributions: {
+                                                ...prev.deductions.voluntaryContributions,
+                                                health: parseFloat(e.target.value) || 0
+                                            }
                                         }
-                                    }
-                                }))}
-                                placeholder="0.00"
-                            />
-                        </div>
+                                    }))}
+                                    placeholder="0.00"
+                                />
+                            </div>
+                        )}
+
+                        {caps[cc] && (
+                            <p className="text-xs text-muted-foreground">{caps[cc]}</p>
+                        )}
                     </CardContent>
                 </Card>
             </div>
@@ -719,12 +824,26 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             });
         };
 
+        const donationCountry = countryCode.toUpperCase();
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
                     <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.donationsTitle') || 'Charitable Donations'}</h3>
                     <p className="text-slate-600">{t('wizard.deductions.donationsSubtitle') || 'You can deduct donations to public benefit and charitable organizations.'}</p>
                 </div>
+
+                {(donationCountry === 'FR' || donationCountry === 'ES') && (
+                    <Card className="bg-blue-50 border-blue-200">
+                        <CardContent className="p-4 flex gap-3">
+                            <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                            <p className="text-sm text-blue-900">
+                                {donationCountry === 'FR'
+                                    ? 'У Франції пожертви — це ПОДАТКОВИЙ КРЕДИТ (réduction d\'impôt), а не вирахування з доходу. Кредит зменшує суму податку після розрахунку. Розраховується автоматично.'
+                                    : 'В Іспанії пожертви — це ПОДАТКОВИЙ КРЕДИТ (deducción), а не вирахування з доходу. Кредит зменшує суму IRPF після розрахунку. Розраховується автоматично.'}
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
 
                 <div className="space-y-4">
                     {profile.deductions.donations.map((donation, index) => (
@@ -1045,14 +1164,50 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         );
     }
 
-    // --- MEDICAL EXPENSES DEDUCTION (Poland) ---
+    // --- MEDICAL EXPENSES DEDUCTION (DE / PL) ---
     if (stepId === 'deductions_medical') {
+        const medicalCountry = countryCode.toUpperCase();
+
+        // Approximate zumutbare Belastung for the DE banner (§33 Abs. 3 EStG).
+        // We use total income as a proxy for taxable income at this point in the wizard.
+        const approxIncome = profile.incomes.reduce((sum, inc) => {
+            const annual = inc.period === 'MONTH'
+                ? (inc.grossAmount || 0) * (inc.monthsActive || 12)
+                : (inc.grossAmount || 0);
+            return sum + annual;
+        }, 0);
+        const childCount = (profile.deductions.children || []).length;
+        const rates = childCount === 0 ? [0.05, 0.06, 0.07]
+            : childCount <= 2 ? [0.04, 0.05, 0.06]
+            : [0.02, 0.03, 0.04];
+        const b1 = 15340, b2 = 51130;
+        const approxThreshold = Math.round(
+            Math.min(approxIncome, b1) * rates[0] +
+            Math.max(0, Math.min(approxIncome, b2) - b1) * rates[1] +
+            Math.max(0, approxIncome - b2) * rates[2]
+        );
+
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
                     <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.medicalTitle') || 'Пільга на медичні витрати'}</h3>
                     <p className="text-slate-600">{t('wizard.deductions.medicalSubtitle') || 'Ви можете отримати пільгу на медичні витрати (до 7,500 PLN на рік).'}</p>
                 </div>
+
+                {medicalCountry === 'DE' && (
+                    <Card className="bg-blue-50 border-blue-200">
+                        <CardContent className="p-4 flex gap-3">
+                            <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                            <p className="text-sm text-blue-900">
+                                У Німеччині вираховується лише сума <strong>понад zumutbare Belastung</strong> — особистий поріг (§33 Abs. 3 EStG), що залежить від доходу та кількості дітей.
+                                {approxIncome > 0
+                                    ? <> Орієнтовний поріг для вашого доходу: <strong>~{approxThreshold.toLocaleString('de-DE')} EUR</strong> — сума понад цю межу вираховується автоматично.</>
+                                    : <> Введіть доходи на попередніх кроках для орієнтовного розрахунку порогу.</>}
+                            </p>
+                        </CardContent>
+                    </Card>
+                )}
+
                 <Card className="p-6 space-y-4">
                     <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.medicalNote') || 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте медичних витрат.'}</p>
                     
@@ -1179,18 +1334,29 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
     // --- PENSION CONTRIBUTIONS DEDUCTION (Poland) ---
     if (stepId === 'deductions_pension') {
+        const ikzeLimit = (profile.taxYear || 2026) >= 2026 ? 10408 : 8000;
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
                     <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.deductions.pensionTitle') || 'Пільга на пенсійні внески'}</h3>
-                    <p className="text-slate-600">{t('wizard.deductions.pensionSubtitle') || 'Ви можете отримати пільгу на пенсійні внески (IKZE: до 8,000 PLN, IKE: до 12,000 PLN на рік).'}</p>
+                    <p className="text-slate-600">IKZE: до {ikzeLimit.toLocaleString('pl-PL')} PLN на рік ({profile.taxYear || 2026}). Лише IKZE-внески вираховуються з оподатковуваного доходу.</p>
                 </div>
+
+                <Card className="bg-blue-50 border-blue-200">
+                    <CardContent className="p-4 flex gap-3">
+                        <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                        <p className="text-sm text-blue-900">
+                            <strong>IKE (Індивідуальний пенсійний рахунок) не вираховується з доходу</strong> — пільга надається при виплаті (без ПДФО). Вводьте тільки IKZE-внески для отримання вирахування зараз.
+                        </p>
+                    </CardContent>
+                </Card>
+
                 <Card className="p-6 space-y-4">
                     <p className="text-sm text-muted-foreground mb-4">{t('wizard.deductions.pensionNote') || 'Цей крок необов\'язковий. Ви можете пропустити його, якщо не маєте пенсійних внесків.'}</p>
-                    
+
                     <div className="space-y-4">
                         <div className="flex items-center justify-between">
-                            <Label className="text-base font-semibold">{t('wizard.deductions.pensionQuestion') || 'Чи маєте ви пенсійні внески?'}</Label>
+                            <Label className="text-base font-semibold">{t('wizard.deductions.pensionQuestion') || 'Чи маєте ви внески на IKZE?'}</Label>
                             <Switch
                                 checked={profile.deductions.pension.hasPensionContributions || false}
                                 onCheckedChange={(checked) => setProfile(p => ({
@@ -1201,25 +1367,24 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                             ...p.deductions.pension,
                                             hasPensionContributions: checked,
                                             ikze: checked ? p.deductions.pension.ikze : 0,
-                                            ike: checked ? p.deductions.pension.ike : 0
                                         }
                                     }
                                 }))}
                             />
                         </div>
-                        
+
                         {profile.deductions.pension.hasPensionContributions && (
                             <div className="pt-4 border-t space-y-4 animate-in fade-in">
                                 <div className="space-y-2">
                                     <Label className="text-sm font-semibold">{t('wizard.deductions.pensionIKZE') || 'IKZE внески (PLN)'}</Label>
                                     <Input
                                         type="number"
-                                        placeholder={t('wizard.deductions.pensionIKZEPlaceholder') || 'Максимум 8,000 PLN'}
+                                        placeholder={`Максимум ${ikzeLimit.toLocaleString('pl-PL')} PLN`}
                                         min="0"
-                                        max="8000"
+                                        max={ikzeLimit}
                                         value={profile.deductions.pension.ikze || ''}
                                         onChange={(e) => {
-                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 8000);
+                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), ikzeLimit);
                                             setProfile(p => ({
                                                 ...p,
                                                 deductions: {
@@ -1233,34 +1398,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                         }}
                                     />
                                     <p className="text-xs text-muted-foreground">
-                                        {t('wizard.deductions.pensionIKZEPlaceholder') || 'Максимум 8,000 PLN на рік'}
-                                    </p>
-                                </div>
-                                
-                                <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.pensionIKE') || 'IKE внески (PLN)'}</Label>
-                                    <Input
-                                        type="number"
-                                        placeholder={t('wizard.deductions.pensionIKEPlaceholder') || 'Максимум 12,000 PLN'}
-                                        min="0"
-                                        max="12000"
-                                        value={profile.deductions.pension.ike || ''}
-                                        onChange={(e) => {
-                                            const value = Math.min(Math.max(0, parseFloat(e.target.value) || 0), 12000);
-                                            setProfile(p => ({
-                                                ...p,
-                                                deductions: {
-                                                    ...p.deductions,
-                                                    pension: {
-                                                        ...p.deductions.pension,
-                                                        ike: value
-                                                    }
-                                                }
-                                            }));
-                                        }}
-                                    />
-                                    <p className="text-xs text-muted-foreground">
-                                        {t('wizard.deductions.pensionIKEPlaceholder') || 'Максимум 12,000 PLN на рік'}
+                                        Максимум {ikzeLimit.toLocaleString('pl-PL')} PLN на рік ({profile.taxYear || 2026})
                                     </p>
                                 </div>
                             </div>

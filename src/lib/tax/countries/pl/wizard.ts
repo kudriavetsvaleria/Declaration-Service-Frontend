@@ -1,10 +1,9 @@
-// Poland Wizard Steps Configuration
+﻿// Poland Wizard Steps Configuration
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
     hasChildren,
     hasIncome,
-    hasUkraineContext,
     isJointFiling,
     shouldAskFinancialAssistance,
     shouldAskFamilyStatus,
@@ -23,10 +22,8 @@ export function getWizardGroupsPL(): WizardGroup[] {
                 'residence_country',
                 'residence_status',
                 'residence_year',
-                'residence_dates',
-                'work_mismatch_check',
-                'work_mismatch_details',
-                'residence_vital_interests'
+                'residence_vital_interests',
+                'residence_dates'
             ]
         },
         {
@@ -44,7 +41,6 @@ export function getWizardGroupsPL(): WizardGroup[] {
                 'selfemployed_gate',
                 'selfemployed_financials',
                 'income_list',
-                'assets_ukraine',
                 'social_insurance',
                 'financial_assistance'
             ]
@@ -60,7 +56,6 @@ export function getWizardGroupsPL(): WizardGroup[] {
                 'deductions_dependents',
                 'deductions_disability',
                 'deductions_medical',
-                'deductions_education',
                 'deductions_internet',
                 'deductions_donations',
                 'deductions_pension',
@@ -80,14 +75,9 @@ export function getWizardGroupsPL(): WizardGroup[] {
  */
 export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
     switch (stepId) {
-        case 'work_mismatch_details':
-            return !!profile.hasWorkLocationMismatch;
-
         case 'income_list':
             return hasIncome(profile);
 
-        case 'assets_ukraine':
-            return hasUkraineContext(profile);
 
         case 'social_insurance':
             return shouldAskSocialInsurance(profile);
@@ -114,7 +104,8 @@ export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
             return true;
         
         case 'deductions_medical':
-            return true;
+            // Ulga rehabilitacyjna (Art. 26 §1 pt 6 UPDOF) — only for disabled persons
+            return profile.deductions?.hasDisability === true;
         
         case 'deductions_internet':
             return hasChildren(profile);

@@ -1,8 +1,9 @@
-import { CalculationBreakdownItem, TaxProfile } from './types';
+﻿import { CalculationBreakdownItem, TaxProfile } from './types';
 import { CalculationConfidence, assessCalculationConfidence } from './confidence';
 import { analyzeDTT, DttResult } from './treaties';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from './countries/shared/period-utils';
 import { getCurrentLanguage } from '@/i18n/currentLanguage';
+import { rateStore } from './services/rateStore';
 
 function l(uk: string, en: string): string {
     return getCurrentLanguage() === 'uk' ? uk : en;
@@ -146,9 +147,9 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
 
     // Aggregate all incomes with NET→GROSS conversion for employer-paid categories
     profile.incomes.forEach(income => {
-        const rate = EXCHANGE_RATES[income.currency || 'BGN'] || 1.0;
+        const rate = rateStore.getRate(income.currency || 'BGN', EXCHANGE_RATES[income.currency || 'BGN'] || 1.0);
         const isEmployerPaid = EMPLOYER_PAID_CATEGORIES.includes(income.category);
-        const inScope = isIncomeInScope(income.sourceCountry, TAX_COUNTRY, isResident);
+        const inScope = isIncomeInScope(income.sourceCountry, TAX_COUNTRY, isResident, income.workCountry);
 
         // Convert monthly amounts to annual using selected active months (default 12)
         const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive, yearFraction);
@@ -245,7 +246,7 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         const selfInsuredIncome = profile.incomes
             .filter(i => selfInsuredCategories.includes(i.category) && isIncomeInScope(i.sourceCountry, TAX_COUNTRY, isResident))
             .reduce((sum, i) => {
-                const rate = EXCHANGE_RATES[i.currency || 'BGN'] || 1.0;
+                const rate = rateStore.getRate(i.currency || 'BGN', EXCHANGE_RATES[i.currency || 'BGN'] || 1.0);
                 const periodMultiplier = getPeriodMultiplier(i.period, i.monthsActive, yearFraction);
                 return sum + (i.grossAmount || 0) * periodMultiplier * rate;
             }, 0);
@@ -306,12 +307,12 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
     let otherIncomeBGN = 0;
 
     profile.incomes.forEach(income => {
-        const rate = EXCHANGE_RATES[income.currency || 'BGN'] || 1.0;
+        const rate = rateStore.getRate(income.currency || 'BGN', EXCHANGE_RATES[income.currency || 'BGN'] || 1.0);
         const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive, yearFraction);
         const incomeBGN = (income.grossAmount || 0) * periodMultiplier * rate;
 
         // Non-residents only taxed on BG-source income
-        if (!isIncomeInScope(income.sourceCountry, TAX_COUNTRY, isResident)) return;
+        if (!isIncomeInScope(income.sourceCountry, TAX_COUNTRY, isResident, income.workCountry)) return;
 
         if (income.category === 'DIVIDEND') {
             dividendIncomeBGN += incomeBGN;
@@ -332,7 +333,7 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
             }
             if (!isExempt) {
                 // Tax on gain: sale price minus purchase price (if provided).
-                const rate = EXCHANGE_RATES[income.currency || 'BGN'] || 1.0;
+                const rate = rateStore.getRate(income.currency || 'BGN', EXCHANGE_RATES[income.currency || 'BGN'] || 1.0);
                 const periodMultiplier = getPeriodMultiplier(income.period, income.monthsActive, yearFraction);
                 const purchaseBGN = (income.propertyPurchasePrice || 0) * rate;
                 const gainBGN = Math.max(0, incomeBGN - purchaseBGN * periodMultiplier);

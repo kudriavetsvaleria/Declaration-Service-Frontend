@@ -83,7 +83,7 @@ export function Navigation() {
                     </Link>
 
                     {/* Desktop nav links */}
-                    <div className="hidden md:flex" style={{ alignItems: 'center', gap: 2 }}>
+                    <div className="hidden md:flex" style={{ alignItems: 'center', gap: 8 }}>
                         {navItems
                             .filter((item) => {
                                 if (item.path === '/profile') return isAuthenticated;

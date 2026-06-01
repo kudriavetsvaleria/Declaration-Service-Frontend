@@ -76,6 +76,15 @@ export function determineObligationsFR(
         }
     }
 
+    // ARE (France Travail unemployment benefit) is taxable income — triggers filing obligation
+    const areAmount = profile.governmentBenefits?.areAmount || 0;
+    if (areAmount > 0 && residence.status === 'RESIDENT') {
+        verdict = 'MUST_FILE';
+        confidence = 'HIGH';
+        reasons.push(`Received ARE unemployment benefit (${areAmount.toFixed(0)} EUR) — taxable income subject to income tax, filing mandatory.`);
+        annexes.add(FR_TAX_CONFIG.forms.annualReturn);
+    }
+
     if (verdict === 'UNCERTAIN') {
         reasons.push('Not enough decisive indicators to determine filing obligation automatically.');
     }

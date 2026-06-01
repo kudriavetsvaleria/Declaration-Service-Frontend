@@ -1,9 +1,10 @@
-import { assessCalculationConfidence } from '../../confidence';
+﻿import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { ES_TAX_CONFIG, ES_REGIONAL_BRACKETS, ES_COMMUNITY_NAMES } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 import { getCurrentLanguage } from '@/i18n/currentLanguage';
+import { rateStore } from '../../services/rateStore';
 
 function l(uk: string, en: string): string {
     return getCurrentLanguage() === 'uk' ? uk : en;
@@ -18,8 +19,19 @@ function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: numb
     return (amount || 0) * multiplier;
 }
 
+/** Approximate EUR rates used when the config entry is missing (prevents 1:1 fallback). */
+const EUR_RATE_DEFAULTS: Record<string, number> = {
+    EUR: 1, PLN: 0.233, USD: 0.926, GBP: 1.173, CZK: 0.040,
+    UAH: 0.0194,  // 1 UAH ≈ 0.0194 EUR  (1 EUR ≈ 51.6 UAH, current NBU rate)
+    BGN: 0.511,
+};
+
 function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
-    const rate = (ES_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'EUR'] || 1;
+    const curr = currency || 'EUR';
+    const configRate = (ES_TAX_CONFIG.exchangeRates as Record<string, number>)[curr]
+        ?? EUR_RATE_DEFAULTS[curr]
+        ?? 1;
+    const rate = rateStore.getRate(curr, configRate);
     return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
@@ -88,25 +100,18 @@ function savingsTaxES(baseAmount: number, taxYear: number): number {
 }
 
 export function calculateDeductionsES(profile: TaxProfile, taxableIncome: number) {
-    const donations = Math.min(
-        profile.deductions.donations.reduce((sum, donation) => sum + Math.max(0, donation.amount || 0), 0),
-        Math.max(0, taxableIncome) * 0.15
-    );
-
     const voluntary = Math.min(
         Math.max(0, profile.deductions.voluntaryContributions.pension || 0),
         1500
     );
 
-    // Disability deduction (Deducción por minusvalía)
-    // <74% disability: 3000 EUR
-    // 75%+ disability: 9000 EUR
+    // Art. 60 LIRPF — mínimo por discapacidad del contribuyente
     let disabilityDeduction = 0;
     if (profile.deductions.hasDisability && profile.deductions.disabilityPercentage) {
-        if (profile.deductions.disabilityPercentage >= 75) {
-            disabilityDeduction = 9000;
+        if (profile.deductions.disabilityPercentage >= 65) {
+            disabilityDeduction = 9360;
         } else if (profile.deductions.disabilityPercentage >= 33) {
-            disabilityDeduction = 3000;
+            disabilityDeduction = 3150;
         }
     }
 
@@ -116,10 +121,28 @@ export function calculateDeductionsES(profile: TaxProfile, taxableIncome: number
         mortgage: 0,
         education: 0,
         voluntary,
-        donations,
+        donations: 0, // donations handled as tax credit in calculateDonationsCreditES
         renovation: 0,
-        total: voluntary + donations + disabilityDeduction
+        total: voluntary + disabilityDeduction
     };
+}
+
+// Art. 68.3 LIRPF / Ley 49/2002 — deducción por donativos (tax credit, NOT income deduction).
+// 80% on first €250 (raised from €150 by Ley 13/2023, effective tax year 2023).
+// 40% on remainder for habitual donors (IsPublicBenefit as proxy), 35% otherwise.
+// Eligible donation amount capped at 10% of base liquidable (Art. 69.1 LIRPF).
+export function calculateDonationsCreditES(profile: TaxProfile, taxableIncome: number): number {
+    const total = profile.deductions.donations
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    if (total <= 0) return 0;
+
+    const eligible    = Math.min(total, Math.max(0, taxableIncome) * 0.10);
+    const isHabitual  = profile.deductions.donations.some(d => d.isPublicBenefit);
+    const upperRate   = isHabitual ? 0.40 : 0.35;
+    const firstBracket = Math.min(eligible, 250);
+    const remainder    = Math.max(0, eligible - 250);
+
+    return firstBracket * 0.80 + remainder * upperRate;
 }
 
 // ── Autónomo path ─────────────────────────────────────────────────────────────
@@ -218,7 +241,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     profile.incomes.forEach((income) => {
         const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
-        const inScope = isIncomeInScope(income.sourceCountry, 'ES', isResident);
+        const inScope = isIncomeInScope(income.sourceCountry, 'ES', isResident, income.workCountry);
 
         totalIncomeEUR += grossEUR;
 
@@ -253,15 +276,58 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
         });
     }
 
+    // SEPE paro (desempleo) is fully taxable IRPF income
+    const sepeEUR = Math.max(0, profile.governmentBenefits?.sepeAmount || 0);
+    if (sepeEUR > 0) {
+        totalIncomeEUR += sepeEUR;
+        regularIncomeEUR += sepeEUR;
+        employmentIncomeEUR += sepeEUR; // treated as employment-like for allowance purposes
+        breakdown.push({
+            section: 'income',
+            label: l('SEPE — subsidio por desempleo (пособіє по безробіттю)', 'SEPE — unemployment benefit (subsidio por desempleo)'),
+            amount: sepeEUR,
+            currency: 'EUR',
+            note: l('Підлягає оподаткуванню IRPF як tramo general. SEPE утримує ПДФО у джерела, але подання Modelo 100 обов\'язкове.', 'Subject to IRPF as tramo general income. SEPE withholds tax at source but Modelo 100 filing is mandatory.')
+        });
+    }
+
     breakdown.push({ section: 'income', label: l('Загальний брутто-дохід', 'Total gross income'), amount: totalIncomeEUR, currency: 'EUR', note: l('Конвертовано з усіх задекларованих валют.', 'Converted from all declared currencies.') });
 
     const employmentExpenseAllowance = employmentIncomeEUR > 0 ? 2000 : 0;
     const personalAllowance = 5550;
-    const preDeductionTaxable = Math.max(0, regularIncomeEUR - employmentExpenseAllowance - personalAllowance);
+
+    // Mínimo por descendientes (Art. 58 LIRPF): reduces taxable base.
+    // Amounts 2024: 1st 2,400 / 2nd 2,700 / 3rd 4,000 / 4th+ 4,500 EUR. Under-3 bonus: +2,800 EUR.
+    const eligibleChildrenES = profile.deductions.children.filter(c => {
+        if (!c.birthDate) return false;
+        const age = new Date(`${profile.taxYear}-12-31`).getFullYear() - new Date(c.birthDate).getFullYear();
+        return age < 25 || c.isDisabled;
+    });
+    const childAllowances = [2400, 2700, 4000, 4500];
+    let minimoDescendientesEUR = 0;
+    eligibleChildrenES.forEach((child, i) => {
+        const rate = childAllowances[Math.min(i, 3)];
+        minimoDescendientesEUR += rate;
+        if (child.birthDate) {
+            const age = new Date(`${profile.taxYear}-12-31`).getFullYear() - new Date(child.birthDate).getFullYear();
+            if (age < 3) minimoDescendientesEUR += 2800;
+        }
+    });
+
+    const preDeductionTaxable = Math.max(0, regularIncomeEUR - employmentExpenseAllowance - personalAllowance - minimoDescendientesEUR);
     const deductions = calculateDeductionsES(profile, preDeductionTaxable);
     const appliedDeduction = Math.min(preDeductionTaxable, deductions.total);
     const taxableRegularEUR = Math.max(0, preDeductionTaxable - appliedDeduction);
 
+    if (minimoDescendientesEUR > 0) {
+        breakdown.push({
+            section: 'deduction',
+            label: l(`Mínimo por descendientes (${eligibleChildrenES.length} дит.)`, `Mínimo por descendientes (${eligibleChildrenES.length} child(ren))`),
+            amount: minimoDescendientesEUR,
+            currency: 'EUR',
+            note: l('Art. 58 LIRPF: 1-а дитина 2 400, 2-а 2 700, 3-я 4 000, 4-а+ 4 500 EUR. До 3 років: +2 800 EUR.', 'Art. 58 LIRPF: 1st child 2,400 / 2nd 2,700 / 3rd 4,000 / 4th+ 4,500 EUR. Under 3: +2,800 EUR.')
+        });
+    }
     breakdown.push({ section: 'deduction', label: l('Витратна надбавка / особисте вирахування / відрахування', 'Employment expense allowance / personal allowance / deductions'), amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
     const regularTaxEUR = progressiveTaxES(taxableRegularEUR);
@@ -307,7 +373,10 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
 
     if (savingsTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на заощадження (державна + регіональна)', 'Savings tax (state + regional combined)'), amount: savingsTaxEUR, base: specialBaseEUR, currency: 'EUR', note: l('Доходи від заощаджень оподатковуються за фіксованими ставками.', 'Savings income taxed at flat rates (state portion). Regional savings rates are similar.') });
 
-    const estimatedTaxEUR = regularTaxEUR + regionalRegularTaxEUR + savingsTaxEUR;
+    const donationsCredit = calculateDonationsCreditES(profile, taxableRegularEUR);
+    if (donationsCredit > 0) breakdown.push({ section: 'credit', label: l('Deducción por donativos (Art. 68.3 LIRPF)', 'Deducción por donativos (Art. 68.3 LIRPF)'), amount: donationsCredit, currency: 'EUR', note: l('80% перших €250 + 35%/40% решти. База: макс. 10% base liquidable.', '80% first €250 + 35%/40% of remainder. Base capped at 10% of base liquidable.') });
+
+    const estimatedTaxEUR = Math.max(0, regularTaxEUR + regionalRegularTaxEUR + savingsTaxEUR - donationsCredit);
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
 
@@ -319,14 +388,16 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
         socialSecurityBGN: 0,
         healthInsuranceBGN: 0,
         totalTaxableIncomeBGN: taxableRegularEUR + specialBaseEUR,
-        estimatedTaxBGN: regularTaxEUR + regionalRegularTaxEUR + savingsTaxEUR,
+        estimatedTaxBGN: estimatedTaxEUR,
         taxPaidBGN: taxPaidEUR,
         remainingTaxBGN: remainingTaxEUR,
         overpayment,
         currencyBreakdown,
         deductions: {
             ...deductions,
-            total: appliedDeduction
+            children: minimoDescendientesEUR,
+            donations: donationsCredit,
+            total: appliedDeduction + minimoDescendientesEUR
         },
         dividendTax: savingsTaxEUR,
         rentTax: 0,

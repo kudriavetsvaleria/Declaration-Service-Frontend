@@ -1,4 +1,4 @@
-// Poland Tax Calculations
+﻿// Poland Tax Calculations
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { assessCalculationConfidence } from '../../confidence';
@@ -6,6 +6,7 @@ import { PL_TAX_CONFIG } from './config';
 import { analyzeDTT } from '../../treaties';
 import { getCurrentLanguage } from '@/i18n/currentLanguage';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
+import { rateStore } from '../../services/rateStore';
 
 function l(uk: string, en: string): string {
     return getCurrentLanguage() === 'uk' ? uk : en;
@@ -17,8 +18,19 @@ const SELF_INSURED_CATEGORIES = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER'];
 const SPECIAL_TAX_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
 const YOUNG_RELIEF_LIMIT = 85528;
 
+/** Approximate PLN rates used when the config entry is missing (prevents 1:1 fallback). */
+const PLN_RATE_DEFAULTS: Record<string, number> = {
+    PLN: 1, EUR: 4.30, USD: 3.98, GBP: 5.04, CZK: 0.17,
+    UAH: 0.083,  // 1 UAH ≈ 0.083 PLN  (1 PLN ≈ 12 UAH, current NBU rate)
+    BGN: 2.20,
+};
+
 function getRate(currency?: string): number {
-    return (EXCHANGE_RATES as Record<string, number>)[currency || 'PLN'] || 1;
+    const curr = currency || 'PLN';
+    const configRate = (EXCHANGE_RATES as Record<string, number>)[curr]
+        ?? PLN_RATE_DEFAULTS[curr]   // safe fallback — UAH never defaults to 1
+        ?? 1;
+    return rateStore.getRate(curr, configRate);
 }
 
 function getAnnualAmount(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
@@ -119,7 +131,7 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
         const annualAmount = getAnnualAmount(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const sourceCountry = (income.sourceCountry || '').toUpperCase();
         const currency = income.currency || 'PLN';
-        const inScope = isIncomeInScope(income.sourceCountry, 'PL', isResident);
+        const inScope = isIncomeInScope(income.sourceCountry, 'PL', isResident, income.workCountry);
 
         const grossPLN = annualAmount * getRate(currency);
 
@@ -511,16 +523,14 @@ export function calculateDeductionsPL(profile: TaxProfile, taxableIncome: number
         }
     }
 
-    // Medical
-    const medicalDeduction = profile.deductions.medical.hasMedicalExpenses
+    // Ulga rehabilitacyjna (Art. 26 §1 pt 6 UPDOF) — only for disabled persons or carers.
+    // Cap 7,500 PLN/year applies to medicines/drugs; other rehab expenses have no cap.
+    const medicalDeduction = profile.deductions.hasDisability && profile.deductions.medical.hasMedicalExpenses
         ? Math.min(Math.max(0, profile.deductions.medical.amount || 0), 7500)
         : 0;
 
-    // Education
-    const educationDeduction = Math.min(
-        profile.deductions.education.expenses.reduce((sum, exp) => sum + (exp.amount || 0), 0),
-        4000
-    );
+    // Poland has no general education deduction (ulga edukacyjna was abolished in 2004).
+    const educationDeduction = 0;
 
     // Internet
     const internetDeduction = profile.deductions.internet.hasInternetExpenses
@@ -531,21 +541,19 @@ export function calculateDeductionsPL(profile: TaxProfile, taxableIncome: number
     const totalDonations = profile.deductions.donations.reduce((sum, don) => sum + (don.amount || 0), 0);
     const donationsDeduction = Math.min(totalDonations, taxableIncome * 0.06);
 
-    // Pension IKZE/IKE - annual caps are inflation-indexed (Art. 26 §1 pkt 2b UPDOF).
-    // Tied to projected average monthly salary announced each year by Minister of Finance.
-    // 2024: IKZE 9,388.80 PLN (employees) / 14,083.20 PLN (entrepreneurs, 1.5×) / IKE 23,472 PLN.
-    // 2025: IKZE 9,925.20 PLN (employees) / 14,887.80 PLN (entrepreneurs) / IKE 24,813 PLN.
-    // 2026: IKZE 10,407.60 PLN (employees) / 15,611.40 PLN (entrepreneurs) / IKE 26,019 PLN.
+    // IKZE (Art. 26 §1 pkt 2b UPDOF) — deductible from income. Annual caps inflation-indexed.
+    // IKE is NOT deductible (contributions are from after-tax money; benefit is tax-free withdrawal).
+    // 2024: IKZE 9,388.80 PLN (employees) / 14,083.20 PLN (entrepreneurs, 1.5×).
+    // 2025: IKZE 9,925.20 PLN / 14,887.80 PLN.
+    // 2026: IKZE 10,407.60 PLN / 15,611.40 PLN.
     const isEntrepreneur = !!profile.plIsEntrepreneur
         || profile.taxRegime === 'FLAT_RATE'
         || profile.taxRegime === 'LUMP_SUM';
     const year = profile.taxYear || 2024;
     const ikzeEmployee = year >= 2026 ? 10407.60 : year === 2025 ? 9925.20 : 9388.80;
     const ikzeCap = isEntrepreneur ? ikzeEmployee * 1.5 : ikzeEmployee;
-    const ikeCap  = year >= 2026 ? 26019 : year === 2025 ? 24813 : 23472;
     const pensionDeduction = profile.deductions.pension.hasPensionContributions
-        ? Math.min(profile.deductions.pension.ikze || 0, ikzeCap) +
-          Math.min(profile.deductions.pension.ike  || 0, ikeCap)
+        ? Math.min(profile.deductions.pension.ikze || 0, ikzeCap)
         : 0;
 
     // Ulga odsetkowa was abolished 01.01.2007; only transitional for mortgages from 2002–2006 (until 2027).

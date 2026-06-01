@@ -47,7 +47,8 @@ export const PL_TAX_CONFIG = {
         'PLN': 1,
         'EUR': 4.30,
         'USD': 4.00,
-        'GBP': 5.40
+        'GBP': 5.40,
+        'UAH': 0.093  // 1 UAH ≈ 0.093 PLN (1 PLN ≈ 10.7 UAH, per UA_TAX_CONFIG)
     }
 };
 

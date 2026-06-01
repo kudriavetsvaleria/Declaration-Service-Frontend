@@ -1,11 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { StepProps } from '@/lib/wizard/types';
-import { Plus, Trash2, Check, Info, AlertTriangle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Check, Info, AlertTriangle } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Card } from '@/components/ui/card';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -13,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 // Supported countries with implemented tax systems
 // Country-specific rules are in: src/lib/tax/countries/{countryCode}/
 import { getSupportedCountries, getCountryName } from '@/lib/tax/core/country-registry';
+import { getDaysInCountry, isTaxResident } from '@/lib/tax/countries/shared/period-utils';
 
 const COUNTRY_FLAGS: Record<string, string> = {
     BG: '🇧🇬', PL: '🇵🇱', DE: '🇩🇪', ES: '🇪🇸', FR: '🇫🇷', UA: '🇺🇦',
@@ -47,29 +45,15 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         return `${year}-${month}-${day}`;
     };
 
-    const updatePeriod = (index: number, field: string, value: string, type: 'residence' | 'work') => {
+    const updatePeriod = (index: number, field: string, value: string) => {
         setProfile(prev => {
-            const list = type === 'residence' ? [...prev.residencePeriods] : [...prev.workPeriods];
+            const list = [...prev.residencePeriods];
             // @ts-ignore
             list[index] = { ...list[index], [field]: value };
-            return type === 'residence' ? { ...prev, residencePeriods: list } : { ...prev, workPeriods: list };
+            return { ...prev, residencePeriods: list };
         });
     };
 
-    const addWorkPeriod = () => {
-        setProfile(prev => ({
-            ...prev,
-            workPeriods: [...prev.workPeriods, { country: '', start: `${prev.taxYear}-01-01`, end: `${prev.taxYear}-12-31` }]
-        }));
-    };
-
-    const removePeriod = (index: number, type: 'residence' | 'work') => {
-        setProfile(prev => {
-            const list = type === 'residence' ? [...prev.residencePeriods] : [...prev.workPeriods];
-            list.splice(index, 1);
-            return type === 'residence' ? { ...prev, residencePeriods: list } : { ...prev, workPeriods: list };
-        });
-    };
 
     // --- STEP 1: SELECT COUNTRY (SINGLE COUNTRY ONLY) ---
     if (stepId === 'residence_country') {
@@ -105,7 +89,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
             <div className="space-y-5 animate-in fade-in">
                 <div>
                     <h3 className="text-xl font-medium mb-1 inline-flex items-center gap-1.5">
-                        {t('wizard.residence_country.title') || 'Країна податкової резидентності'}
+                        {t('wizard.residence_country.title') || 'Країна декларації'}
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <button type="button" className="text-slate-400 hover:text-slate-600">
@@ -113,12 +97,12 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                 </button>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-sm text-xs leading-relaxed">
-                                {t('wizard.help.taxResidenceCountry') || 'Країна, де ви сплачуєте податок на доходи фізичних осіб відповідно до правил резидентності.'}
+                                {t('wizard.help.taxResidenceCountry') || 'Оберіть країну, за законодавством якої хочете розрахувати та подати декларацію. Статус резидентності буде визначено автоматично на основі ваших відповідей.'}
                             </TooltipContent>
                         </Tooltip>
                     </h3>
                     <p className="text-sm text-muted-foreground">
-                        {t('wizard.residence_country.subtitle') || 'Оберіть країну для подання декларації'}
+                        {t('wizard.residence_country.subtitle') || 'Оберіть країну, за якою хочете подати декларацію.'}
                     </p>
                 </div>
 
@@ -192,55 +176,95 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
         const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
 
-        const statusOptionsByCountry: Record<string, Array<{ value: string; label: string }>> = {
+        const statusOptionsByCountry: Record<string, Array<{ value: string; label: string; desc: string; icon: string }>> = {
             PL: [
-                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.pl.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.pl.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-                { value: 'EU_CITIZEN', label: t('wizard.residence_status.pl.EU_CITIZEN') || 'Громадянин ЄС' },
-                { value: 'WORK_PERMIT', label: t('wizard.residence_status.pl.WORK_PERMIT') || 'Робочий дозвіл' },
-                { value: 'BUSINESS_VISA', label: t('wizard.residence_status.pl.BUSINESS_VISA') || 'Бізнес-віза' }
+                { value: 'TEMPORARY_PROTECTION', icon: '🛡️', label: 'Тимчасовий захист (UKR)', desc: 'Директива ЄС 2001/55/ЄС. Резидентство — за правилом 183 днів. Активує аналіз ДУПО Польща–Україна та крок про фінансову допомогу.' },
+                { value: 'TEMPORARY_RESIDENCE', icon: '🕐', label: t('wizard.residence_status.pl.TEMPORARY_RESIDENCE') || 'Тимчасове проживання', desc: 'Резидентство визначається за правилом 183 днів. Менше 183 днів — тільки польські доходи.' },
+                { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.pl.PERMANENT_RESIDENCE') || 'Постійне проживання', desc: 'Karta stałego pobytu. Підтверджує резидентство незалежно від кількості днів — оподатковуються всі світові доходи.' },
+                { value: 'EU_CITIZEN', icon: '🇪🇺', label: t('wizard.residence_status.pl.EU_CITIZEN') || 'Громадянин ЄС', desc: 'Вільне пересування ЄС. Резидентство — за 183 днями або постійним місцем проживання.' },
+                { value: 'WORK_PERMIT', icon: '💼', label: t('wizard.residence_status.pl.WORK_PERMIT') || 'Робочий дозвіл', desc: 'Дозвіл на роботу (zezwolenie na pracę). Резидентство визначається за кількістю днів.' },
+                { value: 'BUSINESS_VISA', icon: '📋', label: t('wizard.residence_status.pl.BUSINESS_VISA') || 'Бізнес-віза', desc: 'Короткострокова бізнес-віза. Резидентство — лише при ≥183 днях перебування.' }
             ],
             BG: [
-                { value: 'TEMPORARY_PROTECTION', label: t('wizard.residence_status.bg.TEMPORARY_PROTECTION') || 'Тимчасовий захист' },
-                { value: 'WORK_VISA', label: t('wizard.residence_status.bg.WORK_VISA') || 'Робоча віза' },
-                { value: 'FAMILY_VISA', label: t('wizard.residence_status.bg.FAMILY_VISA') || 'Віза для возз\'єднання сім\'ї' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.bg.PERMANENT_RESIDENCE') || 'Постійне резидентство' }
+                { value: 'TEMPORARY_PROTECTION', icon: '🛡️', label: t('wizard.residence_status.bg.TEMPORARY_PROTECTION') || 'Тимчасовий захист', desc: 'Директива ЄС 2001/55/ЄС. Активує аналіз договору про уникнення подвійного оподаткування (ДУПО) між Україною та країною перебування.' },
+                { value: 'WORK_VISA', icon: '💼', label: t('wizard.residence_status.bg.WORK_VISA') || 'Робоча віза', desc: 'Резидентство за стандартним правилом 183 днів.' },
+                { value: 'FAMILY_VISA', icon: '👨‍👩‍👧', label: t('wizard.residence_status.bg.FAMILY_VISA') || 'Віза для возз\'єднання сім\'ї', desc: 'Резидентство визначається за кількістю днів перебування.' },
+                { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.bg.PERMANENT_RESIDENCE') || 'Постійне резидентство', desc: 'Постійне місце проживання в Болгарії. Оподатковуються всі світові доходи незалежно від кількості днів.' }
             ],
             DE: [
-                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.de.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.de.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-                { value: 'WORK_PERMIT', label: t('wizard.residence_status.de.WORK_PERMIT') || 'Робочий дозвіл' },
-                { value: 'EU_CITIZEN', label: t('wizard.residence_status.de.EU_CITIZEN') || 'Громадянин ЄС' }
+                { value: 'TEMPORARY_PROTECTION', icon: '🛡️', label: 'Тимчасовий захист (UKR)', desc: 'Aufenthaltserlaubnis §24 AufenthG. Директива ЄС 2001/55/ЄС. Резидентство — за правилом 183 днів. Активує аналіз ДУПО Німеччина–Україна.' },
+                { value: 'TEMPORARY_RESIDENCE', icon: '🕐', label: t('wizard.residence_status.de.TEMPORARY_RESIDENCE') || 'Тимчасове проживання', desc: 'Aufenthaltserlaubnis. Резидентство за правилом 183 днів — менше 183 днів означає обмежений обов\'язок сплати податку (тільки з доходів у Німеччині).' },
+                { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.de.PERMANENT_RESIDENCE') || 'Постійне проживання', desc: 'Niederlassungserlaubnis. Підтверджує постійний зв\'язок з Німеччиною — необмежений обов\'язок сплати податку з усіх світових доходів.' },
+                { value: 'WORK_PERMIT', icon: '💼', label: t('wizard.residence_status.de.WORK_PERMIT') || 'Робочий дозвіл', desc: 'Дозвіл на роботу. Резидентство і повне оподаткування — при ≥183 днях або наявності постійного місця проживання.' },
+                { value: 'EU_CITIZEN', icon: '🇪🇺', label: t('wizard.residence_status.de.EU_CITIZEN') || 'Громадянин ЄС', desc: 'Вільне пересування без дозволу на роботу. Резидентство за 183 днями або постійним місцем проживання.' }
             ],
             ES: [
-                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.es.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.es.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-                { value: 'WORK_PERMIT', label: t('wizard.residence_status.es.WORK_PERMIT') || 'Робочий дозвіл' },
-                { value: 'EU_CITIZEN', label: t('wizard.residence_status.es.EU_CITIZEN') || 'Громадянин ЄС' },
-                { value: 'FAMILY_VISA', label: t('wizard.residence_status.es.FAMILY_VISA') || 'Сімейна віза' },
-                { value: 'BUSINESS_VISA', label: t('wizard.residence_status.es.BUSINESS_VISA') || 'Бізнес-віза' }
+                { value: 'TEMPORARY_PROTECTION', icon: '🛡️', label: 'Тимчасовий захист (UKR)', desc: 'Autorización de residencia temporal por razones excepcionales. Директива ЄС 2001/55/ЄС. Резидентство — за правилом 183 днів. Активує аналіз ДУПО Іспанія–Україна.' },
+                { value: 'TEMPORARY_RESIDENCE', icon: '🕐', label: t('wizard.residence_status.es.TEMPORARY_RESIDENCE') || 'Тимчасове проживання', desc: 'Autorización de residencia temporal. Резидентство за 183 днями — менше 183 днів: тільки іспанські доходи.' },
+                { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.es.PERMANENT_RESIDENCE') || 'Постійне проживання', desc: 'Residencia permanente. Підтверджує резидентство — усі світові доходи оподатковуються в Іспанії.' },
+                { value: 'WORK_PERMIT', icon: '💼', label: t('wizard.residence_status.es.WORK_PERMIT') || 'Робочий дозвіл', desc: 'Autorización de trabajo. Резидентство визначається за кількістю днів (183+).' },
+                { value: 'EU_CITIZEN', icon: '🇪🇺', label: t('wizard.residence_status.es.EU_CITIZEN') || 'Громадянин ЄС', desc: 'Свобода пересування в ЄС. Резидентство — за 183 днями або постійним місцем проживання.' },
+                { value: 'FAMILY_VISA', icon: '👨‍👩‍👧', label: t('wizard.residence_status.es.FAMILY_VISA') || 'Сімейна віза', desc: 'Reagrupación familiar. Резидентство за стандартним правилом днів.' },
+                { value: 'BUSINESS_VISA', icon: '📋', label: t('wizard.residence_status.es.BUSINESS_VISA') || 'Бізнес-віза', desc: 'Короткострокова бізнес-віза. Резидентство — тільки при ≥183 днях.' }
             ],
             FR: [
-                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.fr.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.fr.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-                { value: 'WORK_PERMIT', label: t('wizard.residence_status.fr.WORK_PERMIT') || 'Робочий дозвіл' },
-                { value: 'EU_CITIZEN', label: t('wizard.residence_status.fr.EU_CITIZEN') || 'Громадянин ЄС' }
+                { value: 'TEMPORARY_PROTECTION', icon: '🛡️', label: 'Тимчасовий захист (UKR)', desc: 'APS — Autorisation Provisoire de Séjour. Директива ЄС 2001/55/ЄС. Резидентство — за правилом 183 днів. Активує аналіз ДУПО Франція–Україна.' },
+                { value: 'TEMPORARY_RESIDENCE', icon: '🕐', label: t('wizard.residence_status.fr.TEMPORARY_RESIDENCE') || 'Тимчасове проживання', desc: 'Titre de séjour temporaire. Резидентство за правилом 183 днів.' },
+                { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.fr.PERMANENT_RESIDENCE') || 'Постійне проживання', desc: 'Carte de résident (10 ans). Підтверджує постійний зв\'язок з Францією — усі доходи оподатковуються у Франції.' },
+                { value: 'WORK_PERMIT', icon: '💼', label: t('wizard.residence_status.fr.WORK_PERMIT') || 'Робочий дозвіл', desc: 'Autorisation de travail. Резидентство визначається за кількістю днів присутності.' },
+                { value: 'EU_CITIZEN', icon: '🇪🇺', label: t('wizard.residence_status.fr.EU_CITIZEN') || 'Громадянин ЄС', desc: 'Вільне пересування. Резидентство — за 183 днями або foyer (місцем постійного проживання).' }
             ],
             UA: [
-                { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.ua.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-                { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.ua.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-                { value: 'WORK_PERMIT', label: t('wizard.residence_status.ua.WORK_PERMIT') || 'Робочий дозвіл' }
+                { value: 'TEMPORARY_RESIDENCE', icon: '🕐', label: t('wizard.residence_status.ua.TEMPORARY_RESIDENCE') || 'Тимчасове проживання', desc: 'Стандартне правило 183 днів. Менше 183 днів — тільки доходи з українських джерел.' },
+                { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.ua.PERMANENT_RESIDENCE') || 'Постійне проживання', desc: 'Підтверджує резидентство незалежно від кількості днів. Усі доходи (включно з іноземними) оподатковуються в Україні.' },
+                { value: 'WORK_PERMIT', icon: '💼', label: t('wizard.residence_status.ua.WORK_PERMIT') || 'Робочий дозвіл', desc: 'Дозвіл на роботу. Резидентство — при ≥183 днях перебування в Україні або наявності постійного місця проживання.' },
+                // NOTE: TEMPORARY_PROTECTION intentionally excluded for UA.
+                // Ukraine is not an EU member state and does not grant temporary protection
+                // under Directive 2001/55/EC. This status is only relevant when the user
+                // is declaring taxes in an EU host country (BG, PL, DE, FR, ES).
             ],
         };
 
-        const genericStatusOptions = [
-            { value: 'TEMPORARY_RESIDENCE', label: t('wizard.residence_status.generic.TEMPORARY_RESIDENCE') || 'Тимчасове проживання' },
-            { value: 'PERMANENT_RESIDENCE', label: t('wizard.residence_status.generic.PERMANENT_RESIDENCE') || 'Постійне проживання' },
-            { value: 'WORK_PERMIT', label: t('wizard.residence_status.generic.WORK_PERMIT') || 'Робочий дозвіл / віза' },
-            { value: 'EU_CITIZEN', label: t('wizard.residence_status.generic.EU_CITIZEN') || 'Громадянин ЄС' }
+        const genericStatusOptions: Array<{ value: string; label: string; desc: string; icon: string }> = [
+            { value: 'TEMPORARY_RESIDENCE', icon: '🕐', label: t('wizard.residence_status.generic.TEMPORARY_RESIDENCE') || 'Тимчасове проживання', desc: 'Резидентство визначається за стандартним правилом 183 днів.' },
+            { value: 'PERMANENT_RESIDENCE', icon: '🏠', label: t('wizard.residence_status.generic.PERMANENT_RESIDENCE') || 'Постійне проживання', desc: 'Підтверджує резидентство незалежно від кількості днів — усі доходи оподатковуються в цій країні.' },
+            { value: 'WORK_PERMIT', icon: '💼', label: t('wizard.residence_status.generic.WORK_PERMIT') || 'Робочий дозвіл / віза', desc: 'Резидентство та обсяг оподаткування визначаються кількістю днів (правило 183).' },
+            { value: 'EU_CITIZEN', icon: '🇪🇺', label: t('wizard.residence_status.generic.EU_CITIZEN') || 'Громадянин ЄС', desc: 'Вільне пересування в ЄС. Резидентство — за 183 днями або постійним місцем проживання.' }
         ];
 
         const statusOptions = statusOptionsByCountry[countryCode] || genericStatusOptions;
+        const selectedStatus = profile.residenceStatus?.type;
+
+        // Info banner content based on selected status
+        const statusBannerInfo: Record<string, { color: string; variant: 'info' | 'warning'; text: string }> = {
+            PERMANENT_RESIDENCE: {
+                color: 'bg-blue-50 border-blue-200 text-blue-900',
+                variant: 'info',
+                text: 'Постійне проживання підтверджує резидентство незалежно від кількості днів. Усі ваші доходи (в тому числі іноземні) підлягають оподаткуванню в цій країні.'
+            },
+            TEMPORARY_RESIDENCE: {
+                color: 'bg-slate-50 border-slate-200 text-slate-700',
+                variant: 'info',
+                text: 'Резидентство визначається за правилом 183 днів. Якщо ви провели менше 183 днів — оподатковуються тільки доходи з джерел у цій країні.'
+            },
+            WORK_PERMIT: {
+                color: 'bg-amber-50 border-amber-200 text-amber-900',
+                variant: 'warning',
+                text: 'Робочий дозвіл не є автоматичним підтвердженням резидентства. При менш ніж 183 днях перебування ви можете залишатись резидентом країни громадянства — і платити податки там. Уточніть у консультанта.'
+            },
+            TEMPORARY_PROTECTION: {
+                color: 'bg-purple-50 border-purple-200 text-purple-900',
+                variant: 'info',
+                text: 'Статус тимчасового захисту (Директива ЄС 2001/55/ЄС) активує аналіз договору про уникнення подвійного оподаткування між Україною та країною перебування. Додатково буде показано крок щодо отриманої фінансової допомоги від держави.'
+            },
+            EU_CITIZEN: {
+                color: 'bg-blue-50 border-blue-200 text-blue-900',
+                variant: 'info',
+                text: 'Як громадянин ЄС ви маєте право вільного пересування. Резидентство для цілей оподаткування визначається за 183 днями або наявністю постійного місця проживання.'
+            },
+        };
+
+        const banner = selectedStatus ? statusBannerInfo[selectedStatus] : null;
 
         return (
             <div className="space-y-6 animate-in fade-in">
@@ -265,14 +289,27 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                             }))}
                         >
                             <div className="flex items-center gap-3">
-                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${profile.residenceStatus?.type === option.value ? 'border-primary' : 'border-muted-foreground'}`}>
+                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${profile.residenceStatus?.type === option.value ? 'border-primary' : 'border-muted-foreground'}`}>
                                     {profile.residenceStatus?.type === option.value && <div className="w-2 h-2 rounded-full bg-primary" />}
                                 </div>
-                                <Label className="flex-1 cursor-pointer font-medium">{option.label}</Label>
+                                <div className="flex-1">
+                                    <Label className="cursor-pointer font-medium block">{option.label}</Label>
+                                    <p className="text-xs text-muted-foreground mt-0.5">{option.desc}</p>
+                                </div>
                             </div>
                         </Card>
                     ))}
                 </div>
+
+                {banner && (
+                    <div className={`rounded-lg border p-4 flex items-start gap-3 ${banner.color}`}>
+                        {banner.variant === 'warning'
+                            ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                            : <Info className="mt-0.5 h-4 w-4 shrink-0 opacity-60" />
+                        }
+                        <p className="text-sm leading-relaxed">{banner.text}</p>
+                    </div>
+                )}
 
             </div>
         );
@@ -339,7 +376,24 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
     if (stepId === 'residence_dates') {
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
         const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
-        
+
+        // Live residency summary
+        const days = getDaysInCountry(profile, countryCode);
+        const resident = isTaxResident(profile, countryCode);
+        const statusType = profile.residenceStatus?.type;
+        const hasDates = profile.residencePeriods.some(p => p.start && p.end);
+
+        const vitalInterestsHere = (profile.centerOfVitalInterests || '').toUpperCase() === countryCode.toUpperCase();
+
+        const residencyReason = (() => {
+            if (!hasDates && !statusType) return null;
+            if (days >= 183) return `${days} днів ≥ 183 — правило фізичної присутності`;
+            if (statusType === 'PERMANENT_RESIDENCE') return `Постійне проживання підтверджує резидентство (${days} днів)`;
+            if (vitalInterestsHere && days > 0) return `Центр життєвих інтересів в ${countryName} підтверджує резидентство (${days} днів)`;
+            if (days > 0) return `${days} днів < 183 — нижче порогу фізичної присутності`;
+            return null;
+        })();
+
         return (
             <div className="space-y-6 animate-in fade-in">
                 <div>
@@ -362,7 +416,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                         <Input
                                             type="date"
                                             value={period.start}
-                                            onChange={(e) => updatePeriod(index, 'start', e.target.value, 'residence')}
+                                            onChange={(e) => updatePeriod(index, 'start', e.target.value)}
                                             className="w-full"
                                         />
                                     </div>
@@ -373,7 +427,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                         <Input
                                             type="date"
                                             value={period.end}
-                                            onChange={(e) => updatePeriod(index, 'end', e.target.value, 'residence')}
+                                            onChange={(e) => updatePeriod(index, 'end', e.target.value)}
                                             className="w-full"
                                         />
                                     </div>
@@ -382,96 +436,33 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                         );
                     })}
                 </div>
-            </div>
-        );
-    }
 
-    // --- STEP 4: WORK MISMATCH CHECK ---
-    if (stepId === 'work_mismatch_check') {
-        return (
-            <div className="space-y-6 animate-in fade-in">
-                <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.work_mismatch.title') || "Ви працювали в іншій країні?"}</h3>
-                    <p className="text-muted-foreground">
-                        {t('wizard.work_mismatch.subtitle') || "Іноді живучи в одній країні, ви фізично працюєте в іншій."}
-                    </p>
-                </div>
-
-                <RadioGroup
-                    value={profile.hasWorkLocationMismatch ? "YES" : "NO"}
-                    onValueChange={(val) => setProfile(p => ({ ...p, hasWorkLocationMismatch: val === 'YES' }))}
-                    className="grid grid-cols-1 md:grid-cols-2 gap-4"
-                >
-                    <div className="flex items-center space-x-2 border p-4 rounded-lg hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, hasWorkLocationMismatch: false }))}>
-                        <RadioGroupItem value="NO" id="wm-no" />
-                        <Label htmlFor="wm-no" className="cursor-pointer flex-1">
-                            {t('wizard.work_mismatch.no') || 'Ні, я працював у тій самій країні'}
-                        </Label>
+                {/* Live residency summary — updates as user enters dates */}
+                {residencyReason && (
+                    <div className={`rounded-lg border px-4 py-3 w-full ${resident ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'}`}>
+                        <p className={`text-sm font-semibold mb-1 ${resident ? 'text-green-900' : 'text-amber-900'}`}>
+                            {resident ? `Податковий резидент ${countryName}` : `Не є податковим резидентом ${countryName}`}
+                        </p>
+                        <p className={`text-xs text-justify ${resident ? 'text-green-800' : 'text-amber-800'}`}>
+                            {residencyReason}
+                        </p>
+                        <p className={`text-xs mt-1 text-justify ${resident ? 'text-green-700' : 'text-amber-700'}`}>
+                            {resident
+                                ? 'Оподатковуються всі ваші доходи по всьому світу.'
+                                : 'Оподатковуються тільки доходи з джерел у цій країні.'}
+                        </p>
+                        {!resident && statusType === 'WORK_PERMIT' && (
+                            <p className="text-xs text-amber-700 mt-1 font-medium text-justify">
+                                При наявності робочого дозволу без резидентства — можливе подвійне оподаткування. Перевірте зобов'язання у країні громадянства.
+                            </p>
+                        )}
                     </div>
-                    <div className="flex items-center space-x-2 border p-4 rounded-lg hover:bg-slate-50 cursor-pointer" onClick={() => setProfile(p => ({ ...p, hasWorkLocationMismatch: true }))}>
-                        <RadioGroupItem value="YES" id="wm-yes" />
-                        <Label htmlFor="wm-yes" className="cursor-pointer flex-1">
-                            {t('wizard.work_mismatch.yes') || 'Так, я працював в іншій країні'}
-                        </Label>
-                    </div>
-                </RadioGroup>
+                )}
             </div>
         );
     }
 
-    // --- STEP 5: WORK DETAILS ---
-    if (stepId === 'work_mismatch_details') {
-        return (
-            <div className="space-y-6 animate-in fade-in">
-                <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.work_details.title') || "Деталі місця роботи"}</h3>
-                    <p className="text-muted-foreground">{t('wizard.work_details.subtitle') || "Де ви фізично виконували свою роботу?"}</p>
-                </div>
-                <div className="overflow-x-auto">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>{t('common.country') || 'Країна'}</TableHead>
-                            <TableHead>{t('common.startDate') || 'Початок'}</TableHead>
-                            <TableHead>{t('common.endDate') || 'Кінець'}</TableHead>
-                            <TableHead></TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {profile.workPeriods.map((period, index) => (
-                            <TableRow key={index}>
-                                <TableCell>
-                                    <Input
-                                        value={period.country}
-                                        onChange={(e) => updatePeriod(index, 'country', e.target.value, 'work')}
-                                        placeholder="Code (e.g. DE)"
-                                        className="uppercase"
-                                    />
-                                </TableCell>
-                                <TableCell>
-                                    <Input type="date" value={period.start} onChange={(e) => updatePeriod(index, 'start', e.target.value, 'work')} />
-                                </TableCell>
-                                <TableCell>
-                                    <Input type="date" value={period.end} onChange={(e) => updatePeriod(index, 'end', e.target.value, 'work')} />
-                                </TableCell>
-                                <TableCell>
-                                    <Button variant="ghost" size="icon" onClick={() => removePeriod(index, 'work')}>
-                                        <Trash2 className="w-4 h-4 text-destructive" />
-                                    </Button>
-                                </TableCell>
-                            </TableRow>
-                        ))}
-                    </TableBody>
-                </Table>
-                </div>
-                <Button variant="outline" onClick={addWorkPeriod}>
-                    <Plus className="w-4 h-4 mr-2" /> {t('common.addWorkPeriod') || 'Додати період роботи'}
-                </Button>
-            </div>
-        );
-    }
-
-    // --- STEP 6: VITAL INTERESTS ---
+    // --- STEP 5: VITAL INTERESTS ---
     if (stepId === 'residence_vital_interests') {
         const countryCode = profile.residencePeriods[0]?.country || 'BG';
         const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;

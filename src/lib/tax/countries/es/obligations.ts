@@ -74,6 +74,15 @@ export function determineObligationsES(
         reasons.push('Foreign asset holdings may require additional resident disclosures.');
     }
 
+    // SEPE desempleo is taxable income — always triggers Modelo 100 filing obligation
+    const sepeAmount = profile.governmentBenefits?.sepeAmount || 0;
+    if (sepeAmount > 0) {
+        verdict = 'MUST_FILE';
+        confidence = 'HIGH';
+        reasons.push(`Received SEPE unemployment benefit (${sepeAmount.toFixed(0)} EUR) — taxable IRPF income, Modelo 100 filing is mandatory.`);
+        annexes.add('Modelo 100');
+    }
+
     if (verdict === 'UNCERTAIN') {
         reasons.push('Not enough decisive indicators to determine filing obligation automatically.');
     }

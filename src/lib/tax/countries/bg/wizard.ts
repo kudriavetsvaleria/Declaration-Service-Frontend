@@ -1,7 +1,6 @@
-import { WizardGroup } from '../../core/country-interface';
+﻿import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
-    hasUkraineContext,
     shouldAskFinancialAssistance,
     shouldAskFamilyStatus,
     shouldAskSocialInsurance
@@ -16,10 +15,8 @@ export function getWizardGroupsBG(): WizardGroup[] {
                 'residence_country',
                 'residence_status',
                 'residence_year',
-                'residence_dates',
-                'work_mismatch_check',
-                'work_mismatch_details',
-                'residence_vital_interests'
+                'residence_vital_interests',
+                'residence_dates'
             ]
         },
         {
@@ -29,7 +26,6 @@ export function getWizardGroupsBG(): WizardGroup[] {
                 'selfemployed_gate',
                 'selfemployed_financials',
                 'income_list',
-                'assets_ukraine',
                 'social_insurance',
                 'financial_assistance'
             ]
@@ -61,9 +57,6 @@ export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
     const isSelfEmployed = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
 
     switch (stepId) {
-        case 'work_mismatch_details':
-            return !!profile.hasWorkLocationMismatch;
-
         // Self-employment gate is always shown in BG
         case 'selfemployed_gate':
             return true;
@@ -76,8 +69,6 @@ export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
         case 'income_list':
             return !isSelfEmployed;
 
-        case 'assets_ukraine':
-            return hasUkraineContext(profile);
 
         case 'social_insurance':
             return shouldAskSocialInsurance(profile);

@@ -1,10 +1,5 @@
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
-import {
-    shouldAskFamilyStatus,
-    shouldAskFinancialAssistance,
-    shouldAskSocialInsurance
-} from '../shared/wizard-rules';
 
 export function getWizardGroupsUA(): WizardGroup[] {
     return [
@@ -15,10 +10,8 @@ export function getWizardGroupsUA(): WizardGroup[] {
                 'residence_country',
                 'residence_status',
                 'residence_year',
-                'residence_dates',
-                'work_mismatch_check',
-                'work_mismatch_details',
-                'residence_vital_interests'
+                'residence_vital_interests',
+                'residence_dates'
             ]
         },
         {
@@ -29,7 +22,6 @@ export function getWizardGroupsUA(): WizardGroup[] {
                 'fop_group',            // Step 2a: FOP group + VAT (only if FOP=YES)
                 'fop_financials',       // Step 2b: revenue / expenses / USC (only if FOP=YES)
                 'income_list',          // Step 2c: income sources + amounts (only if FOP=NO)
-                'assets_ukraine',
                 'social_insurance',
                 'financial_assistance'
             ]
@@ -39,14 +31,10 @@ export function getWizardGroupsUA(): WizardGroup[] {
             title: 'Deductions & Credits',
             steps: [
                 'deductions_credits',
-                'family_status',
-                'deductions_children',
                 'deductions_disability',
                 'deductions_education',
                 'deductions_voluntary',
                 'deductions_donations',
-                'deductions_medical',
-                'deductions_pension'
             ]
         },
         {
@@ -61,9 +49,6 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
     const isFop = profile.entrepreneurStatus === 'FOP';
 
     switch (stepId) {
-        case 'work_mismatch_details':
-            return !!profile.hasWorkLocationMismatch;
-
         // ── FOP branch (YES) ──────────────────────────────────────────────────
         case 'fop_group':
         case 'fop_financials':
@@ -75,17 +60,15 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
             return !isFop;
 
         // ─────────────────────────────────────────────────────────────────────
-        case 'assets_ukraine':
             return true;
 
         case 'social_insurance':
-            return shouldAskSocialInsurance(profile);
+            // UA employees haven't paid USC themselves since 2016 (employer pays 22%).
+            // FOP USC is captured separately in fop_financials via fopUscActual.
+            return false;
 
         case 'financial_assistance':
-            return shouldAskFinancialAssistance(profile);
-
-        case 'family_status':
-            return shouldAskFamilyStatus();
+            return false;
 
         default:
             return true;

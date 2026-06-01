@@ -143,12 +143,6 @@ function CountryCombobox({ value, onChange, placeholder = 'Select country…' }:
     );
 }
 
-const EMPTY_UKRAINE_ASSETS = {
-    hasProperty: false,
-    hasBankAccounts: false,
-    hasBusiness: false,
-    soldAssets: false
-};
 const EMPTY_SOCIAL_INSURANCE = {
     isRegisteredInBG: false,
     isVoluntary: false,
@@ -162,11 +156,6 @@ const EMPTY_FINANCIAL_ASSISTANCE = {
     receivedTransfers: false,
     transferDetails: [],
     receivedHumanitarianAid: false
-};
-const EMPTY_SOLD_ASSET = {
-    type: '',
-    saleAmount: 0,
-    taxPaidInUkraine: 0
 };
 
 export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
@@ -1064,6 +1053,34 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             )}
                                         </div>
 
+                                        {/* Physical work location — EMPLOYMENT / FREELANCE only */}
+                                        {['EMPLOYMENT', 'FREELANCE'].includes(income.category) && (
+                                            <div className="space-y-2">
+                                                <div className="flex items-center gap-2">
+                                                    <Label className="text-sm font-semibold text-slate-700">
+                                                        {tr('wizard.income.workCountryLabel', 'Де фізично виконувалась робота?')}
+                                                    </Label>
+                                                </div>
+                                                <p className="text-xs text-slate-500">
+                                                    {tr('wizard.income.workCountryDesc', 'Країна, де ви фізично перебували під час виконання роботи (важливо для ДУПО, ст. 15)')}
+                                                </p>
+                                                <CountryCombobox
+                                                    value={(income.workCountry || countryCode).toUpperCase()}
+                                                    onChange={(code) => updateIncome(index, 'workCountry', code)}
+                                                    placeholder={tr('wizard.income.workCountryPlaceholder', 'Країна виконання роботи')}
+                                                />
+                                                {/* DTT warning when work country ≠ source country */}
+                                                {income.workCountry &&
+                                                 income.workCountry.toUpperCase() !== (income.sourceCountry || countryCode).toUpperCase() && (
+                                                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+                                                        <p className="text-xs text-amber-800 leading-relaxed">
+                                                            <span className="font-semibold">ДУПО (ст. 15):</span> Роботу виконано в <strong>{income.workCountry.toUpperCase()}</strong>, але роботодавець/клієнт у <strong>{(income.sourceCountry || countryCode).toUpperCase()}</strong>. За більшістю договорів про уникнення подвійного оподаткування право оподаткування належить країні виконання роботи — <strong>{income.workCountry.toUpperCase()}</strong>. Цей дохід виключено з бази оподаткування <strong>{countryCode}</strong> для нерезидентів.
+                                                        </p>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
+
                                         {/* Employer paid section - two separate tax checkboxes */}
                                         {isEmployerPaid && (() => {
                                             const isMonth  = (income.period || 'YEAR') === 'MONTH';
@@ -1313,346 +1330,103 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
     }
 
     // --- ASSETS IN UKRAINE ---
-    if (stepId === 'assets_ukraine') {
-        const assetsTitle = countryCode === 'UA'
-            ? 'Assets in Ukraine'
-            : `Foreign Assets and Cross-Border Context (${countryCode})`;
-        const assetsSubtitle = countryCode === 'UA'
-            ? 'Do you have assets in Ukraine that need to be declared?'
-            : 'Do you have foreign assets, cross-border income, or assets in Ukraine that may affect declaration obligations?';
-
-        return (
-            <div className="space-y-6 animate-in fade-in max-w-3xl">
-                <div>
-                    <h3 className="text-xl font-medium mb-2">{t('wizard.assets_ukraine.title') || assetsTitle}</h3>
-                    <p className="text-muted-foreground">{t('wizard.assets_ukraine.subtitle') || assetsSubtitle}</p>
-                </div>
-
-                <div className="space-y-3">
-                    {/* Property */}
-                    <Card
-                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.hasProperty ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
-                        onClick={() => setProfile(p => ({
-                            ...p,
-                            ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasProperty: !p.ukraineAssets?.hasProperty },
-                            triggers: { ...p.triggers, foreignProperty: !p.ukraineAssets?.hasProperty }
-                        }))}
-                    >
-                        <div className="flex items-center justify-between gap-3">
-                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.property') || 'Нерухомість'}</Label>
-                            <Switch
-                                checked={profile.ukraineAssets?.hasProperty || false}
-                                onCheckedChange={(checked) => setProfile(p => ({
-                                    ...p,
-                                    ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasProperty: checked },
-                                    triggers: { ...p.triggers, foreignProperty: checked }
-                                }))}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </div>
-                    </Card>
-                    {profile.ukraineAssets?.hasProperty && (
-                        <div className="ml-4 pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
-                            <div className="space-y-2">
-                                <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.propertyTypes') || 'Типи нерухомості'}</Label>
-                                <div className="flex flex-wrap gap-2">
-                                    {['APARTMENT', 'HOUSE', 'LAND'].map(type => (
-                                        <Button
-                                            key={type}
-                                            variant={profile.ukraineAssets?.propertyTypes?.includes(type as any) ? 'default' : 'outline'}
-                                            size="sm"
-                                            onClick={() => {
-                                                const current = profile.ukraineAssets?.propertyTypes || [];
-                                                const newTypes = current.includes(type as any) ? current.filter(t => t !== type) : [...current, type as any];
-                                                setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyTypes: newTypes } }));
-                                            }}
-                                        >
-                                            {type === 'APARTMENT' ? t('wizard.assets_ukraine.apartment') || 'Квартира' :
-                                             type === 'HOUSE' ? t('wizard.assets_ukraine.house') || 'Будинок' :
-                                             t('wizard.assets_ukraine.land') || 'Земля'}
-                                        </Button>
-                                    ))}
-                                </div>
-                            </div>
-                            {profile.ukraineAssets?.propertyTypes && profile.ukraineAssets.propertyTypes.length > 0 && (
-                                <div className="space-y-1.5">
-                                    <Label className="text-xs text-muted-foreground">{t('wizard.assets_ukraine.rentalIncome') || `Дохід від оренди (${countryCurrency}, необов'язково)`}</Label>
-                                    <Input
-                                        type="number" placeholder="0" min="0"
-                                        value={profile.ukraineAssets?.propertyRentalIncome || ''}
-                                        onChange={(e) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), propertyRentalIncome: parseFloat(e.target.value) || 0 } }))}
-                                    />
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {/* Bank Accounts */}
-                    <Card
-                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.hasBankAccounts ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
-                        onClick={() => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBankAccounts: !p.ukraineAssets?.hasBankAccounts } }))}
-                    >
-                        <div className="flex items-center justify-between gap-3">
-                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.bankAccounts') || 'Банківські рахунки'}</Label>
-                            <Switch
-                                checked={profile.ukraineAssets?.hasBankAccounts || false}
-                                onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBankAccounts: checked } }))}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </div>
-                    </Card>
-
-                    {/* Business */}
-                    <Card
-                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.hasBusiness ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
-                        onClick={() => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBusiness: !p.ukraineAssets?.hasBusiness } }))}
-                    >
-                        <div className="flex items-center justify-between gap-3">
-                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.business') || 'Бізнес'}</Label>
-                            <Switch
-                                checked={profile.ukraineAssets?.hasBusiness || false}
-                                onCheckedChange={(checked) => setProfile(p => ({ ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), hasBusiness: checked } }))}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </div>
-                    </Card>
-
-                    {/* Asset Sales */}
-                    <Card
-                        className={`p-4 cursor-pointer border-2 transition-all ${profile.ukraineAssets?.soldAssets ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
-                        onClick={() => {
-                            const next = !profile.ukraineAssets?.soldAssets;
-                            setProfile(p => ({
-                                ...p,
-                                ukraineAssets: {
-                                    ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                    soldAssets: next,
-                                    soldAssetsDetails: next ? (p.ukraineAssets?.soldAssetsDetails?.length ? p.ukraineAssets.soldAssetsDetails : [{ ...EMPTY_SOLD_ASSET }]) : []
-                                }
-                            }));
-                        }}
-                    >
-                        <div className="flex items-center justify-between gap-3">
-                            <Label className="flex-1 cursor-pointer font-medium">{t('wizard.assets_ukraine.sales') || 'Продаж активів'}</Label>
-                            <Switch
-                                checked={profile.ukraineAssets?.soldAssets || false}
-                                onCheckedChange={(checked) => setProfile(p => ({
-                                    ...p,
-                                    ukraineAssets: {
-                                        ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS),
-                                        soldAssets: checked,
-                                        soldAssetsDetails: checked ? (p.ukraineAssets?.soldAssetsDetails?.length ? p.ukraineAssets.soldAssetsDetails : [{ ...EMPTY_SOLD_ASSET }]) : []
-                                    }
-                                }))}
-                                onClick={(e) => e.stopPropagation()}
-                            />
-                        </div>
-                    </Card>
-                    {profile.ukraineAssets?.soldAssets && (
-                        <div className="ml-4 pl-4 border-l-2 border-primary space-y-3 animate-in fade-in">
-                            {(profile.ukraineAssets.soldAssetsDetails || []).map((detail, detailIndex) => (
-                                <Card key={detailIndex} className="p-3 space-y-2">
-                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                                        <Input
-                                            placeholder={t('wizard.assets_ukraine.salesType') || 'Тип активу'}
-                                            value={detail.type || ''}
-                                            onChange={(e) => setProfile(p => {
-                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                current[detailIndex] = { ...current[detailIndex], type: e.target.value };
-                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
-                                            })}
-                                        />
-                                        <Input
-                                            type="number" min="0"
-                                            placeholder={t('wizard.assets_ukraine.salesAmount') || `Сума продажу (${countryCurrency})`}
-                                            value={detail.saleAmount || ''}
-                                            onChange={(e) => setProfile(p => {
-                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                current[detailIndex] = { ...current[detailIndex], saleAmount: parseFloat(e.target.value) || 0 };
-                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
-                                            })}
-                                        />
-                                        <Input
-                                            type="number" min="0"
-                                            placeholder={t('wizard.assets_ukraine.taxPaidUA') || `Податок сплачено (${countryCurrency})`}
-                                            value={detail.taxPaidInUkraine || ''}
-                                            onChange={(e) => setProfile(p => {
-                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                current[detailIndex] = { ...current[detailIndex], taxPaidInUkraine: parseFloat(e.target.value) || 0 };
-                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: current } };
-                                            })}
-                                        />
-                                    </div>
-                                    <div className="flex justify-end">
-                                        <Button variant="ghost" size="sm"
-                                            onClick={() => setProfile(p => {
-                                                const current = [...(p.ukraineAssets?.soldAssetsDetails || [])];
-                                                current.splice(detailIndex, 1);
-                                                return { ...p, ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: current.length > 0, soldAssetsDetails: current } };
-                                            })}
-                                        >
-                                            <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
-                                        </Button>
-                                    </div>
-                                </Card>
-                            ))}
-                            <Button variant="outline" size="sm"
-                                onClick={() => setProfile(p => ({
-                                    ...p,
-                                    ukraineAssets: { ...(p.ukraineAssets || EMPTY_UKRAINE_ASSETS), soldAssets: true, soldAssetsDetails: [...(p.ukraineAssets?.soldAssetsDetails || []), { ...EMPTY_SOLD_ASSET }] }
-                                }))}
-                            >
-                                <Plus className="w-4 h-4 mr-2" /> {t('wizard.assets_ukraine.addSale') || 'Додати продаж'}
-                            </Button>
-                        </div>
-                    )}
-
-                    <p className="text-xs text-muted-foreground px-1">
-                        {t('wizard.assets_ukraine.note') || 'Ця інформація може бути необхідна для подачі декларації залежно від країни вашого резидентства.'}
-                    </p>
-                </div>
-            </div>
-        );
-    }
 
     // --- SOCIAL INSURANCE ---
     if (stepId === 'social_insurance') {
-        // Determine country from profile - check all residence periods
-        const countryCode = profile.residencePeriods && profile.residencePeriods.length > 0 
-            ? profile.residencePeriods[0].country 
-            : 'BG';
-        const normalizedCountryCode = (countryCode || 'BG').toUpperCase();
-        const isPL = normalizedCountryCode === 'PL';
-        const isBG = normalizedCountryCode === 'BG';
-        
-        // Get country-specific translation keys
-        const titleKey = isPL
-            ? 'wizard.social_insurance.pl.title'
-            : isBG
-                ? 'wizard.social_insurance.bg.title'
-                : '';
-        const descKey = isPL
-            ? 'wizard.social_insurance.pl.desc'
-            : isBG
-                ? 'wizard.social_insurance.bg.desc'
-                : '';
-        const questionKey = isPL
-            ? 'wizard.social_insurance.pl.question'
-            : isBG
-                ? 'wizard.social_insurance.bg.question'
-                : '';
-        
-        // Fallback texts based on country (only if translation not found)
-        const fallbackTitle = isPL ? 'Соціальне страхування (ZUS)' : 'Соціальне страхування';
-        const fallbackDesc = isPL 
-            ? 'Чи зареєстровані ви в системі соціального страхування Польщі (ZUS)?' 
-            : isBG
-                ? 'Чи зареєстровані ви в системі соціального страхування в Болгарії?'
-                : `Чи зареєстровані ви в системі соціального страхування у ${normalizedCountryCode}?`;
-        const fallbackQuestion = isPL 
-            ? 'Ви самозастраховані в Польщі (ZUS)?' 
-            : isBG
-                ? 'Ви самозастраховані в Болгарії?'
-                : 'Ви самозастраховані?';
-        
+        const cc = (profile.residencePeriods[0]?.country || 'BG').toUpperCase();
+        const isPL = cc === 'PL';
+        const isBG = cc === 'BG';
+        const isDE = cc === 'DE';
+        const isUA = cc === 'UA';
+
+        const isSelfEmployed = profile.isSelfInsured === 'YES';
+        const upd = (patch: Partial<NonNullable<typeof profile.socialInsurance>>) =>
+            setProfile(p => ({
+                ...p,
+                socialInsurance: { ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE), ...patch }
+            }));
+
+        // UA has no self-insured concept in this step — FOP is handled separately
+        const showSelfInsuredToggle = !isUA;
+
+        // Contributions field config per country
+        const contribConfig = (() => {
+            if (isPL || isDE) return { label: `Сплачені внески ZUS за рік (PLN)`, field: 'contributionsPaidInPL' as const };
+            if (isBG)         return { label: `Сплачені внески за рік (BGN)`,     field: 'contributionsPaidInBG' as const };
+            if (isUA)         return { label: `Сплачені ЄСВ за рік (UAH)`,        field: 'contributionsPaidInUkraine' as const };
+            return null;
+        })();
+
+        const showContribField = isUA
+            ? true  // Always show for UA (ЄСВ is always relevant)
+            : isSelfEmployed && !!contribConfig;
+
         return (
-            <div className="space-y-6 animate-in fade-in max-w-3xl">
+            <div className="space-y-5 animate-in fade-in max-w-2xl">
                 <div>
-                    <h3 className="text-xl font-medium mb-2">
-                        {titleKey ? tr(titleKey, fallbackTitle) : fallbackTitle}
+                    <h3 className="text-xl font-semibold mb-1">
+                        {isPL ? 'Соціальне страхування (ZUS)' :
+                         isBG ? 'Соціальне страхування (НОИ)' :
+                         isDE ? 'Соціальне страхування' :
+                                'Єдиний соціальний внесок (ЄСВ)'}
                     </h3>
-                    <p className="text-muted-foreground">
-                        {descKey ? tr(descKey, fallbackDesc) : fallbackDesc}
+                    <p className="text-sm text-muted-foreground">
+                        {isUA
+                            ? 'Вкажіть суму ЄСВ, сплачену протягом звітного року.'
+                            : 'Вкажіть, чи сплачували ви внески як самозайнята особа.'}
                     </p>
                 </div>
-                <Card className="p-6 space-y-4">
-                    <div className="flex items-center justify-between">
-                        <Label className="text-base">
-                            {questionKey ? tr(questionKey, fallbackQuestion) : fallbackQuestion}
-                        </Label>
-                        <Switch
-                            checked={profile.isSelfInsured === 'YES'}
-                            onCheckedChange={(checked) => setProfile(p => ({ ...p, isSelfInsured: checked ? 'YES' : 'NO' }))}
-                        />
-                    </div>
 
-                    <div className="flex items-center justify-between">
-                        <Label className="text-sm">
-                            {isPL
-                                ? tr('wizard.social_insurance.pl.registered', 'Чи зареєстровані ви в польській системі страхування?')
-                                : tr('wizard.social_insurance.bg.registered', 'Чи зареєстровані ви в системі страхування?')}
-                        </Label>
-                        <Switch
-                            checked={profile.socialInsurance?.isRegisteredInBG || false}
-                            onCheckedChange={(checked) => setProfile(p => ({
-                                ...p,
-                                socialInsurance: {
-                                    ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
-                                    isRegisteredInBG: checked
-                                }
-                            }))}
-                        />
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                        <Label className="text-sm">
-                            {isPL
-                                ? tr('wizard.social_insurance.pl.voluntary', 'Добровільне страхування?')
-                                : tr('wizard.social_insurance.bg.voluntary', 'Добровільне страхування?')}
-                        </Label>
-                        <Switch
-                            checked={profile.socialInsurance?.isVoluntary || false}
-                            onCheckedChange={(checked) => setProfile(p => ({
-                                ...p,
-                                socialInsurance: {
-                                    ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
-                                    isVoluntary: checked
-                                }
-                            }))}
-                        />
-                    </div>
-                    
-                    {isPL && profile.isSelfInsured === 'YES' && (
-                        <div className="pt-4 border-t space-y-3 animate-in fade-in">
-                            <div className="space-y-2">
-                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaid', 'Сплачені внески в Польщі (PLN)')}</Label>
-                                                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaid', `Сплачені внески в Польщі (${countryCurrency})`)}</Label>
-                                <Input
-                                    type="number"
-                                    placeholder="0"
-                                    min="0"
-                                    value={profile.socialInsurance?.contributionsPaidInPL || ''}
-                                    onChange={(e) => setProfile(p => ({
-                                        ...p,
-                                        socialInsurance: {
-                                            ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
-                                            contributionsPaidInPL: parseFloat(e.target.value) || 0
-                                        }
-                                    }))}
-                                />
+                <div className="space-y-3">
+                    {/* Self-insured toggle — not shown for UA */}
+                    {showSelfInsuredToggle && (
+                        <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3.5">
+                            <div>
+                                <p className="text-sm font-medium">
+                                    {isPL ? 'Ви самозайняті / сплачуєте ZUS?' :
+                                     isDE ? 'Ви самозайняті (Selbstständig)?' :
+                                            'Ви самозастраховані (самоосигуряваща се особа)?'}
+                                </p>
+                                <p className="text-xs text-muted-foreground mt-0.5">
+                                    {isPL ? 'ФОП, фрілансер або власник бізнесу, зареєстрований у ZUS' :
+                                     isDE ? 'Freiberufler, Gewerbetreibender або Selbstständige' :
+                                            'Самоосигуряваща се особа за КСО'}
+                                </p>
                             </div>
-                            <div className="space-y-2">
-                                <Label className="text-sm">{tr('wizard.social_insurance.pl.contributionsPaidUA', `Сплачені внески в Україні (${countryCurrency}, для потенційного заліку)`)}</Label>
-                                <Input
-                                    type="number"
-                                    placeholder="0"
-                                    min="0"
-                                    value={profile.socialInsurance?.contributionsPaidInUkraine || ''}
-                                    onChange={(e) => setProfile(p => ({
-                                        ...p,
-                                        socialInsurance: {
-                                            ...(p.socialInsurance || EMPTY_SOCIAL_INSURANCE),
-                                            contributionsPaidInUkraine: parseFloat(e.target.value) || 0
-                                        }
-                                    }))}
-                                />
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                                {tr('wizard.social_insurance.pl.note', 'Enter the total amount of ZUS contributions you paid in Poland during the tax year.')}
-                            </p>
+                            <Switch
+                                checked={isSelfEmployed}
+                                onCheckedChange={(checked) =>
+                                    setProfile(p => ({ ...p, isSelfInsured: checked ? 'YES' : 'NO' }))
+                                }
+                            />
                         </div>
                     )}
-                </Card>
+
+                    {/* Contributions paid field */}
+                    {showContribField && contribConfig && (
+                        <div className="space-y-1.5 rounded-lg border border-border bg-card px-4 py-3.5">
+                            <label className="text-sm font-medium">{contribConfig.label}</label>
+                            <p className="text-xs text-muted-foreground">
+                                Сума буде зарахована і зменшить нарахований обов'язок
+                            </p>
+                            <Input
+                                type="number"
+                                placeholder="0"
+                                min="0"
+                                value={profile.socialInsurance?.[contribConfig.field] || ''}
+                                onChange={(e) => upd({ [contribConfig.field]: parseFloat(e.target.value) || 0 })}
+                                className="max-w-xs mt-1"
+                            />
+                        </div>
+                    )}
+
+                    {/* Hint when toggle is OFF */}
+                    {showSelfInsuredToggle && !isSelfEmployed && (
+                        <p className="text-xs text-muted-foreground px-1">
+                            Якщо ви найманий працівник — внески утримуються роботодавцем автоматично.
+                        </p>
+                    )}
+                </div>
             </div>
         );
     }
@@ -1805,6 +1579,176 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         {tr('wizard.financial_assistance.note', 'Цей крок необовʼязковий. Якщо не отримували допомогу - можете пропустити.')}
                     </p>
                 </Card>
+            </div>
+        );
+    }
+
+    // --- GOVERNMENT BENEFITS (DE / FR / ES) ---
+    if (stepId === 'government_benefits') {
+        const cc = (profile.residencePeriods[0]?.country || '').toUpperCase();
+        const isDE = cc === 'DE';
+        const isFR = cc === 'FR';
+        const isES = cc === 'ES';
+
+        const gb = profile.governmentBenefits;
+        const upd = (patch: Partial<NonNullable<typeof profile.governmentBenefits>>) =>
+            setProfile(p => ({ ...p, governmentBenefits: { ...(p.governmentBenefits || {}), ...patch } }));
+
+        return (
+            <div className="space-y-5 animate-in fade-in max-w-2xl">
+                <div>
+                    <h3 className="text-xl font-semibold mb-1">
+                        {isDE ? 'Соціальні виплати держави' :
+                         isFR ? 'Допомога від держави (France Travail / CAF)' :
+                                'Державні виплати (SEPE / paro)'}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                        {isDE ? 'Деякі виплати впливають на ставку податку або зобовʼязують подавати декларацію.' :
+                         isFR ? 'Виплата ARE від France Travail є оподатковуваним доходом і обовʼязує подавати декларацію.' :
+                                'Виплата paro від SEPE є оподатковуваним доходом і обовʼязує подавати Modelo 100.'}
+                    </p>
+                </div>
+
+                <div className="space-y-3">
+                    {/* DE: Arbeitslosengeld I */}
+                    {isDE && (
+                        <div className="rounded-lg border border-border bg-card px-4 py-3.5 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm font-medium">Отримували Arbeitslosengeld I (ALG I)?</p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                        Страхова допомога по безробіттю. Не оподатковується, але підвищує ставку на інші доходи (§32b EStG).
+                                        Якщо отримано &gt;410 EUR — подання Steuererklärung обовʼязкове.
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={(gb?.alg1Amount ?? 0) > 0}
+                                    onCheckedChange={(checked) => upd({ alg1Amount: checked ? 0 : undefined })}
+                                />
+                            </div>
+                            {(gb?.alg1Amount !== undefined) && (gb?.alg1Amount ?? 0) >= 0 && (gb?.alg1Amount !== undefined) && (
+                                <div className="space-y-1">
+                                    <label className="text-sm font-medium">Сума ALG I за рік (EUR)</label>
+                                    <Input
+                                        type="number" min="0" placeholder="0"
+                                        value={gb?.alg1Amount ?? ''}
+                                        onChange={(e) => upd({ alg1Amount: parseFloat(e.target.value) || 0 })}
+                                        className="max-w-xs"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* DE: Bürgergeld */}
+                    {isDE && (
+                        <div className="rounded-lg border border-border bg-card px-4 py-3.5 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm font-medium">Отримували Bürgergeld?</p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                        Базова соціальна допомога. Не оподатковується, не впливає на ставку. Вказується лише для довідки.
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={(gb?.buergergeldAmount ?? 0) > 0}
+                                    onCheckedChange={(checked) => upd({ buergergeldAmount: checked ? 0 : undefined })}
+                                />
+                            </div>
+                            {(gb?.buergergeldAmount !== undefined) && (
+                                <div className="space-y-1">
+                                    <label className="text-sm font-medium">Сума Bürgergeld за рік (EUR)</label>
+                                    <Input
+                                        type="number" min="0" placeholder="0"
+                                        value={gb?.buergergeldAmount ?? ''}
+                                        onChange={(e) => upd({ buergergeldAmount: parseFloat(e.target.value) || 0 })}
+                                        className="max-w-xs"
+                                    />
+                                    <p className="text-xs text-muted-foreground">Не впливає на розрахунок податку.</p>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* FR: ARE */}
+                    {isFR && (
+                        <div className="rounded-lg border border-border bg-card px-4 py-3.5 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm font-medium">Отримували ARE (допомога по безробіттю від France Travail)?</p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                        ARE — Aide au Retour à l'Emploi. Повністю оподатковується як звичайний дохід.
+                                        Не плутати з RSA, APL (CAF-виплати) — ті не оподатковуються.
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={(gb?.areAmount ?? 0) > 0}
+                                    onCheckedChange={(checked) => upd({ areAmount: checked ? 0 : undefined })}
+                                />
+                            </div>
+                            {(gb?.areAmount !== undefined) && (
+                                <div className="space-y-1">
+                                    <label className="text-sm font-medium">Сума ARE за рік (EUR)</label>
+                                    <Input
+                                        type="number" min="0" placeholder="0"
+                                        value={gb?.areAmount ?? ''}
+                                        onChange={(e) => upd({ areAmount: parseFloat(e.target.value) || 0 })}
+                                        className="max-w-xs"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* ES: SEPE */}
+                    {isES && (
+                        <div className="rounded-lg border border-border bg-card px-4 py-3.5 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <p className="text-sm font-medium">Отримували пособіє по безробіттю від SEPE (paro)?</p>
+                                    <p className="text-xs text-muted-foreground mt-0.5">
+                                        Subsidio por desempleo — повністю оподатковується IRPF. SEPE утримує податок у джерела,
+                                        але подача Modelo 100 все одно обовʼязкова.
+                                    </p>
+                                </div>
+                                <Switch
+                                    checked={(gb?.sepeAmount ?? 0) > 0}
+                                    onCheckedChange={(checked) => upd({ sepeAmount: checked ? 0 : undefined })}
+                                />
+                            </div>
+                            {(gb?.sepeAmount !== undefined) && (
+                                <div className="space-y-1">
+                                    <label className="text-sm font-medium">Сума SEPE за рік (EUR)</label>
+                                    <Input
+                                        type="number" min="0" placeholder="0"
+                                        value={gb?.sepeAmount ?? ''}
+                                        onChange={(e) => upd({ sepeAmount: parseFloat(e.target.value) || 0 })}
+                                        className="max-w-xs"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Universal: humanitarian aid — informational */}
+                    <div className="rounded-lg border border-border bg-card px-4 py-3.5 flex items-center justify-between">
+                        <div>
+                            <p className="text-sm font-medium">Отримували гуманітарну допомогу?</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                                Допомога від міжнародних організацій, благодійних фондів, від родичів/друзів.
+                                Не оподатковується і не впливає на розрахунок.
+                            </p>
+                        </div>
+                        <Switch
+                            checked={gb?.humanitarianAidReceived || false}
+                            onCheckedChange={(checked) => upd({ humanitarianAidReceived: checked })}
+                        />
+                    </div>
+
+                    <p className="text-xs text-muted-foreground px-1">
+                        Якщо нічого з переліченого не отримували — просто натисніть «Далі».
+                    </p>
+                </div>
             </div>
         );
     }

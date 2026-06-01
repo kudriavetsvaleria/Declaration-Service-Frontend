@@ -1,9 +1,10 @@
-import { assessCalculationConfidence } from '../../confidence';
+﻿import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { FR_TAX_CONFIG } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 import { getCurrentLanguage } from '@/i18n/currentLanguage';
+import { rateStore } from '../../services/rateStore';
 
 function l(uk: string, en: string): string {
     return getCurrentLanguage() === 'uk' ? uk : en;
@@ -18,8 +19,19 @@ function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: numb
     return (amount || 0) * multiplier;
 }
 
+/** Approximate EUR rates used when the config entry is missing (prevents 1:1 fallback). */
+const EUR_RATE_DEFAULTS: Record<string, number> = {
+    EUR: 1, PLN: 0.233, USD: 0.926, GBP: 1.173, CZK: 0.040,
+    UAH: 0.0194,  // 1 UAH ≈ 0.0194 EUR  (1 EUR ≈ 51.6 UAH, current NBU rate)
+    BGN: 0.511,
+};
+
 function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
-    const rate = (FR_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'EUR'] || 1;
+    const curr = currency || 'EUR';
+    const configRate = (FR_TAX_CONFIG.exchangeRates as Record<string, number>)[curr]
+        ?? EUR_RATE_DEFAULTS[curr]
+        ?? 1;
+    const rate = rateStore.getRate(curr, configRate);
     return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
@@ -84,29 +96,17 @@ function familyParts(profile: TaxProfile): number {
 }
 
 export function calculateDeductionsFR(profile: TaxProfile, taxableIncome: number) {
-    const donations = Math.min(
-        profile.deductions.donations.reduce((sum, donation) => sum + Math.max(0, donation.amount || 0), 0),
-        Math.max(0, taxableIncome) * 0.2
-    );
+    // Art. 163 quatervicies CGI — PER/PERIN: 10% of income, min 4,637 EUR, max 37,094 EUR (2024)
+    const perCap = Math.max(4637, Math.min(Math.max(0, taxableIncome) * 0.10, 37094));
+    const voluntary = Math.min(Math.max(0, profile.deductions.voluntaryContributions.pension || 0), perCap);
 
-    const voluntary = Math.min(
-        Math.max(0, profile.deductions.voluntaryContributions.pension || 0),
-        12000
-    );
-
-    // Disability allowance (Abattement pour personne handicapée)
-    // Standard: 10% of income or 2700 EUR (whichever is greater)
-    // 80%+ disability: can be increased
+    // Art. 157 bis CGI — disability abatement
     let disabilityDeduction = 0;
     if (profile.deductions.hasDisability && profile.deductions.disabilityPercentage) {
-        const basicallyDisabled = profile.deductions.disabilityPercentage >= 50;
-        if (basicallyDisabled) {
-            // Higher of 10% of income or 2700 EUR
+        if (profile.deductions.disabilityPercentage >= 80) {
+            disabilityDeduction = Math.max(taxableIncome * 0.2, 5400);
+        } else if (profile.deductions.disabilityPercentage >= 50) {
             disabilityDeduction = Math.max(taxableIncome * 0.1, 2700);
-            // Can be increased for severe disability (80%+)
-            if (profile.deductions.disabilityPercentage >= 80) {
-                disabilityDeduction = Math.max(taxableIncome * 0.2, 5400);
-            }
         }
     }
 
@@ -116,10 +116,41 @@ export function calculateDeductionsFR(profile: TaxProfile, taxableIncome: number
         mortgage: 0,
         education: 0,
         voluntary,
-        donations,
+        donations: 0, // donations handled as tax credit in calculateDonationsCreditFR
         renovation: 0,
-        total: voluntary + donations + disabilityDeduction
+        total: voluntary + disabilityDeduction
     };
+}
+
+// Art. 200 CGI — réduction d'impôt pour dons (tax credit, NOT income deduction).
+// IsPublicBenefit = hardship organizations (Restos du Cœur, CCAS, DV shelters): 75% rate up to €2,000.
+// Other public-interest orgs: 66% rate.
+// Eligible donation amount capped at 20% of revenu net imposable.
+export function calculateDonationsCreditFR(profile: TaxProfile, taxableIncome: number): number {
+    const hardshipTotal = profile.deductions.donations
+        .filter(d => d.isPublicBenefit)
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    const standardTotal = profile.deductions.donations
+        .filter(d => !d.isPublicBenefit)
+        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
+    const total = hardshipTotal + standardTotal;
+    if (total <= 0) return 0;
+
+    const cap = Math.max(0, taxableIncome) * 0.20;
+    let cappedHardship = hardshipTotal;
+    let cappedStandard = standardTotal;
+    if (total > cap) {
+        const ratio = cap / total;
+        cappedHardship = hardshipTotal * ratio;
+        cappedStandard = standardTotal * ratio;
+    }
+
+    // 75% on first €2,000 of hardship donations, 66% on excess; 66% on all standard donations
+    const hardshipCredit = Math.min(cappedHardship, 2000) * 0.75
+                         + Math.max(0, cappedHardship - 2000) * 0.66;
+    const standardCredit = cappedStandard * 0.66;
+
+    return hardshipCredit + standardCredit;
 }
 
 // ── Auto-entrepreneur / Micro-entrepreneur path ───────────────────────────────
@@ -252,7 +283,7 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
     profile.incomes.forEach((income) => {
         const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
-        const inScope = isIncomeInScope(income.sourceCountry, 'FR', isResident);
+        const inScope = isIncomeInScope(income.sourceCountry, 'FR', isResident, income.workCountry);
 
         totalIncomeEUR += grossEUR;
 
@@ -287,6 +318,20 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
         });
     }
 
+    // ARE (Aide au Retour à l'Emploi) from France Travail is fully taxable income
+    const areEUR = Math.max(0, profile.governmentBenefits?.areAmount || 0);
+    if (areEUR > 0) {
+        totalIncomeEUR += areEUR;
+        regularIncomeEUR += areEUR;
+        breakdown.push({
+            section: 'income',
+            label: l('ARE (допомога по безробіттю France Travail)', 'ARE — unemployment benefit (France Travail)'),
+            amount: areEUR,
+            currency: 'EUR',
+            note: l('Підлягає оподаткуванню як звичайний дохід (прибутковий податок). Soumis à l\'impôt sur le revenu.', 'Subject to income tax as regular income. Soumis à l\'impôt sur le revenu.')
+        });
+    }
+
     breakdown.push({ section: 'income', label: l('Загальний брутто-дохід', 'Total gross income'), amount: totalIncomeEUR, currency: 'EUR', note: l('Конвертовано з усіх задекларованих валют.', 'Converted from all declared currencies.') });
 
     const salaryExpenseAllowance = employmentIncomeEUR > 0
@@ -302,10 +347,13 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
 
     const regularTaxEUR = progressiveTaxFR(taxableRegularEUR / parts, profile.taxYear) * parts;
     const investmentTaxEUR = specialBaseEUR * getFrPfu(profile.taxYear);
+    const donationsCredit = calculateDonationsCreditFR(profile, taxableRegularEUR);
 
     breakdown.push({ section: 'tax', label: l('Прогресивний прибутковий податок', 'Progressive income tax'), amount: regularTaxEUR, base: taxableRegularEUR / parts, currency: 'EUR', note: l(`Розраховано з ${parts.toFixed(2)} сімейних частин.`, `Calculated using ${parts.toFixed(2)} family parts.`) });
     if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на інвестиційний дохід (PFU)', 'Investment income tax (PFU)'), amount: investmentTaxEUR, base: specialBaseEUR, rate: FR_TAX_CONFIG.flatInvestmentTaxRate, currency: 'EUR' });
-    const estimatedTaxEUR = regularTaxEUR + investmentTaxEUR;
+    if (donationsCredit > 0) breakdown.push({ section: 'credit', label: l('Réduction d\'impôt — пожертви (Art. 200 CGI)', 'Réduction d\'impôt — donations (Art. 200 CGI)'), amount: donationsCredit, currency: 'EUR', note: l('75% на перші €2 000 (орг. допомоги) або 66% для інших. Ліміт: 20% доходу.', '75% on first €2,000 (hardship orgs) or 66% for others. Cap: 20% of taxable income.') });
+
+    const estimatedTaxEUR = Math.max(0, regularTaxEUR + investmentTaxEUR - donationsCredit);
 
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
@@ -325,6 +373,7 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
         currencyBreakdown,
         deductions: {
             ...deductions,
+            donations: donationsCredit,
             total: appliedDeduction
         },
         dividendTax: investmentTaxEUR,

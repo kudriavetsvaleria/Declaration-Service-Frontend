@@ -100,6 +100,22 @@ export function determineObligationsDE(
         }
     }
 
+    // ALG I (Arbeitslosengeld I) > 410 EUR → Pflichtveranlagung (§46 Abs. 2 Nr. 1 EStG)
+    const alg1 = profile.governmentBenefits?.alg1Amount || 0;
+    if (alg1 > 410) {
+        verdict = 'MUST_FILE';
+        confidence = 'HIGH';
+        reasons.push(`Received Arbeitslosengeld I (${alg1.toFixed(0)} EUR) exceeds 410 EUR — mandatory filing under §46 Abs. 2 Nr. 1 EStG (Progressionsvorbehalt).`);
+        annexes.add(DE_TAX_CONFIG.forms.annualReturn);
+    } else if (alg1 > 0) {
+        if (verdict !== 'MUST_FILE') {
+            verdict = 'LIKELY_MUST_FILE';
+            confidence = 'MEDIUM';
+        }
+        reasons.push(`Received Arbeitslosengeld I (${alg1.toFixed(0)} EUR). Amount ≤ 410 EUR but may still require filing if combined income exceeds Grundfreibetrag.`);
+        annexes.add(DE_TAX_CONFIG.forms.annualReturn);
+    }
+
     if (verdict === 'UNCERTAIN') {
         reasons.push('Not enough decisive indicators to determine filing obligation automatically.');
     }

@@ -1,8 +1,9 @@
-import { assessCalculationConfidence } from '../../confidence';
+﻿import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { UA_TAX_CONFIG, getFopConfigForYear } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
+import { rateStore } from '../../services/rateStore';
 
 const STANDARD_CATEGORIES = ['EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'ROYALTY', 'PENSION', 'OTHER'];
 const EMPLOYER_USC_RATE = 0.22; // ЄСВ - зобов'язання роботодавця
@@ -14,8 +15,17 @@ function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: numb
     return (amount || 0) * multiplier;
 }
 
+/** Approximate UAH rates used when the config entry is missing. */
+const UAH_RATE_DEFAULTS: Record<string, number> = {
+    UAH: 1, EUR: 51.6, USD: 41.7, GBP: 65.5, PLN: 12.0, CZK: 2.0, BGN: 26.4,
+};
+
 function toUAH(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
-    const rate = (UA_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'UAH'] || 1;
+    const curr = currency || 'UAH';
+    const configRate = (UA_TAX_CONFIG.exchangeRates as Record<string, number>)[curr]
+        ?? UAH_RATE_DEFAULTS[curr]
+        ?? 1;
+    const rate = rateStore.getRate(curr, configRate);
     return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
@@ -50,8 +60,16 @@ export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number
         Math.max(0, taxableIncome) * UA_TAX_CONFIG.deductions.educationCapRatio
     );
 
-    const voluntary = Math.max(0, profile.deductions.voluntaryContributions.pension || 0) +
-        Math.max(0, profile.deductions.voluntaryContributions.health || 0);
+    // ст. 166.3.5 ПКУ: cap per contract = 1.4 × living wage per month.
+    // Living wage (прожитковий мінімум) for working-age persons: 3,028 UAH (2024), 3,226 UAH (2025+).
+    const livingWage = (profile.taxYear || 2024) >= 2025 ? 3226 : 3028;
+    const voluntaryMonthlyCap = livingWage * 1.4;
+    const voluntaryAnnualCap = voluntaryMonthlyCap * 12;
+    const voluntary = Math.min(
+        Math.max(0, profile.deductions.voluntaryContributions.pension || 0) +
+        Math.max(0, profile.deductions.voluntaryContributions.health || 0),
+        voluntaryAnnualCap
+    );
 
     let disability = 0;
     if (profile.deductions.hasDisability && (profile.deductions.disabilityPercentage || 0) >= 50) {
@@ -102,7 +120,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     profile.incomes.forEach((income) => {
         const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const amountUAH = toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
-        const inScope = isIncomeInScope(income.sourceCountry, 'UA', isResident);
+        const inScope = isIncomeInScope(income.sourceCountry, 'UA', isResident, income.workCountry);
 
         totalIncomeUAH += amountUAH;
 
@@ -330,7 +348,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
                 label: 'Загальна система: ПДФО (18%)',
                 amount: fopTaxUAH,
                 base: taxableBase,
-                rate: UA_TAX_CONFIG.fop.general.pitRate  // загальна система — ставка ПДФО не залежить від року,
+                rate: UA_TAX_CONFIG.fop.general.pitRate, // загальна система — ставка ПДФО не залежить від року
                 currency: 'UAH'
             });
             if (generalMilitaryRate > 0) {

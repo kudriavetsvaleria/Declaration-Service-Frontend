@@ -92,7 +92,7 @@ function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
     if (stepId.startsWith('work_mismatch_')) return StepResidence;
     if (stepId === 'tax_class' || stepId === 'tax_regime') return StepResidence;
     if (stepId.startsWith('income_')) return StepIncome;
-    if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance') return StepIncome;
+    if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance' || stepId === 'government_benefits') return StepIncome;
     if (stepId === 'selfemployed_gate' || stepId === 'selfemployed_financials') return StepSelfEmployed;
     if (stepId === 'deductions_intro' || stepId === 'deductions_credits' || stepId === 'deductions_fop' || stepId === 'fop_group' || stepId === 'fop_financials' || stepId === 'family_status') return StepDeductions;
     if (stepId.startsWith('deductions_')) return StepDeductionsExtended;

@@ -1,9 +1,10 @@
-import { assessCalculationConfidence } from '../../confidence';
+﻿import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
 import { TaxCalculationResult } from '../../calculations';
 import { DE_TAX_CONFIG } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 import { getCurrentLanguage } from '@/i18n/currentLanguage';
+import { rateStore } from '../../services/rateStore';
 
 function l(uk: string, en: string): string {
     return getCurrentLanguage() === 'uk' ? uk : en;
@@ -19,8 +20,19 @@ function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: numb
     return (amount || 0) * multiplier;
 }
 
+/** Approximate EUR rates used when the config entry is missing (prevents 1:1 fallback). */
+const EUR_RATE_DEFAULTS: Record<string, number> = {
+    EUR: 1, PLN: 0.233, USD: 0.926, GBP: 1.173, CZK: 0.040,
+    UAH: 0.0194,  // 1 UAH ≈ 0.0194 EUR  (1 EUR ≈ 51.6 UAH, current NBU rate)
+    BGN: 0.511,
+};
+
 function toEUR(amount: number, currency?: string, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
-    const rate = (DE_TAX_CONFIG.exchangeRates as Record<string, number>)[currency || 'EUR'] || 1;
+    const curr = currency || 'EUR';
+    const configRate = (DE_TAX_CONFIG.exchangeRates as Record<string, number>)[curr]
+        ?? EUR_RATE_DEFAULTS[curr]   // safe fallback — UAH never defaults to 1
+        ?? 1;
+    const rate = rateStore.getRate(curr, configRate);
     return toAnnual(amount, period, monthsActive, yearFraction) * rate;
 }
 
@@ -60,35 +72,81 @@ function progressiveTaxDE(baseAmount: number, taxYear: number): number {
     return 0.45 * b - c4;
 }
 
+// §33 Abs. 3 EStG — zumutbare Belastung (reasonable burden threshold).
+// Medical expenses are deductible only above this progressive threshold.
+// Rates per income segment depend on number of children.
+function zumutbareLastung(income: number, childCount: number): number {
+    const rates = childCount === 0
+        ? [0.05, 0.06, 0.07]
+        : childCount <= 2
+            ? [0.04, 0.05, 0.06]
+            : [0.02, 0.03, 0.04];
+
+    const b1 = 15340, b2 = 51130;
+    const t1 = Math.min(income, b1) * rates[0];
+    const t2 = Math.max(0, Math.min(income, b2) - b1) * rates[1];
+    const t3 = Math.max(0, income - b2) * rates[2];
+    return t1 + t2 + t3;
+}
+
 export function calculateDeductionsDE(profile: TaxProfile, taxableIncome: number) {
     const donations = Math.min(
         profile.deductions.donations.reduce((sum, donation) => sum + Math.max(0, donation.amount || 0), 0),
         Math.max(0, taxableIncome) * 0.2
     );
 
+    // §10 Abs. 1 Nr. 2 EStG — Rürup/Basis-Rente cap (year-indexed, 100% deductible since 2023)
+    const voluntaryCap = profile.taxYear >= 2026 ? 30826
+        : profile.taxYear >= 2025 ? 28750
+        : profile.taxYear >= 2024 ? 27566
+        : profile.taxYear >= 2023 ? 26528
+        : 25787;
     const voluntary = Math.min(
         Math.max(0, profile.deductions.voluntaryContributions.pension || 0) + Math.max(0, profile.deductions.voluntaryContributions.health || 0),
-        27566
+        voluntaryCap
     );
 
-    // Disability allowance (Behindertenpauschbetrag)
-    // 50%+ disability: 3700 EUR
+    // §10 Abs. 1 Nr. 7 EStG — Berufsausbildungskosten (first degree / vocational training), cap 6,000 EUR
+    const EDUCATION_CAP = 6000;
+    const educationDeduction = Math.min(
+        profile.deductions.education.expenses.reduce((sum, e) => sum + Math.max(0, e.amount || 0), 0),
+        EDUCATION_CAP
+    );
+
+    // §33b Abs. 3 EStG — Behinderten-Pauschbetrag by GdB bracket
     let disabilityDeduction = 0;
     if (profile.deductions.hasDisability && profile.deductions.disabilityPercentage) {
-        if (profile.deductions.disabilityPercentage >= 50) {
-            disabilityDeduction = 3700;
-        }
+        const gdb = profile.deductions.disabilityPercentage;
+        if      (gdb >= 100) disabilityDeduction = 7400;
+        else if (gdb >= 90)  disabilityDeduction = 6540;
+        else if (gdb >= 80)  disabilityDeduction = 5460;
+        else if (gdb >= 70)  disabilityDeduction = 4380;
+        else if (gdb >= 60)  disabilityDeduction = 3570;
+        else if (gdb >= 50)  disabilityDeduction = 3000;
+        else if (gdb >= 40)  disabilityDeduction = 1780;
+        else if (gdb >= 30)  disabilityDeduction = 1320;
+        else if (gdb >= 20)  disabilityDeduction = 924;
+    }
+
+    // §33 EStG — Außergewöhnliche Belastungen (extraordinary expenses, incl. medical).
+    // Only the amount exceeding the zumutbare Belastung threshold is deductible.
+    let medicalDeduction = 0;
+    if (profile.deductions.medical?.hasMedicalExpenses) {
+        const medicalAmount = Math.max(0, profile.deductions.medical.amount || 0);
+        const childCount = profile.deductions.children?.length || 0;
+        const threshold = zumutbareLastung(Math.max(0, taxableIncome), childCount);
+        medicalDeduction = Math.max(0, medicalAmount - threshold);
     }
 
     return {
         children: 0,
         disability: disabilityDeduction,
         mortgage: 0,
-        education: 0,
+        education: educationDeduction,
         voluntary,
         donations,
-        renovation: 0,
-        total: voluntary + donations + disabilityDeduction
+        renovation: medicalDeduction, // reuse renovation slot for medical (no DE renovation deduction)
+        total: voluntary + donations + disabilityDeduction + educationDeduction + medicalDeduction
     };
 }
 
@@ -187,7 +245,7 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     profile.incomes.forEach((income) => {
         const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
-        const inScope = isIncomeInScope(income.sourceCountry, 'DE', isResident);
+        const inScope = isIncomeInScope(income.sourceCountry, 'DE', isResident, income.workCountry);
 
         totalIncomeEUR += grossEUR;
 
@@ -240,11 +298,47 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     }
 
     const employmentExpenseAllowance = employmentIncomeEUR > 0 ? 1230 : 0;
-    const preDeductionTaxable = Math.max(0, regularIncomeEUR - socialSecurityEUR - healthInsuranceEUR - employmentExpenseAllowance);
+
+    // Kinderfreibetrag §32 EStG: 4,656 EUR per child per parent (2024).
+    // Finanzamt does Günstigerprüfung vs Kindergeld automatically — we apply the allowance
+    // as a taxable-income reduction since the wizard user is calculating the rough liability.
+    const KINDERFREIBETRAG_PER_CHILD = profile.taxYear >= 2025 ? 4800 : 4656;
+    const eligibleChildren = profile.deductions.children.filter(c => {
+        if (!c.birthDate) return false;
+        const age = new Date(`${profile.taxYear}-12-31`).getFullYear() - new Date(c.birthDate).getFullYear();
+        return age < 18 || c.isDisabled || c.isStudying;
+    });
+    const kinderfreibetragEUR = eligibleChildren.length * KINDERFREIBETRAG_PER_CHILD;
+
+    const preDeductionTaxable = Math.max(0, regularIncomeEUR - socialSecurityEUR - healthInsuranceEUR - employmentExpenseAllowance - kinderfreibetragEUR);
     const deductions = calculateDeductionsDE(profile, preDeductionTaxable);
     const appliedDeduction = Math.min(preDeductionTaxable, deductions.total);
     const taxableRegularEUR = Math.max(0, preDeductionTaxable - appliedDeduction);
 
+    if (kinderfreibetragEUR > 0) {
+        breakdown.push({
+            section: 'deduction',
+            label: l(`Kinderfreibetrag (${eligibleChildren.length} × ${KINDERFREIBETRAG_PER_CHILD} EUR)`, `Kinderfreibetrag (${eligibleChildren.length} × ${KINDERFREIBETRAG_PER_CHILD} EUR)`),
+            amount: kinderfreibetragEUR,
+            currency: 'EUR',
+            note: l('§32 EStG. Finanzamt автоматично порівнює з Kindergeld і застосовує вигіднішу опцію.', '§32 EStG. Finanzamt automatically compares with Kindergeld and applies the more favourable option.')
+        });
+    }
+    // deductions.renovation slot holds §33 EStG medical deduction (DE has no renovation deduction)
+    if (deductions.renovation > 0) {
+        const childCount = profile.deductions.children?.length || 0;
+        const threshold = zumutbareLastung(Math.max(0, preDeductionTaxable), childCount);
+        breakdown.push({
+            section: 'deduction',
+            label: l('Außergewöhnliche Belastungen — медичні витрати (§33 EStG)', 'Außergewöhnliche Belastungen — medical expenses (§33 EStG)'),
+            amount: deductions.renovation,
+            currency: 'EUR',
+            note: l(
+                `Вираховується лише частина, що перевищує zumutbare Belastung (${threshold.toFixed(0)} EUR). Поріг залежить від доходу та кількості дітей.`,
+                `Only the portion exceeding the zumutbare Belastung threshold (${threshold.toFixed(0)} EUR) is deductible. Threshold depends on income and number of children.`
+            )
+        });
+    }
     breakdown.push({ section: 'deduction', label: l('Витратна надбавка / відрахування', 'Employment allowance / deductions'), amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
     const regularTaxEUR = Math.max(0, progressiveTaxDE(taxableRegularEUR, profile.taxYear));
@@ -255,7 +349,27 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     if (solidaritySurchargeEUR > 0) breakdown.push({ section: 'tax', label: l('Надбавка солідарності (5.5%)', 'Solidarity surcharge (5.5%)'), amount: solidaritySurchargeEUR, base: regularTaxEUR, rate: 0.055, currency: 'EUR' });
     if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на інвестиційний дохід', 'Investment income tax'), amount: investmentTaxEUR, base: specialBaseEUR, rate: DE_TAX_CONFIG.investmentIncomeTaxRate, currency: 'EUR' });
 
-    const estimatedTaxEUR = regularTaxEUR + solidaritySurchargeEUR + investmentTaxEUR;
+    // Progressionsvorbehalt (§32b EStG): ALG I is tax-free but raises the effective rate
+    // on other income. Extra tax = tax(regular + ALG I) - tax(regular).
+    const alg1EUR = Math.max(0, profile.governmentBenefits?.alg1Amount || 0);
+    let progressionExtra = 0;
+    if (alg1EUR > 0) {
+        const taxWithAlg1 = progressiveTaxDE(taxableRegularEUR + alg1EUR, profile.taxYear);
+        progressionExtra = Math.max(0, taxWithAlg1 - regularTaxEUR);
+        breakdown.push({
+            section: 'tax',
+            label: l('Progressionsvorbehalt — надбавка через ALG I', 'Progressionsvorbehalt — ALG I surcharge'),
+            amount: progressionExtra,
+            base: alg1EUR,
+            currency: 'EUR',
+            note: l(
+                `Arbeitslosengeld I (${alg1EUR.toFixed(2)} EUR) не оподатковується, але підвищує ефективну ставку на інші доходи (§32b EStG).`,
+                `Arbeitslosengeld I (${alg1EUR.toFixed(2)} EUR) is tax-free but raises the effective rate on other income (§32b EStG).`
+            )
+        });
+    }
+
+    const estimatedTaxEUR = regularTaxEUR + solidaritySurchargeEUR + investmentTaxEUR + progressionExtra;
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
 
@@ -274,6 +388,7 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
         currencyBreakdown,
         deductions: {
             ...deductions,
+            children: kinderfreibetragEUR,
             total: appliedDeduction
         },
         dividendTax: investmentTaxEUR,

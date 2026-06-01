@@ -153,6 +153,22 @@ export interface TaxProfile {
         }>;
     };
     
+    // Country-specific taxable government benefits
+    // DE: ALG I triggers Progressionsvorbehalt (§32b EStG) and mandatory filing if >410 EUR
+    // FR: ARE (France Travail) is fully taxable income
+    // ES: SEPE paro is fully taxable, triggers IRPF filing obligation
+    governmentBenefits?: {
+        // Germany
+        alg1Amount?: number;         // Arbeitslosengeld I (EUR/year) — Progressionsvorbehalt
+        buergergeldAmount?: number;  // Bürgergeld (EUR/year) — tax-free, informational only
+        // France
+        areAmount?: number;          // ARE - Aide au Retour à l'Emploi (EUR/year) — taxable
+        // Spain
+        sepeAmount?: number;         // SEPE paro/desempleo (EUR/year) — taxable
+        // Universal
+        humanitarianAidReceived?: boolean; // non-taxable in all 5 countries
+    };
+
     // Financial assistance
     financialAssistance?: {
         receivedGovernmentAid: boolean;
@@ -419,6 +435,7 @@ export const DEFAULT_PROFILE: TaxProfile = {
         }
     },
     ukraineAssets: undefined,
+    governmentBenefits: undefined,
     financialAssistance: undefined,
     submissionIntent: 'INSTRUCTIONS'
 };
