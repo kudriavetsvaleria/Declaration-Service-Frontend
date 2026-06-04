@@ -761,6 +761,8 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     {profile.incomes.map((income, index) => {
                         const isEmployerPaid = isEmployerPaidCategory(income.category);
                         const canShowTax = showTaxInput(income.category);
+                        // One-time events — no period/months selector needed
+                        const isOneTimeIncome = ['PROPERTY_SALE', 'DIVIDEND', 'INTEREST'].includes(income.category);
                         // Ukraine: employment income from UA source - employer pays ЄСВ on top, employee pays ПДФО+ВЗ
                         const isUaSource = (income.sourceCountry || countryCode).toUpperCase() === 'UA';
                         const isUaEmployer = isUkraine && isEmployerPaid && isUaSource;
@@ -862,29 +864,31 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     placeholder="0.00"
                                                     className="h-10 text-base flex-1"
                                                 />
-                                                <Select
-                                                    value={income.period || 'YEAR'}
-                                                    onValueChange={(val: 'MONTH' | 'YEAR') => {
-                                                        setProfile(prev => {
-                                                            const newIncomes = [...prev.incomes];
-                                                            const current = newIncomes[index];
-                                                            newIncomes[index] = {
-                                                                ...current,
-                                                                period: val,
-                                                                monthsActive: val === 'MONTH'
-                                                                    ? Math.min(12, Math.max(1, current.monthsActive || 12))
-                                                                    : current.monthsActive
-                                                            };
-                                                            return { ...prev, incomes: newIncomes };
-                                                        });
-                                                    }}
-                                                >
-                                                    <SelectTrigger className="w-[120px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value="MONTH">{t('wizard.income.period.month') || 'Місяць'}</SelectItem>
-                                                        <SelectItem value="YEAR">{t('wizard.income.period.year') || 'Рік'}</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
+                                                {!isOneTimeIncome && (
+                                                    <Select
+                                                        value={income.period || 'YEAR'}
+                                                        onValueChange={(val: 'MONTH' | 'YEAR') => {
+                                                            setProfile(prev => {
+                                                                const newIncomes = [...prev.incomes];
+                                                                const current = newIncomes[index];
+                                                                newIncomes[index] = {
+                                                                    ...current,
+                                                                    period: val,
+                                                                    monthsActive: val === 'MONTH'
+                                                                        ? Math.min(12, Math.max(1, current.monthsActive || 12))
+                                                                        : current.monthsActive
+                                                                };
+                                                                return { ...prev, incomes: newIncomes };
+                                                            });
+                                                        }}
+                                                    >
+                                                        <SelectTrigger className="w-[120px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="MONTH">{t('wizard.income.period.month') || 'Місяць'}</SelectItem>
+                                                            <SelectItem value="YEAR">{t('wizard.income.period.year') || 'Рік'}</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                )}
                                             </div>
                                             {isEmployerPaid && (
                                                 <div className="p-3 bg-blue-50 border border-blue-200 rounded-md text-xs text-blue-800">
@@ -896,7 +900,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                         </div>
 
                                         {/* Months active + annual sum (MONTH) / monthly breakdown (YEAR) */}
-                                        {(income.period || 'YEAR') === 'MONTH' ? (
+                                        {!isOneTimeIncome && (income.period || 'YEAR') === 'MONTH' ? (
                                             <div className="space-y-2">
                                                 <Label className="text-xs font-semibold text-slate-700">
                                                     {t('wizard.income.months_active_label') || 'Скільки місяців ви отримували цей дохід?'}
@@ -929,7 +933,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     </span>
                                                 </p>
                                             </div>
-                                        ) : (income.grossAmount || 0) > 0 && (
+                                        ) : !isOneTimeIncome && (income.grossAmount || 0) > 0 && (
                                             <p className="text-sm text-slate-700">
                                                 {t('wizard.income.annual_monthly_preview') || 'За місяць'}:{' '}
                                                 <span className="font-semibold">
@@ -1098,7 +1102,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 : 'Данък върху доходите 10% - утримується з зарплати працівника';
                                             const esvLabel  = isUaEmployer ? 'ЄСВ' : 'ДОО + ЗО';
                                             const esvDesc   = isUaEmployer
-                                                ? 'ЄСВ 22% - нараховується роботодавцем зверху (не вираховується з зарплати)'
+                                                ? 'ЄСВ 22% - нараховується роботодавцем (не вираховується з зарплати)'
                                                 : 'ДОО 13.18% + ЗО 3.2% = 16.38% - утримується з зарплати працівника';
 
                                             // Per-period tax estimates
@@ -1153,22 +1157,6 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                                 <p className="text-xs text-slate-400 mt-0.5">
                                                                     {Math.round(pitRate * 100)}% - утримується з зарплати працівника
                                                                 </p>
-                                                                {pitPaid && (
-                                                                    <div className="mt-2 animate-in fade-in slide-in-from-top-1">
-                                                                        <Input
-                                                                            type="number" min="0" step="0.01"
-                                                                            value={income.taxWithheld || ''}
-                                                                            onChange={(e) => updateIncome(index, 'taxWithheld', parseFloat(e.target.value) || 0)}
-                                                                            placeholder={`0 - авто ~${fmt(pitEst)} ${cur}${isMonth ? '/міс' : ''}`}
-                                                                            className="h-8 text-xs bg-white"
-                                                                        />
-                                                                        <p className="text-xs text-slate-400 mt-1">
-                                                                            {isMonth
-                                                                                ? `Сума за місяць (авто ~${fmt(pitEst)} ${cur}/міс)`
-                                                                                : `Сума за рік (авто ~${fmt(pitEstAnnual)} ${cur})`}
-                                                                        </p>
-                                                                    </div>
-                                                                )}
                                                             </div>
                                                         </div>
 
@@ -1749,6 +1737,206 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         Якщо нічого з переліченого не отримували — просто натисніть «Далі».
                     </p>
                 </div>
+            </div>
+        );
+    }
+
+    // --- INHERITANCE & GIFTS (UA only, ст. 174 ПКУ) ---
+    if (stepId === 'income_inheritance') {
+        const items = profile.ukraineInheritance?.items ?? [];
+        const militaryRate = (profile.taxYear || 2025) >= 2025 ? 0.05 : 0.015;
+
+        const addItem = () => {
+            const id = crypto.randomUUID?.() ?? `inh_${Date.now()}`;
+            const newItem = { id, relationshipType: 'FIRST_DEGREE' as const, amount: 0, currency: 'UAH' };
+            setProfile(prev => ({
+                ...prev,
+                ukraineInheritance: { items: [...(prev.ukraineInheritance?.items ?? []), newItem] }
+            }));
+        };
+
+        const removeItem = (id: string) => {
+            setProfile(prev => ({
+                ...prev,
+                ukraineInheritance: { items: (prev.ukraineInheritance?.items ?? []).filter(i => i.id !== id) }
+            }));
+        };
+
+        const updateItem = (id: string, patch: Partial<typeof items[0]>) => {
+            setProfile(prev => ({
+                ...prev,
+                ukraineInheritance: {
+                    items: (prev.ukraineInheritance?.items ?? []).map(i => i.id === id ? { ...i, ...patch } : i)
+                }
+            }));
+        };
+
+        const calcTax = (item: typeof items[0]) => {
+            const pit = item.relationshipType === 'FIRST_DEGREE' ? 0
+                : item.relationshipType === 'NON_RESIDENT' ? 0.18 : 0.05;
+            const ml = item.relationshipType === 'FIRST_DEGREE' ? 0 : militaryRate;
+            return { pit: item.amount * pit, ml: item.amount * ml };
+        };
+
+        const RELATIONSHIP_OPTIONS = [
+            {
+                value: 'FIRST_DEGREE' as const,
+                label: 'Перший ступінь споріднення',
+                desc: 'Батьки, діти, чоловік/дружина, брати/сестри — 0% ПДФО, 0% ВЗ (п. 174.2.1 ПКУ)',
+                pitLabel: '0%',
+                color: 'text-green-400',
+            },
+            {
+                value: 'OTHER_RESIDENT' as const,
+                label: 'Інша особа — резидент України',
+                desc: `Далекі родичі, друзі — 5% ПДФО + ${(militaryRate * 100).toFixed(0)}% ВЗ (п. 174.2.2 ПКУ)`,
+                pitLabel: `5% + ${(militaryRate * 100).toFixed(0)}% ВЗ`,
+                color: 'text-yellow-400',
+            },
+            {
+                value: 'NON_RESIDENT' as const,
+                label: 'Нерезидент України',
+                desc: `Особа без статусу резидента — 18% ПДФО + ${(militaryRate * 100).toFixed(0)}% ВЗ (п. 174.2.3 ПКУ)`,
+                pitLabel: `18% + ${(militaryRate * 100).toFixed(0)}% ВЗ`,
+                color: 'text-red-400',
+            },
+        ];
+
+        const hasAnyTaxable = items.some(i => i.relationshipType !== 'FIRST_DEGREE');
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">Спадщина та подарунки</h3>
+                    <p className="text-muted-foreground">
+                        Вкажіть спадщину або подарунки, отримані у {profile.taxYear} році. Ставка залежить від ступеня споріднення з дарувальником/спадкодавцем (ст. 174 ПКУ).
+                    </p>
+                </div>
+
+                <Card className="bg-blue-500/8 border-blue-500/20">
+                    <div className="p-4 flex gap-3">
+                        <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                        <div className="text-sm text-foreground space-y-1">
+                            <p><strong>0%</strong> — перший ступінь: батьки, діти, чоловік/дружина, брат/сестра.</p>
+                            <p><strong>5% ПДФО + ВЗ</strong> — інші резиденти: бабусі, дядьки, друзі.</p>
+                            <p><strong>18% ПДФО + ВЗ</strong> — нерезиденти: особи без статусу резидента України.</p>
+                            <p className="text-muted-foreground">Якщо нотаріус вже утримав податок — вкажіть сплачену суму, щоб уникнути подвійного нарахування.</p>
+                        </div>
+                    </div>
+                </Card>
+
+                <div className="space-y-4">
+                    {items.map((item, idx) => {
+                        const tax = calcTax(item);
+                        const totalTax = tax.pit + tax.ml;
+                        return (
+                            <Card key={item.id} className="p-5 border-l-4 border-l-primary space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-semibold text-sm">Запис {idx + 1}</span>
+                                    <Button variant="ghost" size="sm" onClick={() => removeItem(item.id)} className="text-red-400 hover:text-red-300 hover:bg-red-950/30 h-8 px-2">
+                                        <Trash2 className="w-4 h-4 mr-1" /> Видалити
+                                    </Button>
+                                </div>
+
+                                {/* Relationship type */}
+                                <div className="space-y-2">
+                                    <Label className="text-sm font-semibold">Хто передав спадщину / зробив подарунок?</Label>
+                                    <div className="space-y-2">
+                                        {RELATIONSHIP_OPTIONS.map(opt => {
+                                            const isSelected = item.relationshipType === opt.value;
+                                            return (
+                                                <div
+                                                    key={opt.value}
+                                                    className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                                    onClick={() => updateItem(item.id, { relationshipType: opt.value })}
+                                                >
+                                                    <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                        {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                                    </div>
+                                                    <div>
+                                                        <p className={`text-sm font-medium ${isSelected ? opt.color : ''}`}>{opt.label}</p>
+                                                        <p className="text-xs text-muted-foreground">{opt.desc}</p>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+
+                                {/* Amount + currency */}
+                                <div className="grid grid-cols-3 gap-3">
+                                    <div className="col-span-2 space-y-1.5">
+                                        <Label className="text-sm font-semibold">Вартість майна / сума подарунку</Label>
+                                        <Input
+                                            type="number" min="0" step="0.01" placeholder="0.00"
+                                            value={item.amount || ''}
+                                            onChange={(e) => updateItem(item.id, { amount: parseFloat(e.target.value) || 0 })}
+                                        />
+                                    </div>
+                                    <div className="space-y-1.5">
+                                        <Label className="text-sm font-semibold">Валюта</Label>
+                                        <Select value={item.currency} onValueChange={(v) => updateItem(item.id, { currency: v })}>
+                                            <SelectTrigger><SelectValue /></SelectTrigger>
+                                            <SelectContent>
+                                                {['UAH', 'EUR', 'USD', 'GBP', 'PLN'].map(c => (
+                                                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+
+                                {/* Description */}
+                                <div className="space-y-1.5">
+                                    <Label className="text-sm font-semibold">Опис (необов'язково)</Label>
+                                    <Input
+                                        placeholder="Напр.: квартира від бабусі, грошовий подарунок від дядька"
+                                        value={item.description || ''}
+                                        onChange={(e) => updateItem(item.id, { description: e.target.value })}
+                                    />
+                                </div>
+
+
+                                {/* Tax preview for this item */}
+                                {item.amount > 0 && (
+                                    <div className={`rounded-md px-3 py-2 text-sm ${totalTax > 0 ? 'bg-yellow-500/10 border border-yellow-500/30' : 'bg-green-500/10 border border-green-500/30'}`}>
+                                        {totalTax > 0 ? (
+                                            <span className="text-yellow-300">
+                                                Податок: ПДФО {tax.pit.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн + ВЗ {tax.ml.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн = <strong>{totalTax.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн</strong>
+                                                {(item.taxAlreadyPaid || 0) > 0 && (
+                                                    <span className="text-green-400"> (вже сплачено {item.taxAlreadyPaid?.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн)</span>
+                                                )}
+                                            </span>
+                                        ) : (
+                                            <span className="text-green-400">Перший ступінь — 0% ПДФО і 0% ВЗ. Декларувати не потрібно.</span>
+                                        )}
+                                    </div>
+                                )}
+                            </Card>
+                        );
+                    })}
+                </div>
+
+                <Button variant="outline" onClick={addItem}>
+                    <Plus className="w-4 h-4 mr-2" /> Додати спадщину / подарунок
+                </Button>
+
+                {hasAnyTaxable && (
+                    <Card className="bg-amber-500/10 border-amber-500/30 p-4">
+                        <div className="flex gap-3">
+                            <Info className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+                            <p className="text-sm text-amber-300">
+                                Отримання спадщини від не першого ступеня споріднення <strong>зобов'язує подати декларацію</strong> до 30 квітня {(profile.taxYear || 2025) + 1} р. та сплатити податок до 1 серпня {(profile.taxYear || 2025) + 1} р.
+                            </p>
+                        </div>
+                    </Card>
+                )}
+
+                {items.length === 0 && (
+                    <p className="text-sm text-muted-foreground text-center py-4">
+                        Якщо спадщини та подарунків не було — просто натисніть «Далі».
+                    </p>
+                )}
             </div>
         );
     }

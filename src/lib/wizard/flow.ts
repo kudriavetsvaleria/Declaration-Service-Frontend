@@ -89,6 +89,7 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'tax_class': { id: 'tax_class', title: 'Tax Class' },
     'tax_regime': { id: 'tax_regime', title: 'Tax Regime' },
     'income_list': { id: 'income_list', title: 'Income Sources' },
+    'income_inheritance': { id: 'income_inheritance', title: 'Inheritance & Gifts' },
     'assets_ukraine': { id: 'assets_ukraine', title: 'Foreign Assets Context' },
     'social_insurance': { id: 'social_insurance', title: 'Social Insurance' },
     'financial_assistance': { id: 'financial_assistance', title: 'Benefits and Assistance' },

@@ -101,7 +101,7 @@ export const UA_TAX_CONFIG = {
     },
     deadlines: {
         annualReturn: '30 April (year+1)',
-        taxPayment: '31 July (year+1)'
+        taxPayment: '1 August (year+1)'
     },
     forms: {
         annualReturn: 'Declaration of property status and income'

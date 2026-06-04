@@ -1270,197 +1270,173 @@
 }
 
 /* ════════════════════════════════════════════════
-   WIZARD STEP CONTENT — dark-mode overrides
+   WIZARD STEP CONTENT — DARK MODE overrides
    Fixes light-mode Tailwind classes inside the wizard card
 ════════════════════════════════════════════════ */
 
-/* ── Base text: force light color so all labels/paragraphs are readable ── */
-.ds-wiz-card,
-.ds-wiz-card h1, .ds-wiz-card h2, .ds-wiz-card h3,
-.ds-wiz-card h4, .ds-wiz-card h5, .ds-wiz-card h6,
-.ds-wiz-card p,
-.ds-wiz-card label,
-.ds-wiz-card th, .ds-wiz-card td {
+.dark .ds-wiz-card,
+.dark .ds-wiz-card h1, .dark .ds-wiz-card h2, .dark .ds-wiz-card h3,
+.dark .ds-wiz-card h4, .dark .ds-wiz-card h5, .dark .ds-wiz-card h6,
+.dark .ds-wiz-card p,
+.dark .ds-wiz-card label,
+.dark .ds-wiz-card th, .dark .ds-wiz-card td {
   color: #e2e8f0;
 }
 
-/* muted subtitles */
-.ds-wiz-card .text-muted-foreground {
+.dark .ds-wiz-card .text-muted-foreground {
   color: rgba(148,163,184,0.75) !important;
 }
-.ds-wiz-card .text-sm.text-muted-foreground {
+.dark .ds-wiz-card .text-sm.text-muted-foreground {
   color: rgba(148,163,184,0.60) !important;
 }
 
-/* ── Date / text inputs: make value text and icon light ── */
-.ds-wiz-card input[type="date"],
-.ds-wiz-card input[type="text"],
-.ds-wiz-card input[type="number"],
-.ds-wiz-card input[type="email"],
-.ds-wiz-card textarea {
+.dark .ds-wiz-card input[type="date"],
+.dark .ds-wiz-card input[type="text"],
+.dark .ds-wiz-card input[type="number"],
+.dark .ds-wiz-card input[type="email"],
+.dark .ds-wiz-card textarea {
   color: #e2e8f0;
   color-scheme: dark;
   background: rgba(255,255,255,0.05);
   border-color: rgba(255,255,255,0.12);
 }
-.ds-wiz-card input::placeholder {
+.dark .ds-wiz-card input::placeholder {
   color: rgba(148,163,184,0.45);
 }
 
-/* ── Card radio options: dark hover, no white flash ── */
-.ds-wiz-card .hover\:bg-slate-50:hover,
-.ds-wiz-card .hover\:bg-muted:hover {
+.dark .ds-wiz-card .hover\:bg-slate-50:hover,
+.dark .ds-wiz-card .hover\:bg-muted:hover {
   background-color: rgba(255,255,255,0.07) !important;
 }
 
-/* ── Radio option wrappers (border + p-4 + rounded-lg) ── */
-.ds-wiz-card [class*="border"][class*="rounded-lg"].cursor-pointer:hover,
-.ds-wiz-card [class*="border"][class*="rounded-lg"].cursor-pointer {
+.dark .ds-wiz-card [class*="border"][class*="rounded-lg"].cursor-pointer:hover,
+.dark .ds-wiz-card [class*="border"][class*="rounded-lg"].cursor-pointer {
   border-color: rgba(255,255,255,0.12);
   background: rgba(255,255,255,0.04);
 }
-.ds-wiz-card [class*="border"][class*="rounded-lg"].cursor-pointer:hover {
+.dark .ds-wiz-card [class*="border"][class*="rounded-lg"].cursor-pointer:hover {
   background: rgba(255,255,255,0.08);
   border-color: rgba(59,130,246,0.45);
 }
 
-/* ── shadcn Card used as radio option ── */
-.ds-wiz-card [class*="hover\:bg-slate-50"],
-.ds-wiz-card [data-state="checked"],
-.ds-wiz-card .hover\:bg-accent {
+.dark .ds-wiz-card [class*="hover\:bg-slate-50"],
+.dark .ds-wiz-card [data-state="checked"],
+.dark .ds-wiz-card .hover\:bg-accent {
   background: rgba(255,255,255,0.04) !important;
 }
-.ds-wiz-card [class*="hover\:bg-slate-50"]:hover {
+.dark .ds-wiz-card [class*="hover\:bg-slate-50"]:hover {
   background: rgba(255,255,255,0.08) !important;
 }
 
-/* Selected card state (border-primary bg-primary/5) */
-.ds-wiz-card .border-primary {
+.dark .ds-wiz-card .border-primary {
   border-color: rgba(59,130,246,0.55) !important;
   background: rgba(37,99,235,0.10) !important;
 }
 
-/* ── Table: dark rows ── */
-.ds-wiz-card table {
+.dark .ds-wiz-card table {
   border-color: rgba(255,255,255,0.08);
 }
-.ds-wiz-card tr {
+.dark .ds-wiz-card tr {
   border-bottom-color: rgba(255,255,255,0.06) !important;
 }
 
-/* ── shadcn Button outline inside wizard ── */
-.ds-wiz-card button[class*="outline"],
-.ds-wiz-card button[class*="ghost"] {
+.dark .ds-wiz-card button[class*="outline"],
+.dark .ds-wiz-card button[class*="ghost"] {
   color: #e2e8f0;
   border-color: rgba(255,255,255,0.15);
   background: rgba(255,255,255,0.04);
 }
-.ds-wiz-card button[class*="outline"]:hover,
-.ds-wiz-card button[class*="ghost"]:hover {
+.dark .ds-wiz-card button[class*="outline"]:hover,
+.dark .ds-wiz-card button[class*="ghost"]:hover {
   background: rgba(255,255,255,0.09);
 }
 
-/* ── shadcn Card component background ── */
-.ds-wiz-card .rounded-xl.border,
-.ds-wiz-card .rounded-lg.border {
+.dark .ds-wiz-card .rounded-xl.border,
+.dark .ds-wiz-card .rounded-lg.border {
   background: rgba(255,255,255,0.04);
   border-color: rgba(255,255,255,0.10);
 }
 
-/* ── Explicit light backgrounds → dark override ── */
-.ds-wiz-card .bg-white   { background-color: rgba(255,255,255,0.04) !important; }
-.ds-wiz-card .bg-slate-50  { background-color: rgba(255,255,255,0.04) !important; }
-.ds-wiz-card .bg-slate-100 { background-color: rgba(255,255,255,0.07) !important; }
+.dark .ds-wiz-card .bg-white   { background-color: rgba(255,255,255,0.04) !important; }
+.dark .ds-wiz-card .bg-slate-50  { background-color: rgba(255,255,255,0.04) !important; }
+.dark .ds-wiz-card .bg-slate-100 { background-color: rgba(255,255,255,0.07) !important; }
 
-/* ── Explicit light text colors → readable on dark ── */
-.ds-wiz-card .text-slate-900 { color: #f1f5f9 !important; }
-.ds-wiz-card .text-slate-800 { color: #e2e8f0 !important; }
-.ds-wiz-card .text-slate-700 { color: #cbd5e1 !important; }
-.ds-wiz-card .text-slate-600 { color: rgba(148,163,184,0.85) !important; }
-.ds-wiz-card .text-slate-500 { color: rgba(148,163,184,0.65) !important; }
-.ds-wiz-card .text-slate-400 { color: rgba(148,163,184,0.45) !important; }
+.dark .ds-wiz-card .text-slate-900 { color: #f1f5f9 !important; }
+.dark .ds-wiz-card .text-slate-800 { color: #e2e8f0 !important; }
+.dark .ds-wiz-card .text-slate-700 { color: #cbd5e1 !important; }
+.dark .ds-wiz-card .text-slate-600 { color: rgba(148,163,184,0.85) !important; }
+.dark .ds-wiz-card .text-slate-500 { color: rgba(148,163,184,0.65) !important; }
+.dark .ds-wiz-card .text-slate-400 { color: rgba(148,163,184,0.45) !important; }
 
-/* ── Light border colors → dark ── */
-.ds-wiz-card .border-slate-200 { border-color: rgba(255,255,255,0.09) !important; }
-.ds-wiz-card .border-slate-100 { border-color: rgba(255,255,255,0.06) !important; }
-.ds-wiz-card .border-slate-300 { border-color: rgba(255,255,255,0.13) !important; }
+.dark .ds-wiz-card .border-slate-200 { border-color: rgba(255,255,255,0.09) !important; }
+.dark .ds-wiz-card .border-slate-100 { border-color: rgba(255,255,255,0.06) !important; }
+.dark .ds-wiz-card .border-slate-300 { border-color: rgba(255,255,255,0.13) !important; }
 
-/* ── Amber banners (warnings / FOP notes) ── */
-.ds-wiz-card .bg-amber-50   { background-color: rgba(251,191,36,0.08) !important; }
-.ds-wiz-card .bg-amber-100  { background-color: rgba(251,191,36,0.12) !important; }
-.ds-wiz-card .border-amber-200 { border-color: rgba(251,191,36,0.22) !important; }
-.ds-wiz-card .border-amber-300 { border-color: rgba(251,191,36,0.32) !important; }
-.ds-wiz-card .border-amber-400 { border-color: rgba(251,191,36,0.45) !important; }
-.ds-wiz-card .text-amber-900 { color: #fbbf24 !important; }
-.ds-wiz-card .text-amber-800 { color: rgba(251,191,36,0.90) !important; }
-.ds-wiz-card .text-amber-700 { color: rgba(251,191,36,0.75) !important; }
-.ds-wiz-card .text-amber-500 { color: rgba(251,191,36,0.70) !important; }
+.dark .ds-wiz-card .bg-amber-50   { background-color: rgba(251,191,36,0.08) !important; }
+.dark .ds-wiz-card .bg-amber-100  { background-color: rgba(251,191,36,0.12) !important; }
+.dark .ds-wiz-card .border-amber-200 { border-color: rgba(251,191,36,0.22) !important; }
+.dark .ds-wiz-card .border-amber-300 { border-color: rgba(251,191,36,0.32) !important; }
+.dark .ds-wiz-card .border-amber-400 { border-color: rgba(251,191,36,0.45) !important; }
+.dark .ds-wiz-card .text-amber-900 { color: #fbbf24 !important; }
+.dark .ds-wiz-card .text-amber-800 { color: rgba(251,191,36,0.90) !important; }
+.dark .ds-wiz-card .text-amber-700 { color: rgba(251,191,36,0.75) !important; }
+.dark .ds-wiz-card .text-amber-500 { color: rgba(251,191,36,0.70) !important; }
 
-/* ── Green banners (success / deductions) ── */
-.ds-wiz-card .bg-green-50   { background-color: rgba(74,222,128,0.07) !important; }
-.ds-wiz-card .border-green-200 { border-color: rgba(74,222,128,0.22) !important; }
-.ds-wiz-card .text-green-900 { color: #4ade80 !important; }
-.ds-wiz-card .text-green-800 { color: rgba(74,222,128,0.90) !important; }
-.ds-wiz-card .text-green-700 { color: rgba(74,222,128,0.80) !important; }
+.dark .ds-wiz-card .bg-green-50   { background-color: rgba(74,222,128,0.07) !important; }
+.dark .ds-wiz-card .border-green-200 { border-color: rgba(74,222,128,0.22) !important; }
+.dark .ds-wiz-card .text-green-900 { color: #4ade80 !important; }
+.dark .ds-wiz-card .text-green-800 { color: rgba(74,222,128,0.90) !important; }
+.dark .ds-wiz-card .text-green-700 { color: rgba(74,222,128,0.80) !important; }
 
-/* ── Blue banners (info notes) ── */
-.ds-wiz-card .bg-blue-50    { background-color: rgba(96,165,250,0.07) !important; }
-.ds-wiz-card .border-blue-200 { border-color: rgba(96,165,250,0.22) !important; }
-.ds-wiz-card .text-blue-900 { color: #93c5fd !important; }
-.ds-wiz-card .text-blue-700 { color: #60a5fa !important; }
-.ds-wiz-card .text-blue-600 { color: rgba(96,165,250,0.80) !important; }
-.ds-wiz-card .hover\:bg-blue-50:hover { background-color: rgba(96,165,250,0.08) !important; }
+.dark .ds-wiz-card .bg-blue-50    { background-color: rgba(96,165,250,0.07) !important; }
+.dark .ds-wiz-card .border-blue-200 { border-color: rgba(96,165,250,0.22) !important; }
+.dark .ds-wiz-card .text-blue-900 { color: #93c5fd !important; }
+.dark .ds-wiz-card .text-blue-700 { color: #60a5fa !important; }
+.dark .ds-wiz-card .text-blue-600 { color: rgba(96,165,250,0.80) !important; }
+.dark .ds-wiz-card .hover\:bg-blue-50:hover { background-color: rgba(96,165,250,0.08) !important; }
 
-/* ── Emerald banners (BG property sale etc.) ── */
-.ds-wiz-card .bg-emerald-50   { background-color: rgba(52,211,153,0.07) !important; }
-.ds-wiz-card .border-emerald-200 { border-color: rgba(52,211,153,0.22) !important; }
-.ds-wiz-card .text-emerald-900 { color: #34d399 !important; }
-.ds-wiz-card .text-emerald-800 { color: rgba(52,211,153,0.90) !important; }
+.dark .ds-wiz-card .bg-emerald-50   { background-color: rgba(52,211,153,0.07) !important; }
+.dark .ds-wiz-card .border-emerald-200 { border-color: rgba(52,211,153,0.22) !important; }
+.dark .ds-wiz-card .text-emerald-900 { color: #34d399 !important; }
+.dark .ds-wiz-card .text-emerald-800 { color: rgba(52,211,153,0.90) !important; }
 
-/* ── Summary: gradient card headers ── */
-.ds-wiz-card .bg-gradient-to-r.from-slate-50,
-.ds-wiz-card .bg-gradient-to-r.from-slate-50.to-slate-100 {
+.dark .ds-wiz-card .bg-gradient-to-r.from-slate-50,
+.dark .ds-wiz-card .bg-gradient-to-r.from-slate-50.to-slate-100 {
   background: rgba(255,255,255,0.05) !important;
 }
 
-/* ── Summary: review section header stripe ── */
-.ds-wiz-card .bg-slate-50.px-4.py-3 {
+.dark .ds-wiz-card .bg-slate-50.px-4.py-3 {
   background: rgba(255,255,255,0.05) !important;
   border-color: rgba(255,255,255,0.08) !important;
 }
 
-/* ── Summary: breakdown item rows ── */
-.ds-wiz-card .rounded-md.border.border-slate-200.bg-slate-50 {
+.dark .ds-wiz-card .rounded-md.border.border-slate-200.bg-slate-50 {
   background: rgba(255,255,255,0.04) !important;
   border-color: rgba(255,255,255,0.09) !important;
 }
 
-/* ── Summary: taxable income highlight row ── */
-.ds-wiz-card .bg-slate-50.rounded-md.px-3 {
+.dark .ds-wiz-card .bg-slate-50.rounded-md.px-3 {
   background: rgba(255,255,255,0.05) !important;
 }
 
-/* ── Calculate button: make it clearly blue (slate-900 is too close to bg) ── */
-.ds-wiz-card .bg-slate-900.hover\:bg-slate-800,
-.ds-wiz-card button.bg-slate-900 {
+.dark .ds-wiz-card .bg-slate-900.hover\:bg-slate-800,
+.dark .ds-wiz-card button.bg-slate-900 {
   background-color: #2563eb !important;
 }
-.ds-wiz-card button.bg-slate-900:hover,
-.ds-wiz-card .hover\:bg-slate-800:hover {
+.dark .ds-wiz-card button.bg-slate-900:hover,
+.dark .ds-wiz-card .hover\:bg-slate-800:hover {
   background-color: #1d4ed8 !important;
 }
 
-/* ── Separator lines ── */
-.ds-wiz-card hr,
-.ds-wiz-card [role="separator"],
-.ds-wiz-card .shrink-0[data-orientation="horizontal"] {
+.dark .ds-wiz-card hr,
+.dark .ds-wiz-card [role="separator"],
+.dark .ds-wiz-card .shrink-0[data-orientation="horizontal"] {
   background-color: rgba(255,255,255,0.08) !important;
   border-color: rgba(255,255,255,0.08) !important;
 }
 
 /* ════════════════════════════════════════════════
-   WIZARD  (ds-wiz-*)
-   Dark glassmorphic calculation wizard
+   WIZARD  (ds-wiz-*)  —  DARK MODE (default)
 ════════════════════════════════════════════════ */
 
 .ds-wiz-shell {
@@ -1775,4 +1751,129 @@
   .ds-wiz-card { padding: 20px 16px; border-radius: 16px; }
   .ds-wiz-content { padding: 16px 14px 0; }
   .ds-wiz-footer { padding: 10px 14px; }
+}
+
+/* ════════════════════════════════════════════════
+   WIZARD  (ds-wiz-*)  —  LIGHT MODE overrides
+════════════════════════════════════════════════ */
+
+html:not(.dark) .ds-wiz-shell {
+  background: #f1f5f9;
+}
+
+html:not(.dark) .ds-wiz-sidebar {
+  background: #ffffff;
+  border-right: 1px solid rgba(0,0,0,0.08);
+}
+
+html:not(.dark) .ds-wiz-sidebar-head {
+  border-bottom: 1px solid rgba(0,0,0,0.06);
+}
+
+html:not(.dark) .ds-wiz-sidebar-title { color: #0f172a; }
+html:not(.dark) .ds-wiz-sidebar-sub   { color: #94a3b8; }
+
+html:not(.dark) .ds-wiz-progress-track { background: rgba(0,0,0,0.07); }
+html:not(.dark) .ds-wiz-progress-label { color: #94a3b8; }
+
+html:not(.dark) .ds-wiz-tree-scroll {
+  scrollbar-color: rgba(0,0,0,0.10) transparent;
+}
+html:not(.dark) .ds-wiz-tree-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0,0,0,0.10);
+}
+
+html:not(.dark) .ds-wiz-group {
+  color: #94a3b8;
+}
+html:not(.dark) .ds-wiz-group::after {
+  background: rgba(0,0,0,0.06);
+}
+
+html:not(.dark) .ds-wiz-node--clickable:hover { background: rgba(0,0,0,0.04); }
+html:not(.dark) .ds-wiz-node--current   { background: rgba(37,99,235,0.07); border-left-color: #2563eb; }
+html:not(.dark) .ds-wiz-node--completed { border-left-color: rgba(22,163,74,0.40); }
+html:not(.dark) .ds-wiz-node--conflict  { background: rgba(239,68,68,0.05); border-left-color: rgba(220,38,38,0.50); }
+html:not(.dark) .ds-wiz-node--skipped   { border-left-color: rgba(99,102,241,0.25); }
+html:not(.dark) .ds-wiz-node--locked    { opacity: 0.35; }
+
+html:not(.dark) .ds-wiz-bullet--completed { background: rgba(22,163,74,0.10); border-color: rgba(22,163,74,0.28); color: #16a34a; }
+html:not(.dark) .ds-wiz-bullet--current   { background: rgba(37,99,235,0.12); border-color: rgba(37,99,235,0.38); color: #2563eb; box-shadow: 0 0 8px rgba(37,99,235,0.16); }
+html:not(.dark) .ds-wiz-bullet--next      { background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.12); color: #94a3b8; }
+html:not(.dark) .ds-wiz-bullet--locked    { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.07); color: #cbd5e1; }
+html:not(.dark) .ds-wiz-bullet--conflict  { background: rgba(220,38,38,0.10); border-color: rgba(220,38,38,0.28); color: #dc2626; }
+html:not(.dark) .ds-wiz-bullet--skipped   { background: rgba(99,102,241,0.06); border-color: rgba(99,102,241,0.18); color: #94a3b8; }
+
+html:not(.dark) .ds-wiz-node--current   .ds-wiz-node-title { color: #0f172a; font-weight: 600; }
+html:not(.dark) .ds-wiz-node--completed .ds-wiz-node-title { color: #94a3b8; }
+html:not(.dark) .ds-wiz-node--next      .ds-wiz-node-title { color: #cbd5e1; }
+html:not(.dark) .ds-wiz-node--locked    .ds-wiz-node-title { color: #e2e8f0; }
+html:not(.dark) .ds-wiz-node--conflict  .ds-wiz-node-title { color: #dc2626; }
+html:not(.dark) .ds-wiz-node--skipped   .ds-wiz-node-title { color: #94a3b8; }
+
+html:not(.dark) .ds-wiz-drafts {
+  border-top: 1px solid rgba(0,0,0,0.06);
+}
+html:not(.dark) .ds-wiz-drafts-label { color: #94a3b8; }
+
+html:not(.dark) .ds-wiz-draft-btn {
+  background: rgba(0,0,0,0.04);
+  border-color: rgba(0,0,0,0.10);
+  color: #64748b;
+}
+html:not(.dark) .ds-wiz-draft-btn:hover {
+  background: rgba(0,0,0,0.07);
+  color: #0f172a;
+}
+html:not(.dark) .ds-wiz-draft-btn--danger:hover {
+  background: rgba(220,38,38,0.08);
+  border-color: rgba(220,38,38,0.22);
+  color: #dc2626;
+}
+
+html:not(.dark) .ds-wiz-top-bar { background: rgba(0,0,0,0.06); }
+
+html:not(.dark) .ds-wiz-step-num {
+  background: rgba(37,99,235,0.10);
+  border-color: rgba(37,99,235,0.22);
+  color: #2563eb;
+}
+html:not(.dark) .ds-wiz-step-label { color: #94a3b8; }
+
+html:not(.dark) .ds-wiz-card {
+  background: #ffffff;
+  border: 1px solid rgba(0,0,0,0.08);
+  box-shadow: 0 4px 24px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.04);
+  backdrop-filter: none;
+}
+
+html:not(.dark) .ds-wiz-footer {
+  border-top: 1px solid rgba(0,0,0,0.07);
+  background: rgba(241,245,249,0.95);
+}
+
+html:not(.dark) .ds-wiz-mob-header {
+  border-bottom: 1px solid rgba(0,0,0,0.07);
+  background: rgba(248,250,252,0.97);
+}
+
+html:not(.dark) .ds-wiz-mob-drafts {
+  border-bottom: 1px solid rgba(0,0,0,0.07);
+  background: #f8fafc;
+}
+
+html:not(.dark) .ds-wiz-mob-overlay {
+  background: #f8fafc;
+}
+
+/* ─── Light mode: ds-btn-ghost ─── */
+html:not(.dark) .ds-btn-ghost {
+  background: rgba(0,0,0,0.05);
+  border-color: rgba(0,0,0,0.12);
+  color: #334155;
+}
+html:not(.dark) .ds-btn-ghost:hover {
+  background: rgba(0,0,0,0.09);
+  border-color: rgba(0,0,0,0.18);
+  color: #0f172a;
 }

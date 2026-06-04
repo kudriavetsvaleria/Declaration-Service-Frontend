@@ -165,7 +165,21 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
     const normalizedFinalTaxDue = Math.max(0, Number(((calc.finalTaxDue ?? calc.remainingTaxBGN ?? 0) + Number.EPSILON).toFixed(2)));
     const normalizedOverpayment = Math.max(0, Number(((calc.overpayment || 0) + Number.EPSILON).toFixed(2)));
-    const breakdown = calc.breakdown || [];
+    // Логічний порядок:
+    // 1. Дохід (база)
+    // 2. Вирахування (зменшення бази)
+    // 3. ФОП / самозайнятість
+    // 4. Податки (ПДФО, ВЗ та спеціальні — вже від чистої бази)
+    // 5. Залік іноземного податку
+    // 6. Вже сплачено / утримано
+    // 7. ЄСВ роботодавця (інформаційно — не входить до суми до сплати)
+    // 8. Підсумок (до сплати)
+    const SECTION_ORDER = ['income', 'deduction', 'fop', 'selfemployed', 'tax', 'credit', 'payment', 'social', 'summary'];
+    const breakdown = [...(calc.breakdown || [])].sort((a, b) => {
+        const ai = SECTION_ORDER.indexOf(a.section);
+        const bi = SECTION_ORDER.indexOf(b.section);
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    });
 
     const formatPercent = (value?: number): string => {
         if (typeof value !== 'number' || !Number.isFinite(value)) return '';
@@ -188,10 +202,26 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
         try {
             const backendResult = await calculateTaxBackend(profile, countryCode);
-            // Backend may return raw foreign-currency amounts in currencyBreakdown.
-            // Override with frontend-computed base-currency breakdown for consistent display.
             const localCalc = getCountryTaxSystem(countryCode).calculateTax(profile);
-            setCalc({ ...backendResult, currencyBreakdown: localCalc.currencyBreakdown });
+
+            if (countryCode === 'UA') {
+                // UA: breakdown береться з frontend (українська мова, джерела доходів, спадщина).
+                // Числові підсумки з бекенду, але перевіряємо чи врахована спадщина.
+                const merged = {
+                    ...backendResult,
+                    currencyBreakdown: localCalc.currencyBreakdown,
+                    breakdown: localCalc.breakdown,
+                    inheritanceTax: localCalc.inheritanceTax,
+                };
+                if (!backendResult.inheritanceTax && localCalc.inheritanceTax) {
+                    merged.estimatedTaxBGN = backendResult.estimatedTaxBGN + localCalc.inheritanceTax;
+                    merged.finalTaxDue = (backendResult.finalTaxDue ?? backendResult.remainingTaxBGN) + localCalc.inheritanceTax;
+                    merged.remainingTaxBGN = Math.max(0, backendResult.remainingTaxBGN + localCalc.inheritanceTax);
+                }
+                setCalc(merged);
+            } else {
+                setCalc({ ...backendResult, currencyBreakdown: localCalc.currencyBreakdown });
+            }
         } catch (err) {
             const taxSystem = getCountryTaxSystem(countryCode);
             setCalc(taxSystem.calculateTax(profile));
@@ -747,17 +777,37 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                                     {calc.deductions.donations > 0 && <Row label={t('wizard.deductions.donationsTitle') || 'Благодійні пожертви'} value={`−${formatAmount(displayAmount(calc.deductions.donations))}`} color="text-green-400" />}
                                                     {calc.deductions.renovation > 0 && <Row label={t('wizard.deductions.renovationTitle') || 'Ремонт житла'} value={`−${formatAmount(displayAmount(calc.deductions.renovation))}`} color="text-green-400" />}
                                                     <TotalRow label={t('wizard.summary.totalDeductionsLabel')} value={`−${formatAmount(displayAmount(calc.deductions.total))}`} />
+                                                    {countryCode === 'UA' && calc.deductions.total > 0 && (() => {
+                                                        const pitReduction = Math.round(displayAmount(calc.deductions.total) * 0.18);
+                                                        return (
+                                                            <div className="flex items-center justify-between px-1 pt-2 pb-0.5 border-t border-border/40 mt-1">
+                                                                <span className="text-xs text-muted-foreground">
+                                                                    Зменшення ПДФО від податкової знижки (18%)
+                                                                </span>
+                                                                <span className="text-xs font-semibold text-green-400">
+                                                                    −{formatAmount(pitReduction)} {currency}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })()}
                                                 </div>
                                             )}
 
                                             {/* Special income taxes */}
-                                            {(calc.dividendTax > 0 || calc.rentTax > 0 || (calc.interestTax ?? 0) > 0 || (calc.propertySaleTax ?? 0) > 0) && (
+                                            {(calc.dividendTax > 0 || calc.rentTax > 0 || (calc.interestTax ?? 0) > 0 || (calc.propertySaleTax ?? 0) > 0 || (calc.inheritanceTax ?? 0) > 0) && (
                                                 <div className="py-3">
                                                     <SectionHeader label={t('wizard.summary.specialIncomeTaxes') || 'Податки на спеціальні доходи'} />
                                                     {calc.dividendTax > 0 && <Row label={t('wizard.summary.dividendTax') || 'Дивіденди'} hint={countryCode === 'PL' ? '19%' : '5%'} value={formatAmount(displayAmount(calc.dividendTax))} />}
                                                     {calc.rentTax > 0 && <Row label={t('wizard.summary.rentTax') || 'Оренда'} hint={countryCode === 'PL' ? `${((profile.lumpSumRate || 0.085) * 100).toFixed(1)}%` : '10%'} value={formatAmount(displayAmount(calc.rentTax))} />}
                                                     {(calc.interestTax ?? 0) > 0 && <Row label={t('wizard.summary.interestTax') || 'Відсотки'} hint={countryCode === 'PL' ? '19%' : '10%'} value={formatAmount(displayAmount(calc.interestTax ?? 0))} />}
                                                     {(calc.propertySaleTax ?? 0) > 0 && <Row label={t('wizard.summary.propertySaleTax') || 'Продаж майна'} hint={countryCode === 'PL' ? '19%' : '10%'} value={formatAmount(displayAmount(calc.propertySaleTax ?? 0))} />}
+                                                    {(calc.inheritanceTax ?? 0) > 0 && (
+                                                        <Row
+                                                            label='Спадщина / подарунки'
+                                                            hint={countryCode === 'UA' ? 'ПДФО + ВЗ' : undefined}
+                                                            value={formatAmount(displayAmount(calc.inheritanceTax ?? 0))}
+                                                        />
+                                                    )}
                                                 </div>
                                             )}
 
@@ -765,55 +815,6 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                                     );
                                 })()}
 
-                                {/* ЄСВ informational block - Ukraine only */}
-                                {(() => {
-                                    if (countryCode !== 'UA') return null;
-                                    const uaEmployerIncomes = profile.incomes.filter(inc =>
-                                        ['EMPLOYMENT', 'PENSION'].includes(inc.category) &&
-                                        (inc.sourceCountry || countryCode).toUpperCase() === 'UA'
-                                    );
-                                    if (uaEmployerIncomes.length === 0) return null;
-                                    const totalEsv = uaEmployerIncomes.reduce((sum, inc) => {
-                                        const months = (inc.period || 'YEAR') === 'MONTH'
-                                            ? Math.min(12, Math.max(1, inc.monthsActive || 12))
-                                            : 1;
-                                        const annual = (inc.grossAmount || 0) * months;
-                                        return inc.currency === 'UAH' ? sum + annual * 0.22 : sum;
-                                    }, 0);
-                                    if (totalEsv === 0) return null;
-                                    const esvPaid = uaEmployerIncomes.some(inc => inc.esvPaid === true);
-                                    return (
-                                        <div className="mb-4 pb-4 border-b border-border/50">
-                                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-3">
-                                                {t('wizard.summary.additionalInfo')}
-                                            </p>
-                                            <div className={`flex items-start gap-2.5 p-3 rounded-lg ${esvPaid ? 'bg-green-500/10 border border-green-500/25' : 'bg-blue-500/10 border border-blue-500/20'}`}>
-                                                <Info className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${esvPaid ? 'text-green-400' : 'text-blue-400'}`} />
-                                                <div className="flex-1">
-                                                    <div className="flex justify-between items-center">
-                                                        <span className="text-sm text-foreground">
-                                                            {t('wizard.summary.usvEstimate')}
-                                                            {esvPaid && (
-                                                                <span className="ml-2 text-xs font-semibold text-green-400 uppercase tracking-wide">
-                                                                    ✓ {language === 'uk' ? 'сплачено' : 'paid'}
-                                                                </span>
-                                                            )}
-                                                        </span>
-                                                        <span className={`font-mono text-sm font-semibold ${esvPaid ? 'text-green-400' : 'text-foreground'}`}>
-                                                            ~{formatAmount(totalEsv)} UAH
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-xs text-muted-foreground mt-1">
-                                                        {esvPaid
-                                                            ? (language === 'uk' ? 'Роботодавець нарахував та сплатив ЄСВ за вас.' : 'Your employer calculated and paid the SSC on your behalf.')
-                                                            : t('wizard.summary.usvNote')
-                                                        }
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    );
-                                })()}
 
                                 {/* Step-by-step breakdown (collapsible subsection) */}
                                 {breakdown.length > 0 && (

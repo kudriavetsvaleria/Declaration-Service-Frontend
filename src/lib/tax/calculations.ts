@@ -35,6 +35,7 @@ export interface TaxCalculationResult {
     rentTax: number; // 10% on rent after 10% deduction
     interestTax: number; // Tax on interest income
     propertySaleTax: number; // Tax on property sale
+    inheritanceTax?: number; // ПДФО + ВЗ on inheritance/gifts (UA only, ст. 174 ПКУ)
     // Early filing discount
     earlyFilingDiscount: number;
     finalTaxDue: number; // After all deductions and discounts

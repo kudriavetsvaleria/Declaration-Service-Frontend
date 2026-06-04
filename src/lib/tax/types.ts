@@ -135,6 +135,21 @@ export interface TaxProfile {
         hasUkraineTaxCertificate?: boolean; // Has certificate from Ukrainian tax office
     }>;
     
+    // Inheritance and gifts (ст. 174 ПКУ) — UA-specific
+    ukraineInheritance?: {
+        items: Array<{
+            id: string;
+            // FIRST_DEGREE: батьки, діти, подружжя, брати/сестри → 0%
+            // OTHER_RESIDENT: інші фізособи-резиденти UA → 5% ПДФО + ВЗ
+            // NON_RESIDENT: будь-яка особа-нерезидент → 18% ПДФО + ВЗ
+            relationshipType: 'FIRST_DEGREE' | 'OTHER_RESIDENT' | 'NON_RESIDENT';
+            amount: number;
+            currency: string;
+            description?: string;
+            taxAlreadyPaid?: number; // нотаріус вже утримав
+        }>;
+    };
+
     // Assets in Ukraine
     ukraineAssets?: {
         hasProperty: boolean;
@@ -235,6 +250,8 @@ export interface TaxProfile {
                 amount: number;
                 currency?: string;
                 description?: string;
+                period?: 'MONTH' | 'YEAR'; // чи сума за місяць чи за рік
+                months?: number;           // кількість місяців (якщо MONTH)
             }>;
         };
         
@@ -439,6 +456,7 @@ export const DEFAULT_PROFILE: TaxProfile = {
         }
     },
     ukraineAssets: undefined,
+    ukraineInheritance: undefined,
     governmentBenefits: undefined,
     financialAssistance: undefined,
     submissionIntent: 'INSTRUCTIONS'

@@ -4,6 +4,12 @@ import { TaxCalculationResult } from '../../calculations';
 import { UA_TAX_CONFIG, getFopConfigForYear } from './config';
 import { getResidenceFraction, isTaxResident, isIncomeInScope } from '../shared/period-utils';
 import { rateStore } from '../../services/rateStore';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+/** Повертає рядок залежно від поточної мови інтерфейсу */
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 const STANDARD_CATEGORIES = ['EMPLOYMENT', 'FREELANCE', 'BUSINESS', 'RENT', 'ROYALTY', 'PENSION', 'OTHER'];
 const EMPLOYER_USC_RATE = 0.22; // ЄСВ - зобов'язання роботодавця
@@ -48,13 +54,16 @@ function getFopRevenueUAH(profile: TaxProfile): number {
 }
 
 export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number, totalTaxableIncome?: number) {
-    // ст. 166.3.2 ПКУ: ліміт 4% від ЗАГАЛЬНОГО оподатковуваного доходу (не лише стандартної бази)
-    const donationsBase = Math.max(0, totalTaxableIncome ?? taxableIncome);
+    // ст. 166.3.2 ПКУ: ліміт 4% — база ТІЛЬКИ зарплатний дохід (ст. 166.4 ПКУ).
+    // Доходи від оренди, фрілансу, ФОП не входять до бази для розрахунку знижки.
+    const salaryBaseUAH = Math.max(0, profile.incomes
+        .filter(i => i.category === 'EMPLOYMENT')
+        .reduce((sum, i) => sum + toUAH(i.grossAmount || 0, i.currency, i.period, i.monthsActive), 0));
     const totalDonations = profile.deductions.donations.reduce((sum, d) =>
         sum + toUAH(Math.max(0, d.amount || 0), d.currency || 'UAH'), 0);
     const donations = Math.min(
         totalDonations,
-        donationsBase * UA_TAX_CONFIG.deductions.donationsCapRatio
+        salaryBaseUAH * UA_TAX_CONFIG.deductions.donationsCapRatio
     );
 
     // ст. 166.3.3 ПКУ: ліміт = 3 × мінімальна зарплата за кожний місяць навчання.
@@ -63,7 +72,10 @@ export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number
     const minWage = minWageByYear[profile.taxYear] ?? 8000;
     const educationMonthlyLimit = 3 * minWage; // 3 × мінзарплата за місяць навчання
     const educationAnnualLimit = educationMonthlyLimit * 12; // максимум за 12 місяців
-    const educationRaw = profile.deductions.education.expenses.reduce((sum, e) => sum + Math.max(0, e.amount || 0), 0);
+    const educationRaw = profile.deductions.education.expenses.reduce((sum, e) => {
+        const months = Math.min(12, Math.max(1, e.months ?? 12));
+        return sum + Math.max(0, (e.amount || 0) * months);
+    }, 0);
     const education = Math.min(educationRaw, educationAnnualLimit);
 
     // ст. 166.3.5 ПКУ: ліміт = 1,4 × прожитковий мінімум за місяць на кожен договір.
@@ -97,15 +109,27 @@ export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number
         disability = Math.round(pspBase * 1.5);
     }
 
+    // ст. 166.3.1 ПКУ: відсотки за іпотечним кредитом на основне місце проживання.
+    // Коефіцієнт = мінімальна площа / фактична площа (якщо площа ≤ 100 м² → коефіцієнт 1.0).
+    // Зменшує лише ПДФО (18%), ВЗ не зменшується.
+    let mortgage = 0;
+    if (
+        profile.deductions.mortgageInterest.hasMortgage &&
+        profile.deductions.mortgageInterest.propertyType === 'PRIMARY' &&
+        (profile.deductions.mortgageInterest.interestPaid || 0) > 0
+    ) {
+        mortgage = Math.max(0, profile.deductions.mortgageInterest.interestPaid || 0);
+    }
+
     return {
         children: 0,
         disability,
-        mortgage: 0,
+        mortgage,
         education,
         voluntary,
         donations,
         renovation: 0,
-        total: donations + education + voluntary + disability
+        total: donations + education + voluntary + disability + mortgage
     };
 }
 
@@ -204,19 +228,57 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     if (!isResident && outOfScopeUAH > 0) {
         breakdown.push({
             section: 'income',
-            label: 'Статус нерезидента',
+            label: l('Статус нерезидента', 'Non-resident status'),
             amount: 0,
             currency: 'UAH',
             note: `Менше 183 днів в Україні - до бази оподаткування включаються лише доходи з українських джерел. Виключено доходи з іноземних джерел: ${outOfScopeUAH.toFixed(2)} грн.`
         });
     }
 
+    // ── Окремі рядки по кожному джерелу доходу ──────────────────────────────
+    const CATEGORY_LABELS: Record<string, string> = {
+        EMPLOYMENT:    l('Працевлаштування', 'Employment'),
+        FREELANCE:     l('Фриланс', 'Freelance'),
+        BUSINESS:      l('Бізнес', 'Business'),
+        RENT:          l('Оренда', 'Rent'),
+        DIVIDEND:      l('Дивіденди', 'Dividends'),
+        INTEREST:      l('Відсотки', 'Interest'),
+        PENSION:       l('Пенсія', 'Pension'),
+        ROYALTY:       l('Роялті', 'Royalties'),
+        PROPERTY_SALE: l('Продаж майна', 'Property sale'),
+        OTHER:         l('Інші доходи', 'Other income'),
+    };
+    // Групуємо по категорії (сума в UAH)
+    const incomeByCategory: Record<string, number> = {};
+    profile.incomes.forEach((inc) => {
+        const amtUAH = toUAH(inc.grossAmount || 0, inc.currency, inc.period, inc.monthsActive, yearFraction);
+        const key = inc.category;
+        incomeByCategory[key] = (incomeByCategory[key] || 0) + amtUAH;
+    });
+    // Також додаємо спадщину якщо є
+    if (profile.ukraineInheritance?.items?.length) {
+        const inhTotal = profile.ukraineInheritance.items.reduce((s, i) => s + toUAH(i.amount || 0, i.currency), 0);
+        if (inhTotal > 0) incomeByCategory['INHERITANCE'] = inhTotal;
+        CATEGORY_LABELS['INHERITANCE'] = l('Спадщина / подарунки', 'Inheritance / gifts');
+    }
+    Object.entries(incomeByCategory).forEach(([cat, amt]) => {
+        if (amt > 0) {
+            breakdown.push({
+                section: 'income',
+                label: CATEGORY_LABELS[cat] ?? cat,
+                amount: amt,
+                currency: 'UAH',
+            });
+        }
+    });
+
+    // ── Загальний підсумок доходів ────────────────────────────────────────────
     breakdown.push({
         section: 'income',
-        label: 'Загальний валовий дохід',
+        label: l('Загальний валовий дохід', 'Total gross income'),
         amount: totalIncomeUAH,
         currency: 'UAH',
-        note: 'Усі задекларовані доходи, перераховані в гривні.'
+        note: l('Усі задекларовані доходи, перераховані в гривні.', 'All declared income converted to UAH.')
     });
 
     // ЄСВ роботодавця - інформаційний рядок (не впливає на суму до сплати працівником)
@@ -224,13 +286,50 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         const employerUscUAH = uaEmploymentIncomeUAH * EMPLOYER_USC_RATE;
         breakdown.push({
             section: 'social',
-            label: 'ЄСВ роботодавця (22%)',
+            label: l('ЄСВ роботодавця (22%)', 'Employer USC (22%)'),
             amount: employerUscUAH,
             base: uaEmploymentIncomeUAH,
             rate: EMPLOYER_USC_RATE,
             currency: 'UAH',
-            note: 'Зобов\'язання роботодавця - сплачується поверх вашої зарплати. У вашій декларації не відображається і до сплати не включається.'
+            note: l('Зобов\'язання роботодавця — сплачується поверх зарплати. У вашій декларації не відображається і до сплати не включається.', 'Employer obligation — paid on top of salary. Not included in your declaration or tax due.')
         });
+    }
+
+    // ── Спадщина та подарунки (ст. 174 ПКУ) — розраховується для всіх (і ФОП, і найманих) ─
+    let inheritancePitUAH = 0;
+    let inheritanceMilitaryUAH = 0;
+    let inheritanceTaxPaidUAH = 0;
+    if (profile.ukraineInheritance?.items?.length) {
+        profile.ukraineInheritance.items.forEach((item) => {
+            const amountUAH = toUAH(item.amount || 0, item.currency);
+            const pitRate = item.relationshipType === 'FIRST_DEGREE' ? 0
+                : item.relationshipType === 'NON_RESIDENT' ? 0.18
+                : 0.05; // OTHER_RESIDENT
+            const mlRate = item.relationshipType === 'FIRST_DEGREE' ? 0 : militaryLevyRate;
+            inheritancePitUAH += amountUAH * pitRate;
+            inheritanceMilitaryUAH += amountUAH * mlRate;
+            inheritanceTaxPaidUAH += toUAH(item.taxAlreadyPaid || 0, item.currency);
+        });
+
+        const inheritanceTotalTax = inheritancePitUAH + inheritanceMilitaryUAH;
+        if (inheritanceTotalTax > 0) {
+            breakdown.push({
+                section: 'tax',
+                label: l('Податок на спадщину/подарунки (ст. 174 ПКУ)', 'Inheritance/gift tax (Art. 174 Tax Code)'),
+                amount: inheritanceTotalTax,
+                currency: 'UAH',
+                note: `ПДФО: ${inheritancePitUAH.toFixed(2)} грн + ВЗ ${mlPct}%: ${inheritanceMilitaryUAH.toFixed(2)} грн.`
+            });
+        }
+        if (inheritanceTaxPaidUAH > 0) {
+            taxPaidUAH += inheritanceTaxPaidUAH;
+            breakdown.push({
+                section: 'payment',
+                label: l('Сплачено нотаріусом (утримано при оформленні спадщини)', 'Paid by notary (withheld at inheritance registration)'),
+                amount: inheritanceTaxPaidUAH,
+                currency: 'UAH'
+            });
+        }
     }
 
     if (isFop) {
@@ -403,23 +502,23 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
             });
         }
 
-        const estimatedTaxUAH = fopTaxUAH + fopMilitaryUAH + fopUscUAH;
+        const estimatedTaxUAH = fopTaxUAH + fopMilitaryUAH + fopUscUAH + inheritancePitUAH + inheritanceMilitaryUAH;
         const remainingTaxUAH = Math.max(0, estimatedTaxUAH - taxPaidUAH);
         const overpayment = Math.max(0, taxPaidUAH - estimatedTaxUAH);
 
         if (autoEmployerWithheld > 0) {
             breakdown.push({
                 section: 'payment',
-                label: 'Утримано роботодавцем (ПДФО + ВЗ)',
+                label: l('Утримано роботодавцем (ПДФО + ВЗ)', 'Withheld by employer (PIT + ML)'),
                 amount: autoEmployerWithheld,
                 currency: 'UAH',
-                note: `Розраховано автоматично: 18% ПДФО + ${mlPct}% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.`
+                note: l(`Розраховано автоматично: 18% ПДФО + ${mlPct}% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.`, `Auto-calculated: 18% PIT + ${mlPct}% ML on income from Ukrainian employer. Verify the amount in your Form 1-DF from the employer.`)
             });
         }
-        breakdown.push({ section: 'payment', label: 'Вже сплачено / утримано', amount: taxPaidUAH, currency: 'UAH' });
+        if (taxPaidUAH > 0) breakdown.push({ section: 'payment', label: l('Вже сплачено / утримано', 'Already paid / withheld'), amount: taxPaidUAH, currency: 'UAH' });
         breakdown.push({
             section: 'summary',
-            label: 'До сплати (залишок)',
+            label: l('До сплати (залишок)', 'Tax due (remaining)'),
             amount: remainingTaxUAH,
             currency: 'UAH',
             note: `${fopNote}${overpayment > 0 ? ` Переплата: ${overpayment.toLocaleString('uk-UA', { maximumFractionDigits: 2 })} грн.` : ''}`
@@ -474,26 +573,27 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     const taxableStandardUAH = Math.max(0, standardBaseUAH - appliedDeduction);
 
     const standardPitUAH = taxableStandardUAH * UA_TAX_CONFIG.rates.standardPit;
-    const totalPitUAH = standardPitUAH + dividendTaxUAH + interestTaxUAH + propertySaleTaxUAH;
+    const totalPitUAH = standardPitUAH + dividendTaxUAH + interestTaxUAH + propertySaleTaxUAH + inheritancePitUAH;
 
     // ВЗ рахується від валового доходу (до вирахувань) — ст. 1-1 Закону про ВЗ
+    // Для спадщини ВЗ вже розраховано окремо в inheritanceMilitaryUAH
     const militaryTaxBase = standardBaseUAH + dividendBaseUAH + interestBaseUAH + propertySaleBaseUAH;
-    const militaryLevyUAH = militaryTaxBase * militaryLevyRate;
+    const militaryLevyUAH = militaryTaxBase * militaryLevyRate + inheritanceMilitaryUAH;
 
     if (appliedDeduction > 0) {
         breakdown.push({
             section: 'deduction',
-            label: 'Податкові відрахування',
+            label: l('Податкові відрахування', 'Tax deductions'),
             amount: appliedDeduction,
             base: standardBaseUAH,
             currency: 'UAH',
-            note: 'Включає допустимі відрахування (освіта, інвалідність, пожертви, добровільні внески).'
+            note: l('Включає допустимі відрахування (освіта, іпотека, інвалідність, пожертви, добровільні внески). Військовий збір не зменшується.', 'Includes eligible deductions (education, mortgage, disability, donations, voluntary contributions). Military levy is not reduced.')
         });
     }
 
     breakdown.push({
         section: 'tax',
-        label: 'ПДФО (18%)',
+        label: l('ПДФО (18%)', 'PIT (18%)'),
         amount: standardPitUAH,
         base: taxableStandardUAH,
         rate: UA_TAX_CONFIG.rates.standardPit,
@@ -502,7 +602,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     if (dividendTaxUAH > 0) {
         breakdown.push({
             section: 'tax',
-            label: 'Податок на дивіденди',
+            label: l('Податок на дивіденди', 'Dividend tax'),
             amount: dividendTaxUAH,
             base: dividendBaseUAH,
             currency: 'UAH'
@@ -511,7 +611,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     if (interestTaxUAH > 0) {
         breakdown.push({
             section: 'tax',
-            label: 'Податок на відсотки',
+            label: l('Податок на відсотки', 'Interest tax'),
             amount: interestTaxUAH,
             base: interestBaseUAH,
             rate: UA_TAX_CONFIG.rates.interest,
@@ -521,7 +621,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     if (propertySaleTaxUAH > 0) {
         breakdown.push({
             section: 'tax',
-            label: 'Податок з продажу майна',
+            label: l('Податок з продажу майна', 'Property sale tax'),
             amount: propertySaleTaxUAH,
             base: propertySaleBaseUAH,
             currency: 'UAH'
@@ -529,11 +629,12 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     }
     breakdown.push({
         section: 'tax',
-        label: `Військовий збір (ВЗ ${mlPct}%)`,
+        label: l(`Військовий збір (ВЗ ${mlPct}%)`, `Military levy (ML ${mlPct}%)`),
         amount: militaryLevyUAH,
         base: militaryTaxBase,
         rate: militaryLevyRate,
-        currency: 'UAH'
+        currency: 'UAH',
+        note: l('За законом ВЗ нараховується на повний дохід до вирахувань (ст. 1-1 Закону про ВЗ). Податкова знижка ВЗ не зменшує.', 'By law, ML is charged on full income before deductions (Art. 1-1, ML Law). Tax deductions do not reduce ML.')
     });
 
     let foreignTaxCreditUAH = 0;
@@ -546,11 +647,11 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
 
         breakdown.push({
             section: 'credit',
-            label: 'Залік іноземного податку',
+            label: l('Залік іноземного податку', 'Foreign tax credit'),
             amount: foreignTaxCreditUAH,
             base: profile.foreignTaxRelief.foreignTaxPaid,
             currency: 'UAH',
-            note: 'Обмежено сумою ПДФО.'
+            note: l('Обмежено сумою ПДФО.', 'Capped at PIT amount.')
         });
     }
 
@@ -561,13 +662,13 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     if (autoEmployerWithheld > 0) {
         breakdown.push({
             section: 'payment',
-            label: 'Утримано роботодавцем (ПДФО + ВЗ)',
+            label: l('Утримано роботодавцем (ПДФО + ВЗ)', 'Withheld by employer (PIT + ML)'),
             amount: autoEmployerWithheld,
             currency: 'UAH',
             note: `Розраховано автоматично: 18% ПДФО + ${mlPct}% ВЗ з доходу від роботодавця-резидента України. Уточніть суму у довідці 1-ДФ від роботодавця.`
         });
     }
-    breakdown.push({ section: 'payment', label: 'Вже сплачено / утримано', amount: taxPaidUAH, currency: 'UAH' });
+    breakdown.push({ section: 'payment', label: l('Вже сплачено / утримано', 'Already paid / withheld'), amount: taxPaidUAH, currency: 'UAH' });
     breakdown.push({
         section: 'summary',
         label: 'До сплати (залишок)',
@@ -594,6 +695,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         rentTax: 0,
         interestTax: interestTaxUAH,
         propertySaleTax: propertySaleTaxUAH,
+        inheritanceTax: inheritancePitUAH + inheritanceMilitaryUAH > 0 ? inheritancePitUAH + inheritanceMilitaryUAH : undefined,
         earlyFilingDiscount: 0,
         finalTaxDue: remainingTaxUAH,
         calculationConfidence,

@@ -22,6 +22,7 @@ export function getWizardGroupsUA(): WizardGroup[] {
                 'fop_group',            // Step 2a: FOP group + VAT (only if FOP=YES)
                 'fop_financials',       // Step 2b: revenue / expenses / USC (only if FOP=YES)
                 'income_list',          // Step 2c: income sources + amounts (only if FOP=NO)
+                'income_inheritance',   // Step 2d: inheritance/gifts (shown for all UA users)
                 'social_insurance',
                 'financial_assistance'
             ]
@@ -31,6 +32,7 @@ export function getWizardGroupsUA(): WizardGroup[] {
             title: 'Deductions & Credits',
             steps: [
                 'deductions_disability',
+                'deductions_mortgage',
                 'deductions_education',
                 'deductions_voluntary',
                 'deductions_donations',
@@ -72,8 +74,24 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
         case 'financial_assistance':
             return false;
 
+        case 'income_inheritance':
+            // ст. 174 ПКУ: спадщина та подарунки — показуємо завжди (і ФОП, і найманим)
+            return true;
+
+        case 'deductions_mortgage':
+            // ст. 166.3.1 ПКУ: іпотечні відсотки — тільки для найманих працівників (не ФОП)
+            return !isFop;
+
         case 'deductions_disability':
             // PSP (ст. 169 ПКУ) applies only to employment income — hide for FOP and when no EMPLOYMENT income
+            if (isFop) return false;
+            return profile.incomes.some(i => i.category === 'EMPLOYMENT');
+
+        case 'deductions_education':
+        case 'deductions_voluntary':
+        case 'deductions_donations':
+            // ст. 166 ПКУ: знижка застосовується виключно до зарплатного доходу (ст. 166.4 ПКУ).
+            // ФОП не має права, фрілансери/орендодавці без зарплати — теж.
             if (isFop) return false;
             return profile.incomes.some(i => i.category === 'EMPLOYMENT');
 

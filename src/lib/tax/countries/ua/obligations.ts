@@ -34,8 +34,19 @@ export function determineObligationsUA(
     const hasInvestmentIncome = profile.incomes.some((i) => ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(i.category));
     const hasForeign = hasForeignIncome(profile) || facts.hasForeignIncome;
 
+    // Спадщина/подарунки від не першого ступеня → обов'язкова декларація (ст. 174.3 ПКУ)
+    const hasTaxableInheritance = (profile.ukraineInheritance?.items ?? [])
+        .some((i) => i.relationshipType !== 'FIRST_DEGREE');
+
     if (residence.status === 'RESIDENT' && hasForeign) {
         reasons.push('Ukraine residents are generally taxed on worldwide income; foreign income typically triggers annual declaration.');
+        verdict = 'MUST_FILE';
+        confidence = 'HIGH';
+        annexes.add(UA_TAX_CONFIG.forms.annualReturn);
+    }
+
+    if (hasTaxableInheritance) {
+        reasons.push('Отримання спадщини або подарунку від осіб, що не є першим ступенем споріднення, вимагає подачі декларації та сплати ПДФО і ВЗ (ст. 174 ПКУ).');
         verdict = 'MUST_FILE';
         confidence = 'HIGH';
         annexes.add(UA_TAX_CONFIG.forms.annualReturn);

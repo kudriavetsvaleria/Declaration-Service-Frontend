@@ -765,7 +765,7 @@ const en = {
         countryUA_desc: 'Flat rate 18% + military levy 5%. Declaration required for income earned abroad.',
         countryUA_fact1: 'Additional military levy 5%',
         countryUA_fact2: 'Mandatory for foreign income',
-        countryUA_fact3: 'Filing by May 1',
+        countryUA_fact3: 'Filing by April 30',
         // How it works
         howLabel: 'HOW IT WORKS',
         howTitle: 'From zero to result',
@@ -802,6 +802,7 @@ const en = {
         tax_class: 'Tax Class',
         tax_regime: 'Tax Regime',
         income_list: 'Income Sources',
+        income_inheritance: 'Inheritance & Gifts',
         assets_ukraine: 'Foreign Assets',
         social_insurance: 'Social Insurance',
         financial_assistance: 'Benefits & Assistance',
@@ -1004,6 +1005,7 @@ const uk = {
         tax_class:               'Податковий клас',
         tax_regime:              'Податковий режим',
         income_list:             'Джерела доходу',
+        income_inheritance:      'Спадщина та подарунки',
         assets_ukraine:          'Активи в Україні',
         social_insurance:        'Соціальне страхування',
         financial_assistance:    'Фінансова допомога',
@@ -1716,7 +1718,7 @@ const uk = {
         countryUA_desc: 'Фіксована ставка 18% + військовий збір 5%. Декларація обовʼязкова при доходах за кордоном.',
         countryUA_fact1: 'Додатково військовий збір 5%',
         countryUA_fact2: 'Обовʼязково при закордонних доходах',
-        countryUA_fact3: 'Подача до 1 травня',
+        countryUA_fact3: 'Подача до 30 квітня',
         // How it works
         howLabel: 'ЯК ЦЕ ПРАЦЮЄ',
         howTitle: 'Від нуля до результату',

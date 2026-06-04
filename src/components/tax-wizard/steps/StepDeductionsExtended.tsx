@@ -483,6 +483,115 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
 
     // --- MORTGAGE INTEREST DEDUCTION ---
     if (stepId === 'deductions_mortgage') {
+        const isUA = countryCode.toUpperCase() === 'UA';
+
+        // ── Ukraine: ст. 166.3.1 ПКУ ─────────────────────────────────────────
+        if (isUA) {
+            const hasMortgage = profile.deductions.mortgageInterest.hasMortgage;
+            const interestPaid = profile.deductions.mortgageInterest.interestPaid || 0;
+            return (
+                <div className="space-y-6 animate-in fade-in max-w-3xl">
+                    <div className="border-b border-border pb-4">
+                        <h3 className="text-2xl font-bold mb-2">Іпотечні відсотки</h3>
+                        <p className="text-muted-foreground">
+                            Відсотки за іпотекою на основне місце проживання вираховуються з бази ПДФО (ст. 166.3.1 ПКУ).
+                        </p>
+                    </div>
+
+                    <Card className="bg-blue-500/8 border-blue-500/20">
+                        <CardContent className="p-4 flex gap-3">
+                            <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                            <div className="text-sm text-blue-300 space-y-1">
+                                <p>
+                                    <strong>Умови:</strong> тільки для <strong>основного місця проживання</strong> (де ви зареєстровані). Вік значення не має.
+                                </p>
+                                <p>
+                                    <strong>Коефіцієнт площі:</strong> якщо площа ≤ 100 м² — вираховується вся сума відсотків. Якщо більше — пропорційно: 100 ÷ фактична площа (ст. 175 ПКУ).
+                                </p>
+                                <p>
+                                    Зменшує лише <strong>ПДФО (18%)</strong>. Військовий збір не зменшується. Документи: кредитний договір + довідка банку про сплачені відсотки.
+                                </p>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardContent className="p-6 space-y-6">
+                            <div className="space-y-3">
+                                <Label className="text-base font-semibold">Чи маєте ви іпотеку на основне місце проживання?</Label>
+                                <div className="flex gap-3">
+                                    {([
+                                        { value: 'YES', label: 'Так' },
+                                        { value: 'NO', label: 'Ні' },
+                                    ] as const).map(option => {
+                                        const isSelected = (hasMortgage ? 'YES' : 'NO') === option.value;
+                                        return (
+                                            <div
+                                                key={option.value}
+                                                className={`flex items-center gap-2 px-4 py-2.5 rounded-lg border-2 cursor-pointer transition-all select-none ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                                onClick={() => setProfile(prev => ({
+                                                    ...prev,
+                                                    deductions: {
+                                                        ...prev.deductions,
+                                                        mortgageInterest: {
+                                                            ...prev.deductions.mortgageInterest,
+                                                            hasMortgage: option.value === 'YES',
+                                                            propertyType: 'PRIMARY',
+                                                            interestPaid: option.value === 'NO' ? 0 : prev.deductions.mortgageInterest.interestPaid,
+                                                        }
+                                                    }
+                                                }))}
+                                            >
+                                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                    {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                                </div>
+                                                <span className="text-sm font-medium">{option.label}</span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {hasMortgage && (
+                                <div className="space-y-2 pt-4 border-t animate-in fade-in">
+                                    <Label className="text-sm font-semibold">
+                                        Сума відсотків, сплачених у {profile.taxYear} році (UAH)
+                                    </Label>
+                                    <Input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={interestPaid || ''}
+                                        onChange={(e) => setProfile(prev => ({
+                                            ...prev,
+                                            deductions: {
+                                                ...prev.deductions,
+                                                mortgageInterest: {
+                                                    ...prev.deductions.mortgageInterest,
+                                                    interestPaid: parseFloat(e.target.value) || 0,
+                                                    propertyType: 'PRIMARY',
+                                                }
+                                            }
+                                        }))}
+                                        placeholder="0.00"
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Знайдіть суму у щорічній довідці банку про сплачені відсотки.
+                                    </p>
+                                    {interestPaid > 0 && (
+                                        <p className="text-xs text-green-400 font-medium">
+                                            Економія на ПДФО: ~{Math.round(interestPaid * 0.18).toLocaleString('uk-UA')} грн
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+            );
+        }
+
+        // ── Bulgaria / other: young-family mortgage ───────────────────────────
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
@@ -638,7 +747,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             });
         };
 
-        const updateEducationExpense = (index: number, field: 'type' | 'amount' | 'description' | 'currency', value: any) => {
+        const updateEducationExpense = (index: number, field: 'type' | 'amount' | 'description' | 'currency' | 'period' | 'months', value: any) => {
             setProfile(prev => {
                 const newExpenses = [...prev.deductions.education.expenses];
                 newExpenses[index] = { ...newExpenses[index], [field]: value };
@@ -696,27 +805,38 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                 )}
 
                 <div className="space-y-4">
-                    {profile.deductions.education.expenses.map((expense, index) => (
-                        <Card key={expense.id} className="p-4 border-l-4 border-l-primary">
-                            <div className="flex items-end gap-4">
-                                <div className="flex-1 space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.forWhom') || 'Для кого?'}</Label>
+                    {profile.deductions.education.expenses.map((expense, index) => {
+                        const months = Math.min(12, Math.max(1, expense.months ?? 12));
+                        const annualAmount = (expense.amount || 0) * months;
+                        return (
+                        <Card key={expense.id} className="p-5 border-l-4 border-l-primary space-y-4">
+                            {/* Row 1: Для кого + Видалити */}
+                            <div className="flex items-center justify-between gap-4">
+                                <div className="flex-1 space-y-1.5">
+                                    <Label className="text-sm font-semibold">Для кого?</Label>
                                     <Select
                                         value={expense.type}
                                         onValueChange={(v) => updateEducationExpense(index, 'type', v)}
                                     >
-                                        <SelectTrigger className="w-full">
+                                        <SelectTrigger className="w-48">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="SELF">{t('wizard.deductions.self') || 'Self'}</SelectItem>
-                                            <SelectItem value="CHILD">{t('wizard.deductions.child') || 'Child'}</SelectItem>
-                                            <SelectItem value="SPOUSE">{t('wizard.deductions.spouse') || 'Spouse'}</SelectItem>
+                                            <SelectItem value="SELF">Для себе</SelectItem>
+                                            <SelectItem value="CHILD">Для дитини</SelectItem>
+                                            <SelectItem value="SPOUSE">Для подружжя</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
-                                <div className="flex-1 space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationAmount') || 'Сума'}</Label>
+                                <Button variant="ghost" size="sm" onClick={() => removeEducationExpense(index)} className="text-red-400 hover:text-red-300 hover:bg-red-950/30 mt-5">
+                                    <Trash2 className="w-4 h-4 mr-1" /> Видалити
+                                </Button>
+                            </div>
+
+                            {/* Row 2: Сума/міс + Місяців + Валюта */}
+                            <div className="grid grid-cols-3 gap-3">
+                                <div className="space-y-1.5">
+                                    <Label className="text-sm font-semibold">Сума за місяць</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -726,13 +846,23 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                         placeholder="0.00"
                                     />
                                 </div>
-                                <div className="space-y-2">
-                                    <Label className="text-sm font-semibold">{t('wizard.deductions.currency') || 'Валюта'}</Label>
+                                <div className="space-y-1.5">
+                                    <Label className="text-sm font-semibold">Місяців навчання</Label>
+                                    <Input
+                                        type="number"
+                                        min="1"
+                                        max="12"
+                                        value={months}
+                                        onChange={(e) => updateEducationExpense(index, 'months', Math.min(12, Math.max(1, parseInt(e.target.value) || 1)))}
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label className="text-sm font-semibold">Валюта</Label>
                                     <Select
                                         value={expense.currency || countryCurrency}
                                         onValueChange={(v) => updateEducationExpense(index, 'currency', v)}
                                     >
-                                        <SelectTrigger className="w-[90px]">
+                                        <SelectTrigger>
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -742,14 +872,20 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                         </SelectContent>
                                     </Select>
                                 </div>
-                                <div>
-                                    <Button variant="ghost" size="sm" onClick={() => removeEducationExpense(index)} className="text-red-500 hover:text-red-700">
-                                        <Trash2 className="w-4 h-4 mr-1" /> {t('wizard.remove') || 'Видалити'}
-                                    </Button>
-                                </div>
                             </div>
+
+                            {/* Підсумок за рік */}
+                            {(expense.amount || 0) > 0 && (
+                                <div className="flex items-center justify-end gap-2 text-sm">
+                                    <span className="text-muted-foreground">Разом за рік:</span>
+                                    <span className="font-semibold text-foreground">
+                                        {annualAmount.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} {expense.currency || countryCurrency}
+                                    </span>
+                                </div>
+                            )}
                         </Card>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 <div>
@@ -759,9 +895,11 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                 </div>
 
                 {profile.deductions.education.expenses.length > 0 && (() => {
+                    // Рахуємо річну суму: amount × months (як і в розрахунку)
                     const totals = profile.deductions.education.expenses.reduce<Record<string, number>>((acc, e) => {
                         const cur = e.currency || countryCurrency;
-                        acc[cur] = (acc[cur] || 0) + (e.amount || 0);
+                        const months = Math.min(12, Math.max(1, e.months ?? 12));
+                        acc[cur] = (acc[cur] || 0) + (e.amount || 0) * months;
                         return acc;
                     }, {});
                     return (

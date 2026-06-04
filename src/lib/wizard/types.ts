@@ -10,6 +10,7 @@ export type StepId =
     | 'tax_class'
     | 'tax_regime'
     | 'income_list'
+    | 'income_inheritance'
     | 'assets_ukraine'
     | 'social_insurance'
     | 'financial_assistance'
