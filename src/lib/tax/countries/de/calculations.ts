@@ -243,7 +243,6 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     const breakdown: CalculationBreakdownItem[] = [];
 
     profile.incomes.forEach((income) => {
-        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
         const inScope = isIncomeInScope(income.sourceCountry, 'DE', isResident, income.workCountry);
 

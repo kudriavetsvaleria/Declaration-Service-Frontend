@@ -246,11 +246,6 @@ export function buildTaxReportHtml(
             </tr>`;
           }).join('');
 
-    // Next steps
-    const stepsHtml = meta.instructions.map((step, i) =>
-        `<li><span class="step-badge">${i + 1}</span><span>${esc(step)}</span></li>`
-    ).join('');
-
     return `<!DOCTYPE html>
 <html lang="uk">
 <head>

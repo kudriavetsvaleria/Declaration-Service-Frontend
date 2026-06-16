@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTheme } from '@/hooks/useTheme';
 
 /* ── icons ── */
@@ -65,6 +66,7 @@ export function RegisterPage() {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  usePageTitle(t('auth.registerTitle') || 'Реєстрація');
 
   const [username,        setUsername]        = useState('');
   const [password,        setPassword]        = useState('');
@@ -301,7 +303,7 @@ export function RegisterPage() {
                 onChange={e => setPassword(e.target.value)} onBlur={() => touch('password')}
                 autoComplete="new-password"
               />
-              <button type="button" style={eyeBtn} tabIndex={-1} onClick={() => setShowPw(p => !p)}>
+              <button type="button" style={eyeBtn} tabIndex={-1} aria-label={showPw ? 'Приховати пароль' : 'Показати пароль'} onClick={() => setShowPw(p => !p)}>
                 {showPw ? <EyeClosed /> : <EyeOpen />}
               </button>
             </div>
@@ -345,7 +347,7 @@ export function RegisterPage() {
                 onChange={e => setConfirmPassword(e.target.value)} onBlur={() => touch('confirmPassword')}
                 autoComplete="new-password"
               />
-              <button type="button" style={eyeBtn} tabIndex={-1} onClick={() => setShowCpw(p => !p)}>
+              <button type="button" style={eyeBtn} tabIndex={-1} aria-label={showCpw ? 'Приховати підтвердження пароля' : 'Показати підтвердження пароля'} onClick={() => setShowCpw(p => !p)}>
                 {showCpw ? <EyeClosed /> : <EyeOpen />}
               </button>
             </div>

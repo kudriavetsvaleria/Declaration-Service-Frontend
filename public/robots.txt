@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Allow: /calculate
+Allow: /faq
+Allow: /support
+
+Disallow: /profile
+Disallow: /dashboard
+Disallow: /admin/
+
+Sitemap: /sitemap.xml

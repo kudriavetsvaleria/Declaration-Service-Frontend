@@ -26,7 +26,7 @@ export function getWizardGroupsFR(): WizardGroup[] {
                 'selfemployed_financials',
                 'income_list',
                 'government_benefits',
-                'financial_assistance',  // shown for TEMPORARY_PROTECTION holders
+                'financial_assistance',
             ]
         },
         {
@@ -36,9 +36,13 @@ export function getWizardGroupsFR(): WizardGroup[] {
                 'family_status',
                 'deductions_children',
                 'deductions_disability',
+                'deductions_frais_professionnels', // Art. 83 CGI — abattement 10% vs frais réels
                 'deductions_voluntary',
                 'deductions_donations',
-                'deductions_mortgage'
+                'deductions_garde_enfants',        // Art. 200 quater B CGI — garde d'enfants
+                'deductions_emploi_domicile',      // Art. 199 sexdecies CGI — emploi à domicile
+                // deductions_mortgage intentionally omitted:
+                // mortgage interest deduction was abolished in France in 2011
             ]
         },
         {
@@ -54,10 +58,10 @@ export function isStepRelevantFR(stepId: string, profile: TaxProfile): boolean {
         case 'residence_vital_interests':
             return profile.residenceStatus?.type !== 'PERMANENT_RESIDENCE';
 
-        case 'income_list': {
-            const isSE = profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
-            return !isSE;
-        }
+        case 'income_list':
+            // Only hide for micro-entrepreneur (they use selfemployed_financials exclusively).
+            // TNS (régime réel) can have both employment income AND self-employed income simultaneously.
+            return profile.selfEmployedStatus !== 'MICRO_ENTREPRENEUR';
 
         case 'family_status':
             return shouldAskFamilyStatus();
@@ -71,12 +75,29 @@ export function isStepRelevantFR(stepId: string, profile: TaxProfile): boolean {
         case 'government_benefits':
             return true;
 
-        // Shown when user has TEMPORARY_PROTECTION status or Ukrainian context
         case 'financial_assistance':
             return shouldAskFinancialAssistance(profile);
 
         case 'deductions_fop':
+        case 'deductions_mortgage':
+            // Mortgage interest deduction was abolished in France (valid only until 2011).
+            // deductions_fop is Ukraine-specific.
             return false;
+
+        case 'deductions_frais_professionnels':
+            // Only relevant when there is employment income
+            return profile.incomes.some(i => i.category === 'EMPLOYMENT');
+
+        case 'deductions_garde_enfants':
+            // Show only if there are children under 6 in the profile
+            return profile.deductions.children.some(c => {
+                if (!c.birthDate) return true; // unknown age — show anyway
+                const age = profile.taxYear - new Date(c.birthDate).getFullYear();
+                return age < 6;
+            });
+
+        case 'deductions_emploi_domicile':
+            return true; // emploi à domicile is available to all FR residents
 
         default:
             return true;

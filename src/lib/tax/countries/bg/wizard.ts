@@ -67,9 +67,12 @@ export function isStepRelevantBG(stepId: string, profile: TaxProfile): boolean {
         case 'selfemployed_financials':
             return !!isSelfEmployed;
 
-        // Income step hidden when self-employed (they enter revenue in selfemployed_financials)
+        // income_list is always shown:
+        // • not self-employed → full income entry (employment, freelance, rent, dividends, etc.)
+        // • self-employed     → passive income only (rent, dividends, interest, property sale)
+        //   Self-employment revenue is entered in selfemployed_financials, not here.
         case 'income_list':
-            return !isSelfEmployed;
+            return true;
 
 
         case 'social_insurance':

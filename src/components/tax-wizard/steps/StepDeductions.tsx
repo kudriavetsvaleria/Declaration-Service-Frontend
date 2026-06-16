@@ -4,10 +4,8 @@ import { StepProps } from '@/lib/wizard/types';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Card, CardContent } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Info } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getFopConfigForYear } from '@/lib/tax/countries/ua/config';
@@ -152,6 +150,8 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
 
         // Ліміти та ставки залежать від обраного податкового року
         const fopYearCfg = getFopConfigForYear(profile.taxYear);
+        // Конфіг 2025 використовується для інформаційних підказок про майбутні ставки ВЗ
+        const fopCfg2025 = getFopConfigForYear(2025);
         const fmt = (n: number) => n.toLocaleString('uk-UA');
 
         const fopGroupOptions: { value: '1' | '2' | '3' | 'GENERAL'; label: string; limits: string; rates: string; tooltip?: string }[] = [
@@ -162,7 +162,14 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                 rates: `Фіксовано: ${fopYearCfg.group1.singleTaxMonthly} грн/міс єдиний податок` +
                        (fopYearCfg.group1.militaryLevyMonthly > 0
                            ? ` + ${fopYearCfg.group1.militaryLevyMonthly} грн/міс військовий збір (з 2025)`
-                           : ' (без ВЗ до 2025)')
+                           : ' (без ВЗ до 2025)'),
+                tooltip: (() => {
+                    const ml1 = fopYearCfg.group1.militaryLevyMonthly;
+                    const mlNote = ml1 > 0
+                        ? ` Військовий збір — фіксовано ${ml1} грн/міс (10% мін. зарплати), нараховується незалежно від доходу.`
+                        : ` З 2025 р. додається фіксований військовий збір ${fopCfg2025.group1.militaryLevyMonthly} грн/міс (10% мін. зарплати).`;
+                    return `Найпростіша група для дрібних підприємців. Дозволені види діяльності: роздрібна торгівля на ринках та побутові послуги населенню (перелік обмежений ст. 291.4 ПКУ). Не можна обслуговувати юридичних осіб або ФОП. Єдиний податок — фіксована сума (до 10% мін. зарплати/міс). ЄСВ — мінімальний (обов'язково).${mlNote}`;
+                })()
             },
             {
                 value: '2',
@@ -171,7 +178,14 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                 rates: `Фіксовано: ${fopYearCfg.group2.singleTaxMonthly} грн/міс єдиний податок` +
                        (fopYearCfg.group2.militaryLevyMonthly > 0
                            ? ` + ${fopYearCfg.group2.militaryLevyMonthly} грн/міс військовий збір (з 2025)`
-                           : ' (без ВЗ до 2025)')
+                           : ' (без ВЗ до 2025)'),
+                tooltip: (() => {
+                    const ml2 = fopYearCfg.group2.militaryLevyMonthly;
+                    const mlNote = ml2 > 0
+                        ? ` Військовий збір — фіксовано ${ml2} грн/міс (10% мін. зарплати), нараховується незалежно від доходу.`
+                        : ` З 2025 р. додається фіксований військовий збір ${fopCfg2025.group2.militaryLevyMonthly} грн/міс (10% мін. зарплати).`;
+                    return `Підходить для надання послуг іншим ФОП та фізичним особам, а також для виробництва/продажу товарів. Не можна надавати послуги юридичним особам — загальносистемникам (крім платників єдиного податку). Єдиний податок — фіксований (до 20% мін. зарплати/міс). ЄСВ — мінімальний (обов'язково).${mlNote}`;
+                })()
             },
             {
                 value: '3',
@@ -179,14 +193,34 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                 limits: `Ліміт: ${fmt(fopYearCfg.group3.annualRevenueLimit)} грн/рік (1167 × мін. зарплата ${profile.taxYear} р.)`,
                 rates: profile.fopVatRegistered
                     ? '3% від виручки (платник ПДВ) + 1% військового збору'
-                    : '5% від виручки + 1% військового збору'
+                    : '5% від виручки + 1% військового збору',
+                tooltip: (() => {
+                    const vzNote = profile.taxYear >= 2025
+                        ? ' Додатково 1% військового збору від усієї виручки (Закон № 4015-IX).'
+                        : profile.taxYear === 2024
+                            ? ' З 01.08.2024 — додатково 1% військового збору від виручки (пропорційно за 5 місяців).'
+                            : ' До 2024 р. — без військового збору.';
+                    return `Найгнучкіша група єдиного податку — немає обмежень на коло клієнтів (можна працювати з будь-якими юрособами та ФОП). Ставка: 5% від виручки (без ПДВ) або 3% + реєстрація платником ПДВ.${vzNote} ЄСВ — мінімальний (обов'язково). При перевищенні ліміту доходу підприємець зобов'язаний перейти на загальну систему з 1-го числа місяця, наступного за кварталом перевищення (ст. 293.8 ПКУ).`;
+                })()
             },
             {
                 value: 'GENERAL',
                 label: 'Загальна система',
                 limits: 'Ліміт доходу — не встановлено',
-                rates: '18% ПДФО + 5% військового збору від чистого прибутку (доходи − витрати)',
-                tooltip: 'Ви залишаєтесь зареєстрованим підприємцем, але замість єдиного податку платите 18% ПДФО + 5% військового збору - і лише з чистого прибутку (виручка мінус документально підтверджені витрати). Якщо витрати великі (обладнання, оренда, зарплати) - це вигідніше, ніж 5% групи 3 від усієї виручки. Обирають також при перевищенні ліміту групи 3 або якщо клієнти потребують повної бухгалтерії.'
+                rates: (() => {
+                    // ВЗ для ФОП загальна система: до 2024 — 0%, 2024 — 1.5% (з 01.08.2024), 2025+ — 5%
+                    const generalMlPct = profile.taxYear >= 2025 ? 5 : profile.taxYear === 2024 ? 1.5 : 0;
+                    return generalMlPct > 0
+                        ? `18% ПДФО + ${generalMlPct}% військового збору від чистого прибутку (доходи − витрати)`
+                        : '18% ПДФО від чистого прибутку (доходи − витрати), без ВЗ';
+                })(),
+                tooltip: (() => {
+                    const generalMlPct = profile.taxYear >= 2025 ? 5 : profile.taxYear === 2024 ? 1.5 : 0;
+                    const mlNote = generalMlPct > 0
+                        ? `${generalMlPct}% військового збору`
+                        : 'без військового збору (введено з серпня 2024)';
+                    return `Ви залишаєтесь зареєстрованим підприємцем, але замість єдиного податку платите 18% ПДФО + ${mlNote} — і лише з чистого прибутку (виручка мінус документально підтверджені витрати). Якщо витрати великі (обладнання, оренда, зарплати) — це вигідніше, ніж 5% групи 3 від усієї виручки. Обирають також при перевищенні ліміту групи 3 або якщо клієнти потребують повної бухгалтерії.`;
+                })()
             }
         ];
 
@@ -353,7 +387,11 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                                             При перевищенні ліміту ФОП зобов'язаний{' '}
                                             {fopGroup === '1' || fopGroup === '2'
                                                 ? `перейти до групи ${+fopGroup + 1} або на загальну систему з 1-го числа наступного місяця після перевищення (ПКУ ст. 293.8).`
-                                                : 'перейти на загальну систему оподаткування з 1-го числа наступного місяця після перевищення (ПКУ ст. 293.8). Сума понад ліміт оподатковується ПДФО 18% + ВЗ 5%.'}
+                                                : (() => {
+                                                    const overLimitMlPct = profile.taxYear >= 2025 ? 5 : profile.taxYear === 2024 ? 1.5 : 0;
+                                                    const mlText = overLimitMlPct > 0 ? ` + ВЗ ${overLimitMlPct}%` : '';
+                                                    return `перейти на загальну систему оподаткування з 1-го числа наступного місяця після перевищення (ПКУ ст. 293.8). Сума понад ліміт оподатковується ПДФО 18%${mlText}.`;
+                                                })()}
                                         </p>
                                     </div>
                                 </div>
@@ -380,36 +418,50 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                             </div>
                         )}
 
-                        {/* USC (ЄСВ) override */}
-                        <div className="space-y-2">
-                            <Label htmlFor="fop-usc" className="text-sm font-semibold flex items-center gap-1.5">
-                                {t('wizard.fop.uscActual') || 'Фактично сплачений ЄСВ за рік, грн'}
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <button type="button" className="text-slate-400 hover:text-slate-600">
-                                            <Info className="w-3.5 h-3.5" />
-                                        </button>
-                                    </TooltipTrigger>
-                                    <TooltipContent className="max-w-xs text-xs leading-relaxed">
-                                        {t('wizard.fop.uscTooltip') || 'Мінімум ЄСВ: 22% від мінімальної зарплати (8 000 грн) = 1 760 грн/міс = 21 120 грн/рік (2025). Якщо залишити порожнім - порахуємо мінімум автоматично.'}
-                                    </TooltipContent>
-                                </Tooltip>
-                            </Label>
-                            <Input
-                                id="fop-usc"
-                                type="number"
-                                min="0"
-                                placeholder={profile.taxYear >= 2025 ? '21 120 (мінімум за 2025 р.)' : '0'}
-                                value={profile.fopUscActual ?? ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? undefined : parseFloat(e.target.value) || 0;
-                                    setProfile(prev => ({ ...prev, fopUscActual: val }));
-                                }}
-                            />
-                            <p className="text-xs text-muted-foreground">
-                                {t('wizard.fop.uscHint') || 'Необов\'язково. Залиште порожнім, щоб використати мінімальне нарахування.'}
-                            </p>
-                        </div>
+                        {/* USC (ЄСВ) override — динамічно по роках */}
+                        {(() => {
+                            const FOP_MIN_WAGE_USC: Record<number, number> = { 2022: 6500, 2023: 6700, 2024: 7100, 2025: 8000, 2026: 8647 };
+                            const minWageUsc = FOP_MIN_WAGE_USC[profile.taxYear] ?? 8000;
+                            const uscMonthly = Math.round(minWageUsc * 0.22 * 100) / 100;
+                            const uscAnnual  = Math.round(uscMonthly * 12 * 100) / 100;
+                            const fmtUAH = (n: number) => n.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
+                            const isMandatory = profile.taxYear >= 2024;
+                            return (
+                                <div className="space-y-2">
+                                    <Label htmlFor="fop-usc" className="text-sm font-semibold flex items-center gap-1.5">
+                                        {t('wizard.fop.uscActual') || 'Фактично сплачений ЄСВ за рік, грн'}
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <button type="button" className="text-slate-400 hover:text-slate-600">
+                                                    <Info className="w-3.5 h-3.5" />
+                                                </button>
+                                            </TooltipTrigger>
+                                            <TooltipContent className="max-w-xs text-xs leading-relaxed">
+                                                {isMandatory
+                                                    ? `Мінімум ЄСВ ${profile.taxYear} р.: 22% × ${fmtUAH(minWageUsc)} грн (мін. зарплата) = ${fmtUAH(uscMonthly)} грн/міс = ${fmtUAH(uscAnnual)} грн/рік. Якщо залишити порожнім — порахуємо мінімум автоматично.`
+                                                    : `У ${profile.taxYear} р. ФОП міг не сплачувати ЄСВ (пільга діяла до 2024). Вкажіть фактично сплачену суму або залиште 0.`}
+                                            </TooltipContent>
+                                        </Tooltip>
+                                    </Label>
+                                    <Input
+                                        id="fop-usc"
+                                        type="number"
+                                        min="0"
+                                        placeholder={isMandatory ? `${fmtUAH(uscAnnual)} (мінімум за ${profile.taxYear} р.)` : '0'}
+                                        value={profile.fopUscActual ?? ''}
+                                        onChange={(e) => {
+                                            const val = e.target.value === '' ? undefined : parseFloat(e.target.value) || 0;
+                                            setProfile(prev => ({ ...prev, fopUscActual: val }));
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        {isMandatory
+                                            ? `Обов'язково з 2024 р. Залиште порожнім — застосується мінімум (${fmtUAH(uscAnnual)} грн).`
+                                            : t('wizard.fop.uscHint') || 'Необов\'язково. Залиште порожнім, щоб використати мінімальне нарахування.'}
+                                    </p>
+                                </div>
+                            );
+                        })()}
                     </CardContent>
                 </Card>
 

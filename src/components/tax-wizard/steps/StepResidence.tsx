@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { StepProps } from '@/lib/wizard/types';
 import { Check, Info, AlertTriangle } from 'lucide-react';
 import { Input } from '@/components/ui/input';

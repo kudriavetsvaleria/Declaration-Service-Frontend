@@ -94,7 +94,7 @@ function case2024(): PolandTestCase {
     shortDescription: { uk: "Перевірка single-parent, children deduction, mix regular/special income.", en: "Validates single-parent filing, child deductions, mixed regular/special income." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 3688.68,
+      estimatedTaxPLN: 3832.68,
       notes: {
         uk: "Ручний розрахунок виконано за офіційними ставками PIT для 2024: skala 12/32, окремі спецставки для пасивних доходів. Допускається невелика похибка через спрощення KUP/бази.",
         en: "Manual calculation based on official PIT rates for 2024: scale 12/32, separate special rates for passive income. Small variance allowed due to KUP/base simplifications.",

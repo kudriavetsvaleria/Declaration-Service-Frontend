@@ -1,26 +1,23 @@
 import { useEffect, useState, useMemo } from "react";
+import { usePageTitle } from "../hooks/usePageTitle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays, Palette, Sun, Moon, Download } from "lucide-react";
 import { useLanguage } from "../i18n/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
-import { resendVerificationEmail, changePassword } from "@/api/auth";
+import { changePassword } from "@/api/auth";
 import { useToastContext } from "@/components/ToastProvider";
 import { useNavigate } from "react-router-dom";
 import { listDeclarations, deleteDeclaration } from "@/api/declarations";
 import type { DeclarationDto } from "@/api/declarations";
 import { deriveFacts } from "@/lib/tax/facts";
-import { getCountryTaxSystem, getCountryCurrency } from "@/lib/tax/core/country-registry";
+import { getCountryTaxSystemAsync, getCountryCurrency } from "@/lib/tax/core/country-registry";
 import { buildTaxReportHtml } from "@/lib/tax/exports/taxReportExport";
 import { useTheme } from "@/hooks/useTheme";
 
 const SESSION_DRAFT_KEY = 'tax_wizard_session_v4';
 const DECLS_CACHE_KEY = (uid: string) => `decl_cache_v1_${uid}`;
 const MAX_DRAFTS = 5;
-
-const COUNTRY_FLAGS: Record<string, string> = {
-  PL: '🇵🇱', BG: '🇧🇬', DE: '🇩🇪', ES: '🇪🇸', FR: '🇫🇷', UA: '🇺🇦', CZ: '🇨🇿',
-};
 
 // Tax filing deadlines per country (month 1-based, day)
 const TAX_DEADLINES: Record<string, { month: number; day: number; label: string }> = {
@@ -54,10 +51,9 @@ type Tab = 'declarations' | 'profile' | 'settings';
 
 
 export function ProfilePage() {
+  usePageTitle('Профіль');
   const [tab, setTab]               = useState<Tab>('declarations');
   const [drafts, setDrafts]         = useState<DeclarationDto[]>([]);
-  const [resendSent, setResendSent] = useState(false);
-  const [resending, setResending]   = useState(false);
   const [oldPw, setOldPw]           = useState('');
   const [newPw, setNewPw]           = useState('');
   const [confirmPw, setConfirmPw]   = useState('');
@@ -75,7 +71,6 @@ export function ProfilePage() {
 
   const { language, setLanguage, t } = useLanguage();
   const { theme, setTheme } = useTheme();
-  const isDark = theme === 'dark';
   const locale = language === 'en' ? 'en-GB' : 'uk-UA';
 
   const TABS = [
@@ -194,7 +189,7 @@ export function ProfilePage() {
     } finally { setPwLoading(false); }
   }
 
-  function handleReport(draft: DeclarationDto) {
+  async function handleReport(draft: DeclarationDto) {
     if (reportUrls[draft.id]) {
       window.open(reportUrls[draft.id], '_blank');
       return;
@@ -204,7 +199,7 @@ export function ProfilePage() {
       const profile = snap.profile ?? snap;
       const country = profile.residencePeriods?.[0]?.country || draft.countryCode || 'BG';
       const facts = deriveFacts(profile);
-      const system = getCountryTaxSystem(country);
+      const system = await getCountryTaxSystemAsync(country);
       const residence = system.determineResidence(profile, facts);
       const obligations = system.determineObligations(profile, facts, residence);
       const calc = system.calculateTax(profile);
@@ -308,20 +303,6 @@ export function ProfilePage() {
             )}
           </div>
 
-          {/* Email banner compact */}
-          {user && !user.emailConfirmed && user.email && (
-            <div style={{ background: 'rgba(234,179,8,.07)', border: '1px solid rgba(234,179,8,.2)', borderRadius: 10, padding: '10px 14px', marginBottom: 16 }}>
-              <p style={{ margin: '0 0 7px', fontSize: 12, color: '#fde68a', lineHeight: 1.4 }}>{t('profile.emailNotVerified') || '⚠ Email не підтверджено'}</p>
-              {!resendSent
-                ? <button onClick={() => { setResending(true); resendVerificationEmail().then(() => setResendSent(true)).catch(() => showError(t('profile.resendError') || "Помилка")).finally(() => setResending(false)); }} disabled={resending}
-                    style={{ background: 'rgba(234,179,8,.15)', border: '1px solid rgba(234,179,8,.25)', borderRadius: 7, color: '#fbbf24', fontSize: 11.5, fontWeight: 600, padding: '5px 12px', cursor: 'pointer', width: '100%' }}>
-                    {resending ? (t('profile.resending') || 'Надсилаємо…') : (t('profile.resend') || 'Надіслати повторно')}
-                  </button>
-                : <span style={{ fontSize: 11.5, color: 'rgba(253,230,138,.5)' }}>{t('profile.resent') || 'Надіслано ✓'}</span>
-              }
-            </div>
-          )}
-
           <nav style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 12 }}>
             {TABS.map(t => (
               <button key={t.id} className={`pf-tab${tab === t.id ? ' active' : ''}`} onClick={() => setTab(t.id)}>
@@ -383,7 +364,6 @@ export function ProfilePage() {
                   {drafts.map((draft, i) => {
                     const country = draft.countryCode || '';
                     const taxYear = draft.taxYear;
-                    const flag    = COUNTRY_FLAGS[country] ?? '📄';
                     const date    = new Date(draft.updatedAtUtc ?? draft.createdAtUtc);
                     const deadline = country && taxYear ? getDeadline(country, taxYear) : null;
                     const dlStatus = deadline ? deadlineStatus(deadline.date) : null;
@@ -421,26 +401,12 @@ export function ProfilePage() {
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
-                          {(() => {
-                            const complete = isDraftComplete(draft);
-                            const downloaded = !!reportUrls[draft.id];
-                            return (
-                              <button
-                                onClick={() => complete && handleReport(draft)}
-                                title={complete ? (downloaded ? (language === 'uk' ? 'Відкрити звіт' : 'Open report') : (language === 'uk' ? 'Завантажити звіт' : 'Download report')) : (language === 'uk' ? 'Заповніть декларацію до кінця' : 'Complete the declaration first')}
-                                style={{ padding: '7px 11px', borderRadius: 8, border: `1px solid ${complete ? 'rgba(99,102,241,.3)' : 'rgba(255,255,255,0.07)'}`, background: complete ? 'rgba(99,102,241,.1)' : 'rgba(255,255,255,0.03)', color: complete ? '#a5b4fc' : 'rgba(148,163,184,.3)', cursor: complete ? 'pointer' : 'default', display: 'flex', alignItems: 'center', transition: 'all .15s' }}>
-                                {downloaded
-                                  ? <FileText style={{ width: 13, height: 13 }} />
-                                  : <Download style={{ width: 13, height: 13 }} />}
-                              </button>
-                            );
-                          })()}
                           <button onClick={() => navigate(`/calculate?draft=${draft.id}`)} className="pf-btn-open"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.04)', color: 'var(--foreground)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}>
                             <ChevronRight style={{ width: 12, height: 12 }} /> {t('profile.openDraft') || 'Відкрити'}
                           </button>
                           <button onClick={() => { setDraftToDelete(draft); setDeleteConfirmOpen(true); }} className="pf-btn-del"
-                            style={{ padding: '7px 11px', borderRadius: 8, border: '1px solid rgba(239,68,68,.2)', background: 'rgba(239,68,68,.06)', color: '#f87171', cursor: 'pointer', display: 'flex', alignItems: 'center', transition: 'all .15s' }}>
+                            style={{ width: 32, height: 32, padding: 0, borderRadius: 8, border: '1px solid rgba(239,68,68,.2)', background: 'rgba(239,68,68,.06)', color: '#f87171', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, transition: 'all .15s' }}>
                             <Trash2 style={{ width: 13, height: 13 }} />
                           </button>
                         </div>
@@ -465,7 +431,7 @@ export function ProfilePage() {
                   <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('profile.accountSection') || 'Акаунт'}</p>
                   <div className="pf-row">
                     <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>{t('profile.usernameLabel') || 'Нікнейм'}</span>
-                    <code style={{ fontSize: 13, fontWeight: 600, color: 'var(--foreground)', fontFamily: 'monospace' }}>@{user?.username}</code>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--foreground)' }}>@{user?.username}</span>
                   </div>
                   <div className="pf-row">
                     <span style={{ fontSize: 13, color: 'var(--muted-foreground)' }}>{t('profile.emailLabel') || 'Email'}</span>
@@ -628,7 +594,7 @@ export function ProfilePage() {
                         <div style={{ position: 'relative' }}>
                           <input className="pf-inp" type={show ? 'text' : 'password'} value={val}
                             onChange={e => set(e.target.value)} placeholder="••••••••" required style={inp({ paddingRight: 42 })} />
-                          <button type="button" onClick={toggle} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(100,116,139,.5)', display: 'flex', padding: 2 }}>
+                          <button type="button" onClick={toggle} aria-label={show ? 'Приховати пароль' : 'Показати пароль'} style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(100,116,139,.5)', display: 'flex', padding: 2 }}>
                             {show ? <EyeOff /> : <EyeOn />}
                           </button>
                         </div>

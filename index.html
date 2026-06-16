@@ -1,10 +1,26 @@
 <!doctype html>
-<html lang="en">
+<html lang="uk">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>declaration-service-frontend</title>
+    <!-- Preconnect to Google Fonts (critical — CSS is loaded from index.css @import) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- dns-prefetch fallback for older browsers -->
+    <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+    <link rel="dns-prefetch" href="https://fonts.gstatic.com" />
+    <!-- Google Fonts via <link> instead of CSS @import to avoid render-blocking -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" />
+    <!-- Preconnect to backend API origin -->
+    <link rel="preconnect" href="http://localhost:5069" />
+    <link rel="dns-prefetch" href="http://localhost:5069" />
+    <title>Declaration Service — Податкові декларації для мігрантів</title>
+    <meta name="description" content="Онлайн-сервіс для підготовки та подання податкових декларацій у країнах ЄС. Підтримка BG, PL, DE, FR, ES, UA. Покроковий wizard, розрахунок податків, поради щодо резиденства." />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:title" content="Declaration Service" />
+    <meta property="og:description" content="Підготовка податкових декларацій для мігрантів у країнах ЄС" />
+    <meta property="og:type" content="website" />
   </head>
   <body>
     <div id="root"></div>

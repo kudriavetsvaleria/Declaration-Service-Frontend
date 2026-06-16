@@ -53,7 +53,7 @@ function getFopRevenueUAH(profile: TaxProfile): number {
         .reduce((sum, income) => sum + toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive), 0);
 }
 
-export function calculateDeductionsUA(profile: TaxProfile, taxableIncome: number, totalTaxableIncome?: number) {
+export function calculateDeductionsUA(profile: TaxProfile, _taxableIncome: number, _totalTaxableIncome?: number) {
     // ст. 166.3.2 ПКУ: ліміт 4% — база ТІЛЬКИ зарплатний дохід (ст. 166.4 ПКУ).
     // Доходи від оренди, фрілансу, ФОП не входять до бази для розрахунку знижки.
     const salaryBaseUAH = Math.max(0, profile.incomes
@@ -163,7 +163,6 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
     let autoEmployerWithheld = 0;
 
     profile.incomes.forEach((income) => {
-        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const amountUAH = toUAH(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
         const inScope = isIncomeInScope(income.sourceCountry, 'UA', isResident, income.workCountry);
 
@@ -340,11 +339,12 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
         let fopMilitaryUAH = 0;
         let fopNote = '';
 
-        // ЄСВ: обов'язковий з 2024 р. (пільгу скасовано з 2024).
-        // Мінімум: 22% від мінімальної зарплати на 01.01 відповідного року.
+        // ЄСВ: обов'язковий з 2024 р. (пільгу скасовано з 2024, Закон № 3721-IX).
+        // Мінімум: 22% від мінімальної зарплати на 01.01 відповідного року (ст. 8 Закону про ЄСВ).
         const fopCfg = getFopConfigForYear(profile.taxYear);
-        const USC_MONTHLY_UAH = Math.round((fopCfg.group1.annualRevenueLimit / 167) * 0.22); // 22% мін. зарплати
-        const uscMinimum = profile.taxYear >= 2024 ? USC_MONTHLY_UAH * 12 : 0;
+        const fopMinWage = fopCfg.group1.annualRevenueLimit / 167; // відновлюємо мін.зп з ліміту гр.1
+        const USC_MONTHLY_UAH = Math.round(fopMinWage * 0.22 * 100) / 100; // 22% мін.зп, з копійками
+        const uscMinimum = profile.taxYear >= 2024 ? Math.round(USC_MONTHLY_UAH * 12 * 100) / 100 : 0;
         const fopUscUAH = (profile.fopUscActual !== undefined && profile.fopUscActual >= 0)
             ? profile.fopUscActual
             : uscMinimum;
@@ -440,7 +440,7 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
                           `Задекларовано: ${fopRevenueUAH.toLocaleString('uk-UA')} грн. ` +
                           `Згідно ПКУ ст. 293.8, ФОП зобов'язаний перейти на загальну систему ` +
                           `з 1-го числа наступного місяця після перевищення. ` +
-                          `Сума понад ліміт (${(fopRevenueUAH - limit3).toLocaleString('uk-UA')} грн) оподатковується ПДФО 18% + ВЗ 5%.`
+                          `Сума понад ліміт (${(fopRevenueUAH - limit3).toLocaleString('uk-UA')} грн) оподатковується ПДФО 18% + ВЗ ${(militaryLevyRate * 100).toFixed(1).replace('.0', '')}%.`
                 });
             }
         } else {
@@ -497,8 +497,8 @@ export function calculateTaxUA(profile: TaxProfile): TaxCalculationResult {
                 amount: fopUscUAH,
                 currency: 'UAH',
                 note: uscIsActual
-                    ? `Фактична сума ЄСВ, введена вами. Мінімум: ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} грн/місяць × 12 = ${uscMinimum.toLocaleString('uk-UA')} грн.`
-                    : `Мінімальний ЄСВ: 22% від мінімальної зарплати (8 000 грн) = ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} грн/місяць × 12. Введіть фактичну суму для точного розрахунку.`
+                    ? `Фактична сума ЄСВ, введена вами. Мінімум ${profile.taxYear} р.: ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} грн/місяць × 12 = ${uscMinimum.toLocaleString('uk-UA')} грн.`
+                    : `Мінімальний ЄСВ ${profile.taxYear} р.: 22% від мін. зарплати (${fopMinWage.toLocaleString('uk-UA')} грн) = ${USC_MONTHLY_UAH.toLocaleString('uk-UA')} грн/місяць × 12 = ${uscMinimum.toLocaleString('uk-UA')} грн. Введіть фактичну суму для точного розрахунку.`
             });
         }
 

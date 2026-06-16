@@ -40,8 +40,13 @@ export function getWizardGroups(profile: TaxProfile) {
     }
     
     const countryCode = profile.residencePeriods[0].country;
-    const taxSystem = getCountryTaxSystem(countryCode);
-    return taxSystem.getWizardGroups();
+    try {
+        const taxSystem = getCountryTaxSystem(countryCode);
+        return taxSystem.getWizardGroups();
+    } catch {
+        // Module not yet loaded (async preload in progress) — return static fallback
+        return WIZARD_GROUPS;
+    }
 }
 
 // Fallback static structure for backward compatibility
@@ -88,17 +93,22 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'residence_vital_interests': { id: 'residence_vital_interests', title: 'Vital Interests' },
     'tax_class': { id: 'tax_class', title: 'Tax Class' },
     'tax_regime': { id: 'tax_regime', title: 'Tax Regime' },
+    'income_intro': { id: 'income_intro', title: 'Income Overview' },
     'income_list': { id: 'income_list', title: 'Income Sources' },
     'income_inheritance': { id: 'income_inheritance', title: 'Inheritance & Gifts' },
     'assets_ukraine': { id: 'assets_ukraine', title: 'Foreign Assets Context' },
     'social_insurance': { id: 'social_insurance', title: 'Social Insurance' },
     'financial_assistance': { id: 'financial_assistance', title: 'Benefits and Assistance' },
+    'government_benefits': { id: 'government_benefits', title: 'Government Benefits' },
     'deductions_intro': { id: 'deductions_intro', title: 'Deductions Overview' },
     'deductions_credits': { id: 'deductions_credits', title: 'Credits and Assets' },
     'deductions_fop': { id: 'deductions_fop', title: 'ФОП' },
     'fop_group': { id: 'fop_group', title: 'Група ФОП' },
     'fop_financials': { id: 'fop_financials', title: 'Доходи ФОП' },
     'family_status': { id: 'family_status', title: 'Family Status' },
+    'deductions_frais_professionnels': { id: 'deductions_frais_professionnels', title: 'Frais Réels' },
+    'deductions_garde_enfants': { id: 'deductions_garde_enfants', title: 'Child Care Expenses' },
+    'deductions_emploi_domicile': { id: 'deductions_emploi_domicile', title: 'Home Services' },
     'deductions_children': { id: 'deductions_children', title: 'Children Deductions' },
     'deductions_disability': { id: 'deductions_disability', title: 'Disability Deduction' },
     'deductions_mortgage': { id: 'deductions_mortgage', title: 'Mortgage Interest' },

@@ -327,6 +327,15 @@ export const StepSelfEmployed: React.FC<StepProps> = ({ profile, setProfile, ste
             && (currentStatus === 'FREIBERUFLER' || currentStatus === 'GEWERBETREIBENDER')
             && deRevenue > deKleinunternehmerLimit;
 
+        // ── BG ДДС (VAT) registration threshold ────────────────────────────────
+        // Art. 96 ЗДДС: задължителна регистрация по ДДС при оборот > 100 000 BGN за последните 12 месеца.
+        // (До 01.01.2023 порогът беше 50 000 BGN.)
+        const bgVatThreshold = 100_000;
+        const bgRevenue = profile.selfEmployedRevenue ?? 0;
+        const bgOverVatThreshold = countryCode === 'BG'
+            && (currentStatus === 'SVOBODNA_PRAKTIKA' || currentStatus === 'ET_BG')
+            && bgRevenue > bgVatThreshold;
+
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 dark:border-slate-700 pb-4">
@@ -468,6 +477,25 @@ export const StepSelfEmployed: React.FC<StepProps> = ({ profile, setProfile, ste
                                         Поріг звільнення від ПДВ у {profile.taxYear} р.: <strong>{deKleinunternehmerLimit.toLocaleString('de-DE')} EUR</strong>.
                                         При перевищенні — обов'язкова <strong>реєстрація платником ПДВ (Umsatzsteuerpflicht)</strong> вже починаючи з поточного або наступного кварталу.
                                         {' '}Прибутковий податок (Einkommensteuer) не має подібного порогу — він діє незалежно від обороту.
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* BG: ДДС (VAT) registration threshold warning */}
+                        {bgOverVatThreshold && (
+                            <div className="flex items-start gap-3 px-4 py-3 rounded-lg border border-yellow-500/60 bg-yellow-500/10">
+                                <span className="text-yellow-600 dark:text-yellow-400 text-base shrink-0">⚠️</span>
+                                <div className="space-y-1">
+                                    <p className="text-sm font-semibold text-yellow-700 dark:text-yellow-300">
+                                        Перевищено поріг реєстрації по ДДС (Art. 96 ЗДДС)
+                                    </p>
+                                    <p className="text-xs text-yellow-700/80 dark:text-yellow-300/80">
+                                        Оборот {bgRevenue.toLocaleString('bg-BG')} BGN перевищує поріг{' '}
+                                        <strong>{bgVatThreshold.toLocaleString('bg-BG')} BGN</strong>.
+                                        При досягненні цієї суми протягом будь-яких 12 місяців поспіль виникає
+                                        {' '}<strong>обов'язок реєстрації платником ДДС</strong> в НАП протягом 7 днів.
+                                        Після реєстрації необхідно нараховувати та подавати ДДС-декларації щомісяця.
                                     </p>
                                 </div>
                             </div>

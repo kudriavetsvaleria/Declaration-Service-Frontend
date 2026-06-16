@@ -13,7 +13,6 @@ import { TaxCalculationResult } from '@/lib/tax/calculations';
 import { Calculator, AlertCircle, Info, AlertTriangle, TrendingDown, FileText, MapPin, ClipboardList, Download, ChevronRight, Scale } from 'lucide-react';
 import { calculateTax as calculateTaxBackend } from '@/api/declarations';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
 import { downloadTaxReport, printTaxReportAsPdf } from '@/lib/tax/exports/taxReportExport';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
@@ -29,9 +28,6 @@ const STATIC_RATES_BY_COUNTRY: Record<string, Record<string, number>> = {
     ES:  { EUR: 1,       USD: 0.926,  GBP: 0.853, PLN: 0.234, UAH: 0.022, CZK: 0.040, BGN: 0.511 },
     BG:  { BGN: 1,       EUR: 1.956,  USD: 1.80,  GBP: 2.31,  PLN: 0.45,  UAH: 0.045, CZK: 0.078 },
 };
-// Alias for legacy references
-const STATIC_DISPLAY_RATES = STATIC_RATES_BY_COUNTRY['BG'];
-
 // ─── Static label maps ────────────────────────────────────────────────────────
 
 const INCOME_CATEGORY_LABELS: Record<string, { uk: string; en: string }> = {
@@ -72,8 +68,6 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
         t(`wizard.summary.verdict.${verdict}`) || verdict;
     const residenceLabel = (status: string) =>
         t(`wizard.summary.status.${status}`) || status;
-    const confidenceLabel = (level: string) =>
-        t(`wizard.summary.confidence.${level}`) || level;
     const getFilingRecommendationText = (verdict: string) =>
         t(`wizard.summary.filingRecommendation.${verdict}`) || verdict;
 
@@ -220,7 +214,14 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
                 }
                 setCalc(merged);
             } else {
-                setCalc({ ...backendResult, currencyBreakdown: localCalc.currencyBreakdown });
+                // Числові підсумки з бекенду, але breakdown/currencyBreakdown — з локального
+                // розрахунку, бо лейбли розбивки локалізуються за поточною мовою інтерфейсу
+                // (бекенд повертає лейбли лише англійською).
+                setCalc({
+                    ...backendResult,
+                    currencyBreakdown: localCalc.currencyBreakdown,
+                    breakdown: localCalc.breakdown,
+                });
             }
         } catch (err) {
             const taxSystem = getCountryTaxSystem(countryCode);
@@ -511,7 +512,7 @@ export const StepSummary: React.FC<StepProps> = ({ profile, onJump }) => {
 
                         <Button
                             size="lg"
-                            className="w-full sm:w-auto h-auto py-4 px-6 sm:py-5 sm:px-8 text-base font-medium whitespace-normal text-center"
+                            className="w-full sm:w-auto h-auto py-2 px-6 sm:py-3 sm:px-8 text-base font-medium whitespace-normal text-center"
                             onClick={onCalculate}
                             disabled={isCalculating || !canCalculate}
                         >

@@ -88,7 +88,7 @@ export function AdminDevicePreviewPage() {
       }}>
         {/* Back button */}
         <button
-          onClick={() => navigate("/admin/validation")}
+          onClick={() => navigate("/profile")}
           onMouseEnter={() => setHoveredBack(true)}
           onMouseLeave={() => setHoveredBack(false)}
           style={{

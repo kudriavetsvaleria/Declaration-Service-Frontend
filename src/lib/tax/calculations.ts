@@ -113,8 +113,6 @@ const EMPLOYEE_SS_RATE        = 0.1298; // Employee-side social contributions (2
 const NET_TO_GROSS_BOTH   = 1 / (1 - EMPLOYEE_SS_RATE - TAX_RATE); // ≈ 1.298 (PIT + employee SS)
 const NET_TO_GROSS_PIT    = 1 / (1 - TAX_RATE);                     // ≈ 1.111 (PIT only)
 const NET_TO_GROSS_ESV    = 1 / (1 - EMPLOYEE_SS_RATE);             // ≈ 1.149 (SS only)
-// Keep alias for backward compat
-const NET_TO_GROSS_MULTIPLIER = NET_TO_GROSS_BOTH;
 
 function getPeriodMultiplier(period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     if (period === 'MONTH') return Math.min(12, Math.max(1, monthsActive || 12));
@@ -202,10 +200,6 @@ export function calculateTax(profile: TaxProfile): TaxCalculationResult {
         const curr = income.currency || 'BGN';
         currencyBreakdown[curr] = (currencyBreakdown[curr] || 0) + annualAmount;
     });
-
-    // Override totalIncomeBGN used for tax calculation to only in-scope income
-    // (keep totalIncomeBGN for display, use taxableBGN for tax logic below)
-    const effectiveIncomeBGN = isResident ? totalIncomeBGN : taxableBGN;
 
     breakdown.push({
         section: 'income',
@@ -484,15 +478,14 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
         return age;
     };
 
+    // Art. 22в ЗДДФЛ: eligible children are those under 18 at the START of the tax year.
+    // The year a child turns 18 is the last eligible year (НАП practice).
+    // Check age at Jan 1 of the tax year = age on Dec 31 of the previous year.
     const eligibleChildren = profile.deductions.children.filter(child => {
-        const age = getChildAge(child.birthDate, profile.taxYear);
-        if (age === null) return false;
-        if (age < 18) return true; // Under 18 always eligible
-        if (age >= 18) {
-            // 18+ eligible if studying full-time AND not working (Art. 22в ЗДДФЛ), or disabled.
-            return (!!child.isStudying && !child.isWorking) || !!child.isDisabled;
-        }
-        return false;
+        // age at start of tax year = age on Dec 31 of (taxYear - 1)
+        const ageAtYearStart = getChildAge(child.birthDate, profile.taxYear - 1);
+        if (ageAtYearStart === null) return false;
+        return ageAtYearStart < 18; // was a minor at start of year → eligible for full year
     });
 
     const childrenCount = eligibleChildren.length;
@@ -531,9 +524,16 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
         EDUCATION_DEDUCTION_LIMIT
     );
 
-    // Voluntary contributions deduction
-    const voluntaryDeduction = profile.deductions.voluntaryContributions.pension +
-        profile.deductions.voluntaryContributions.health;
+    // Art. 19 ЗДДФЛ — voluntary pension + health insurance deductions.
+    // Each type is capped INDIVIDUALLY at 10% of taxable income (not combined).
+    // Combined maximum = 20% of taxable income.
+    const voluntaryPension = _taxableIncome > 0
+        ? Math.min(profile.deductions.voluntaryContributions.pension, _taxableIncome * 0.10)
+        : profile.deductions.voluntaryContributions.pension;
+    const voluntaryHealth = _taxableIncome > 0
+        ? Math.min(profile.deductions.voluntaryContributions.health, _taxableIncome * 0.10)
+        : profile.deductions.voluntaryContributions.health;
+    const voluntaryDeduction = voluntaryPension + voluntaryHealth;
 
     // Donations: Art. 22 ЗДДФЛ - deducted as % of annual taxable base, total cap 65%.
     // Public benefit orgs (ЗЮЛНЦ): up to 15% of taxable base; other eligible orgs: up to 5%.
@@ -549,9 +549,10 @@ export function calculateDeductions(profile: TaxProfile, _taxableIncome: number)
         taxBase * 0.65
     );
 
-    // Home renovation deduction (with contractor): cap 5,000 BGN (Art. 22д ЗДДФЛ).
+    // Art. 22г ЗДДФЛ — home renovation deduction: max 2,000 BGN/year (in force since 2019).
+    // Labour paid to VAT-registered contractors only; materials are not deductible.
     const renovationDeduction = profile.deductions.homeRenovation.hasRenovation
-        ? Math.min(profile.deductions.homeRenovation.amount, 5000)
+        ? Math.min(profile.deductions.homeRenovation.amount, 2000)
         : 0;
 
     const total = childrenDeduction + disabilityDeduction + mortgageDeduction +

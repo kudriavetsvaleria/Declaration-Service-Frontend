@@ -7,7 +7,6 @@ export type UserDto = {
   firstName: string;
   lastName: string;
   role: string;
-  emailConfirmed: boolean;
   hasGoogleAuth: boolean;
   lastLoginAtUtc: string | null; // ISO 8601
 };
@@ -50,7 +49,7 @@ export function login(request: LoginRequest) {
   return api<AuthResponse>("/api/v1/auth/login", {
     method: "POST",
     body: JSON.stringify(request),
-  });
+  }, { skipRefresh: true });
 }
 
 export function googleAuth(accessToken: string) {
@@ -79,42 +78,11 @@ export function getCurrentUser() {
   return api<UserDto>("/api/v1/auth/me");
 }
 
-export function confirmEmail(email: string) {
-  return api<{ message: string }>("/api/v1/auth/confirm-email", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  });
-}
-
 export function changePassword(request: ChangePasswordRequest) {
   return api<{ message: string }>("/api/v1/auth/change-password", {
     method: "POST",
     body: JSON.stringify(request),
   });
-}
-
-export function verifyEmailByToken(token: string) {
-  return api<{ message: string }>(`/api/v1/auth/verify-email/${token}`);
-}
-
-export function resendVerificationEmail() {
-  return api<{ message: string }>("/api/v1/auth/resend-verification", {
-    method: "POST",
-  });
-}
-
-export function forgotPassword(email: string) {
-  return api<{ message: string }>("/api/v1/auth/forgot-password", {
-    method: "POST",
-    body: JSON.stringify({ email }),
-  }, { skipRefresh: true });
-}
-
-export function resetPassword(token: string, newPassword: string) {
-  return api<{ message: string }>(`/api/v1/auth/reset-password/${token}`, {
-    method: "POST",
-    body: JSON.stringify({ newPassword }),
-  }, { skipRefresh: true });
 }
 
 export function updateProfile(req: UpdateProfileRequest) {

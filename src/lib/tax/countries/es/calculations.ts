@@ -99,7 +99,7 @@ function savingsTaxES(baseAmount: number, taxYear: number): number {
     return Math.max(0, tax);
 }
 
-export function calculateDeductionsES(profile: TaxProfile, taxableIncome: number) {
+export function calculateDeductionsES(profile: TaxProfile, _taxableIncome: number) {
     const voluntary = Math.min(
         Math.max(0, profile.deductions.voluntaryContributions.pension || 0),
         1500
@@ -239,7 +239,6 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     const breakdown: CalculationBreakdownItem[] = [];
 
     profile.incomes.forEach((income) => {
-        const annualAmount = toAnnual(income.grossAmount || 0, income.period, income.monthsActive, yearFraction);
         const grossEUR = toEUR(income.grossAmount || 0, income.currency, income.period, income.monthsActive, yearFraction);
         const inScope = isIncomeInScope(income.sourceCountry, 'ES', isResident, income.workCountry);
 

@@ -12,7 +12,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { TaxProfile } from '@/lib/tax/types';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { Card } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -23,39 +22,6 @@ const INCOME_CATEGORIES: Array<TaxProfile['incomes'][0]['category']> = [
 ];
 
 const CURRENCIES = ['BGN', 'EUR', 'USD', 'PLN', 'GBP', 'UAH'];
-
-// Maximum reasonable total withholding rate per source country (PIT + mandatory employee social/health contributions).
-// Used to detect obviously incorrect taxWithheld entries.
-const MAX_WITHHOLDING_RATE: Record<string, number> = {
-    UA: 0.23,  // 18% ПДФО + 5% ВЗ (військовий збір з 2025)
-    BG: 0.28,  // 10% PIT + 13.18% ДОО + 3.2% ЗО = 26.38%
-    PL: 0.58,  // 32% PIT + 9.76% пенс. + 1.5% інвал. + 9% NFZ ≈ 52–55%
-    DE: 0.70,  // 45% PIT + 5.5% солід. надбавка + ~20% SS ≈ 67%
-    FR: 0.75,  // 45% PIT + ~28% SS (CSG/CRDS + пенсія + ін.) ≈ 73%
-    ES: 0.58,  // 47% PIT + ~8.15% SS (загальний + безробіття) ≈ 55%
-    CZ: 0.38,  // 23% PIT + 7.1% пенс. + 4.5% здоров. = 34.6%
-    SK: 0.43,  // 25% PIT + 9.4% SS + 4% здоров. = 38.4%
-    RO: 0.48,  // 10% PIT + 25% CAS + 10% CASS = 45%
-    HU: 0.36,  // 15% PIT + 18.5% SS = 33.5%
-    AT: 0.75,  // до 55% PIT + ~18% SS = 73%
-    NL: 0.58,  // 49.5% PIT + ~5.3% ZVW = 54.8%
-    BE: 0.66,  // до 54.5% PIT + 13.07% SS = 63%
-    IT: 0.57,  // до 47.5% PIT + ~10% INPS = 53%
-    SE: 0.65,  // до 57% PIT + 7% пенсія = 64%
-    CH: 0.52,  // до 36% PIT + ~13% SS (кантонально) ≈ 49%
-    NO: 0.50,  // 47.4% PIT + 7.8% NI = 55%, але типово ~47%
-    DK: 0.58,  // до 55.9% PIT (включно з комун.) + ~0% SS (низькі)
-    FI: 0.65,  // до 51.5% PIT + ~10% SS = 61%
-    PT: 0.60,  // 48% PIT + 11% SS = 59%
-    GR: 0.55,  // 44% PIT + ~14% SS = 58% (але зазвичай менше)
-    LT: 0.38,  // 32% PIT + 12.52% SS = 44%
-    LV: 0.38,  // 31% PIT + 10.5% SS = 41.5%
-    EE: 0.35,  // 20% PIT + 2% + 1.6% SS = 23.6% (роботодавець платить 33%)
-    HR: 0.50,  // 35.4% PIT + 20% SS (але SS переважно роботодавець)
-    SI: 0.68,  // до 50% PIT + 22.1% SS = 72%
-    LU: 0.60,  // до 45.78% PIT + ~12.45% SS = 58%
-};
-const FALLBACK_MAX_WITHHOLDING = 0.65; // Запасне значення для невідомих країн
 
 const SOURCE_COUNTRIES: { code: string; name: string }[] = [
     { code: 'UA', name: 'Ukraine' },
@@ -159,7 +125,7 @@ const EMPTY_FINANCIAL_ASSISTANCE = {
 };
 
 export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
     const tr = (key: string, fallback: string): string => {
         const value = t(key);
         return !value || value === key ? fallback : value;
@@ -205,7 +171,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
             const fallbackCountry = (prev.residencePeriods[0]?.country || 'BG').toUpperCase();
             let changed = false;
             const incomes = prev.incomes.map(i => {
-                if (!i.sourceCountry) {
+                if (i.sourceCountry == null) {
                     changed = true;
                     return { ...i, sourceCountry: fallbackCountry };
                 }
@@ -695,35 +661,46 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                     </Card>
                 )}
 
-                {/* ── Ukraine FOP: actual ЄСВ ── */}
-                {isUkraine && profile.entrepreneurStatus === 'FOP' && profile.taxYear >= 2025 && (
-                    <Card className="p-5 border-slate-200">
-                        <h4 className="font-semibold text-slate-900 mb-3">Фактично сплачений ЄСВ</h4>
-                        <p className="text-xs text-slate-500 mb-3">
-                            З 2025 р. звільнення від ЄСВ для ФОП скасовано. Мінімум: 1 760 грн/місяць × 12 = 21 120 грн/рік.
-                            Якщо ви сплатили більше або менше мінімуму - вкажіть фактичну суму.
-                        </p>
-                        <div className="space-y-2 max-w-xs">
-                            <Label>Фактично сплачений ЄСВ за рік (UAH)</Label>
-                            <Input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                placeholder={`Мінімум: 21 120`}
-                                value={profile.fopUscActual ?? ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? undefined : parseFloat(e.target.value) || 0;
-                                    setProfile(p => ({ ...p, fopUscActual: val }));
-                                }}
-                            />
-                            {profile.fopUscActual !== undefined && (
-                                <p className="text-xs text-slate-500">
-                                    Розрахунок використає введену суму замість мінімального автоматичного значення.
-                                </p>
-                            )}
-                        </div>
-                    </Card>
-                )}
+                {/* ── Ukraine FOP: actual ЄСВ (обов'язково з 2024) ── */}
+                {isUkraine && profile.entrepreneurStatus === 'FOP' && profile.taxYear >= 2024 && (() => {
+                    // Мін. зарплати по роках (ст. 8 Закону про ЄСВ, 22% від мін.зп на 01.01)
+                    const FOP_MIN_WAGE: Record<number, number> = { 2024: 7100, 2025: 8000, 2026: 8647 };
+                    const minWage = FOP_MIN_WAGE[profile.taxYear] ?? 8000;
+                    const uscMonthly = Math.round(minWage * 0.22 * 100) / 100;
+                    const uscAnnual  = Math.round(uscMonthly * 12 * 100) / 100;
+                    const fmtUAH = (n: number) => n.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
+                    return (
+                        <Card className="p-5 border-slate-200">
+                            <h4 className="font-semibold text-slate-900 mb-3">Фактично сплачений ЄСВ</h4>
+                            <p className="text-xs text-slate-500 mb-3">
+                                {profile.taxYear === 2024
+                                    ? 'З 2024 р. звільнення від ЄСВ для ФОП скасовано (Закон № 3721-IX).'
+                                    : `З ${profile.taxYear} р. ЄСВ обов'язковий для всіх ФОП.`}
+                                {' '}Мінімум {profile.taxYear} р.: <strong>{fmtUAH(uscMonthly)} грн/міс</strong> (22% × {fmtUAH(minWage)} грн) × 12 = <strong>{fmtUAH(uscAnnual)} грн/рік</strong>.
+                                {' '}Якщо сплатили іншу суму — вкажіть фактичну.
+                            </p>
+                            <div className="space-y-2 max-w-xs">
+                                <Label>Фактично сплачений ЄСВ за рік (UAH)</Label>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    placeholder={`Мінімум: ${fmtUAH(uscAnnual)}`}
+                                    value={profile.fopUscActual ?? ''}
+                                    onChange={(e) => {
+                                        const val = e.target.value === '' ? undefined : parseFloat(e.target.value) || 0;
+                                        setProfile(p => ({ ...p, fopUscActual: val }));
+                                    }}
+                                />
+                                {profile.fopUscActual !== undefined && (
+                                    <p className="text-xs text-slate-500">
+                                        Розрахунок використає введену суму замість мінімального автоматичного значення.
+                                    </p>
+                                )}
+                            </div>
+                        </Card>
+                    );
+                })()}
 
             </div>
         );
@@ -735,6 +712,16 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         const isEmployerPaidCategory = (cat: string) => ['EMPLOYMENT', 'PENSION'].includes(cat);
         // Categories where user might self-pay or have withholding
         const showTaxInput = (cat: string) => ['FREELANCE', 'BUSINESS', 'RENT', 'DIVIDEND', 'INTEREST', 'ROYALTY', 'PROPERTY_SALE', 'OTHER'].includes(cat);
+
+        const isBG = (profile.residencePeriods[0]?.country || '').toUpperCase() === 'BG';
+
+        // BG self-employed: their self-employment revenue is entered in selfemployed_financials.
+        // Here they can only add PASSIVE income (rent, dividends, interest, property sales).
+        // Employment, freelance, business categories are blocked to avoid double-counting.
+        const isBGSelfEmployed = isBG && profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE';
+        const BG_SE_PASSIVE_CATEGORIES = new Set(['RENT', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE']);
+        const isBgSeStepCategoryAllowed = (cat: string) =>
+            !isBGSelfEmployed || BG_SE_PASSIVE_CATEGORIES.has(cat);
 
         // Build a map of country → months of residence (approx, from periods)
         const residenceMonthsMap: Record<string, number> = {};
@@ -751,10 +738,14 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
         }
 
         return (
-            <div className="space-y-8 animate-in fade-in max-w-5xl">
-                <div className="border-b border-slate-200 pb-4">
+            <div className="space-y-4 animate-in fade-in max-w-5xl">
+                <div className="pb-1">
                     <h3 className="text-2xl font-bold text-slate-900 mb-2">{t('wizard.income.title') || 'Джерела доходу'}</h3>
-                    <p className="text-slate-600 leading-relaxed">{t('wizard.income.listSubtitle') || `Додайте всі джерела доходу, отримані у ${profile.taxYear} році. Для кожного вкажіть суму та дані про сплачені податки.`}</p>
+                    <p className="text-slate-600 leading-relaxed">
+                        {isBGSelfEmployed
+                            ? `Ваш дохід від самозайнятості вже введений на попередньому кроці. Тут вкажіть ІНШІ доходи за ${profile.taxYear} рік: оренда, дивіденди, відсотки, продаж майна.`
+                            : (t('wizard.income.listSubtitle') || `Додайте всі джерела доходу, отримані у ${profile.taxYear} році. Для кожного вкажіть суму та дані про сплачені податки.`)}
+                    </p>
                 </div>
 
                 <div className="space-y-6">
@@ -775,17 +766,14 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                         const monthsExceedResidence = isSameCountry && hasPartialResidence && activeMonths > residenceMonthsForCountry;
                         // Tax withheld validation
                         const annualGross = (income.grossAmount || 0) * ((income.period || 'YEAR') === 'MONTH' ? activeMonths : 1);
-                        const maxWithholdingRate = MAX_WITHHOLDING_RATE[srcCountry] ?? FALLBACK_MAX_WITHHOLDING;
-                        const maxReasonableTax = annualGross * maxWithholdingRate;
                         const withheldExceedsIncome = income.taxWithheld > 0 && income.taxWithheld > annualGross;
-                        const withheldSeemsHigh = !withheldExceedsIncome && income.taxWithheld > 0 && annualGross > 0 && income.taxWithheld > maxReasonableTax * 1.05;
 
                         return (
                             <Card key={income.id} className="overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
                                 <div className="grid grid-cols-1 md:grid-cols-2">
 
                                     {/* LEFT COLUMN: Category + Income Amount + Months + Annual */}
-                                    <div className="p-6 space-y-5">
+                                    <div className="px-6 pt-6 pb-3 space-y-5">
 
                                         {/* Category */}
                                         <div className="space-y-2">
@@ -807,8 +795,13 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                 <SelectTrigger className="h-10"><SelectValue /></SelectTrigger>
                                                 <SelectContent>
                                                     {INCOME_CATEGORIES.map(cat => (
-                                                        <SelectItem key={cat} value={cat} disabled={!isCategoryAllowed(cat)}>
+                                                        <SelectItem
+                                                            key={cat}
+                                                            value={cat}
+                                                            disabled={!isCategoryAllowed(cat) || !isBgSeStepCategoryAllowed(cat)}
+                                                        >
                                                             {t(`wizard.income.cat.${cat}`) || cat}
+                                                            {isBGSelfEmployed && !BG_SE_PASSIVE_CATEGORIES.has(cat) ? ' (введено вище)' : ''}
                                                         </SelectItem>
                                                     ))}
                                                 </SelectContent>
@@ -818,16 +811,19 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     {t('wizard.income.categoryConflict') || 'Ця категорія не сумісна з обраним режимом. Змініть категорію або податковий режим.'}
                                                 </p>
                                             )}
-                                            {income.category === 'PENSION' && (
-                                                <div className="flex items-start gap-2 p-2.5 rounded-md bg-blue-500/10 border border-blue-500/20">
-                                                    <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-400" />
-                                                    <p className="text-xs text-slate-600 leading-relaxed">
-                                                        {language === 'uk'
-                                                            ? 'Державна пенсія з ПФУ звільнена від ПДФО (ст. 164.2.19 ПКУ). Вкажіть тут лише недержавну (корпоративну) або іноземну пенсію - вона оподатковується за ставкою 18% + 5%.'
-                                                            : 'State pension from the Ukrainian Pension Fund is exempt from income tax. Enter here only non-state (corporate) or foreign pension - it is taxed at 18% + 5%.'}
-                                                    </p>
-                                                </div>
-                                            )}
+                                            {income.category === 'PENSION' && (() => {
+                                                const pensionMlRate = (profile.taxYear || 2025) >= 2025 ? 5 : 1.5;
+                                                return (
+                                                    <div className="flex items-start gap-2 p-2.5 rounded-md bg-blue-500/10 border border-blue-500/20">
+                                                        <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-blue-400" />
+                                                        <p className="text-xs text-slate-600 leading-relaxed">
+                                                            {language === 'uk'
+                                                                ? `Державна пенсія з ПФУ звільнена від ПДФО (ст. 164.2.19 ПКУ). Вкажіть тут лише недержавну (корпоративну) або іноземну пенсію - вона оподатковується за ставкою 18% + ${pensionMlRate}% ВЗ.`
+                                                                : `State pension from the Ukrainian Pension Fund is exempt from income tax. Enter here only non-state (corporate) or foreign pension - it is taxed at 18% PIT + ${pensionMlRate}% ML.`}
+                                                        </p>
+                                                    </div>
+                                                );
+                                            })()}
                                         </div>
 
                                         {/* Income amount */}
@@ -847,23 +843,27 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     </TooltipContent>
                                                 </Tooltip>
                                             </Label>
-                                            <div className="flex gap-2">
-                                                <Select
-                                                    value={income.currency || countryCurrency}
-                                                    onValueChange={(val: any) => updateIncome(index, 'currency', val)}
-                                                >
-                                                    <SelectTrigger className="w-[80px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
-                                                    <SelectContent>
-                                                        {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                                                    </SelectContent>
-                                                </Select>
-                                                <Input
-                                                    type="number" min="0" step="0.01"
-                                                    value={income.grossAmount || ''}
-                                                    onChange={(e) => updateIncome(index, 'grossAmount', parseFloat(e.target.value) || 0)}
-                                                    placeholder="0.00"
-                                                    className="h-10 text-base flex-1"
-                                                />
+                                            <div className="flex flex-col gap-2">
+                                                {/* Row 1: currency + amount (full width) */}
+                                                <div className="flex gap-2">
+                                                    <Select
+                                                        value={income.currency || countryCurrency}
+                                                        onValueChange={(val: any) => updateIncome(index, 'currency', val)}
+                                                    >
+                                                        <SelectTrigger className="w-[80px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
+                                                        <SelectContent>
+                                                            {availableCurrencies.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                                                        </SelectContent>
+                                                    </Select>
+                                                    <Input
+                                                        type="number" min="0" step="0.01"
+                                                        value={income.grossAmount || ''}
+                                                        onChange={(e) => updateIncome(index, 'grossAmount', parseFloat(e.target.value) || 0)}
+                                                        placeholder="0.00"
+                                                        className="h-10 text-base flex-1 min-w-0"
+                                                    />
+                                                </div>
+                                                {/* Row 2: period selector (full width on its own line) */}
                                                 {!isOneTimeIncome && (
                                                     <Select
                                                         value={income.period || 'YEAR'}
@@ -882,7 +882,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                             });
                                                         }}
                                                     >
-                                                        <SelectTrigger className="w-[120px] h-10 flex-shrink-0"><SelectValue /></SelectTrigger>
+                                                        <SelectTrigger className="w-full h-10"><SelectValue /></SelectTrigger>
                                                         <SelectContent>
                                                             <SelectItem value="MONTH">{t('wizard.income.period.month') || 'Місяць'}</SelectItem>
                                                             <SelectItem value="YEAR">{t('wizard.income.period.year') || 'Рік'}</SelectItem>
@@ -1000,7 +1000,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                     </div>
 
                                     {/* RIGHT COLUMN: Foreign source + Employer / Tax withholding */}
-                                    <div className="p-6 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 space-y-4">
+                                    <div className="px-6 pt-6 pb-3 bg-slate-50 border-t md:border-t-0 md:border-l border-slate-200 space-y-4">
 
                                         {/* BUSINESS: turnover vs net */}
                                         {income.category === 'BUSINESS' && (
@@ -1031,7 +1031,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
 
                                         {/* Source country toggle - title row */}
                                         <div className="space-y-2">
-                                            <div className="flex items-center space-x-2">
+                                            <div className="flex items-center gap-3 px-3">
                                                 <Switch
                                                     checked={(income.sourceCountry ?? countryCode).toUpperCase() !== countryCode.toUpperCase()}
                                                     onCheckedChange={(checked) => {
@@ -1093,12 +1093,15 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             const pitPaid  = income.pitPaid  ?? false;
                                             const esvPaid  = income.esvPaid  ?? false;
 
-                                            // Rates depend on country
-                                            const pitRate   = isUaEmployer ? 0.23 : 0.10;  // UA: 18%+5%; BG: 10%
+                                            // Rates depend on country and tax year
+                                            // UA military levy: 1.5% до 2025, 5% з 2025 (Закон № 4015-IX)
+                                            const uaMilitaryRate = (profile.taxYear || 2025) >= 2025 ? 0.05 : 0.015;
+                                            const pitRate   = isUaEmployer ? (0.18 + uaMilitaryRate) : 0.10;  // UA: 18%+ВЗ; BG: 10%
                                             const esvRate   = isUaEmployer ? 0.22 : 0.1638; // UA: ЄСВ 22%; BG: ДОО+ЗО 16.38%
                                             const pitLabel  = isUaEmployer ? 'ПДФО + ВЗ' : 'ПДФО';
+                                            const uaMlPct   = (uaMilitaryRate * 100).toFixed(1).replace('.0', '');
                                             const pitDesc   = isUaEmployer
-                                                ? 'ПДФО 18% + Військовий збір 5% - утримується з зарплати працівника'
+                                                ? `ПДФО 18% + Військовий збір ${uaMlPct}% - утримується з зарплати працівника`
                                                 : 'Данък върху доходите 10% - утримується з зарплати працівника';
                                             const esvLabel  = isUaEmployer ? 'ЄСВ' : 'ДОО + ЗО';
                                             const esvDesc   = isUaEmployer
@@ -1108,9 +1111,6 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             // Per-period tax estimates
                                             const pitEst  = perPeriod * pitRate;
                                             const esvEst  = perPeriod * esvRate;
-                                            // Annual totals (for placeholder hint)
-                                            const pitEstAnnual = pitEst * (isMonth ? activeMonths : 1);
-                                            const esvEstAnnual = esvEst * (isMonth ? activeMonths : 1);
                                             const cur     = income.currency || 'BGN';
                                             const fmt     = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
 
@@ -1124,7 +1124,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                     <div className="divide-y divide-slate-100">
 
                                                         {/* ПДФО row */}
-                                                        <div className="flex items-start gap-3 px-3 py-2.5">
+                                                        <div className="flex items-center gap-3 px-3 py-2.5">
                                                             <Switch
                                                                 checked={pitPaid}
                                                                 onCheckedChange={(c) => {
@@ -1133,7 +1133,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                                     if (!c) updateIncome(index, 'taxWithheld', 0);
                                                                 }}
                                                                 id={`pit-${index}`}
-                                                                className="mt-0.5 shrink-0"
+                                                                className="shrink-0"
                                                             />
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="flex items-center gap-1.5">
@@ -1161,12 +1161,12 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                         </div>
 
                                                         {/* ЄСВ row */}
-                                                        <div className="flex items-start gap-3 px-3 py-2.5">
+                                                        <div className="flex items-center gap-3 px-3 py-2.5">
                                                             <Switch
                                                                 checked={esvPaid}
                                                                 onCheckedChange={(c) => updateIncome(index, 'esvPaid', c)}
                                                                 id={`esv-${index}`}
-                                                                className="mt-0.5 shrink-0"
+                                                                className="shrink-0"
                                                             />
                                                             <div className="flex-1 min-w-0">
                                                                 <div className="flex items-center gap-1.5">
@@ -1208,12 +1208,13 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                             const fmt = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 0 });
                                             const perPeriod = income.grossAmount || 0;
 
-                                            // Per-category ПДФО rate
+                                            // Per-category ПДФО rate (UA military levy: 1.5% до 2025, 5% з 2025)
+                                            const uaAgentMilitaryRate = (profile.taxYear || 2025) >= 2025 ? 0.05 : 0.015;
                                             const pitRate = (() => {
                                                 if (isUkraine) {
-                                                    if (income.category === 'DIVIDEND') return 0.09;
+                                                    if (income.category === 'DIVIDEND') return 0.09; // дивіденди: лише ПДФО 5%/9%, ВЗ окремо
                                                     if (income.category === 'INTEREST') return 0.18;
-                                                    return 0.23; // FREELANCE, RENT, ROYALTY, etc.
+                                                    return 0.18 + uaAgentMilitaryRate; // FREELANCE, RENT, ROYALTY, etc.
                                                 }
                                                 return 0.10; // BG flat
                                             })();
@@ -1237,7 +1238,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                             Сплачений податок
                                                         </p>
                                                     </div>
-                                                    <div className="flex items-start gap-3 px-3 py-2.5">
+                                                    <div className="flex items-center gap-3 px-3 py-2.5">
                                                         <Switch
                                                             checked={pitPaid}
                                                             onCheckedChange={(c) => {
@@ -1246,7 +1247,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                                 if (!c) updateIncome(index, 'taxWithheld', 0);
                                                             }}
                                                             id={`pit-agent-${index}`}
-                                                            className="mt-0.5 shrink-0"
+                                                            className="shrink-0"
                                                         />
                                                         <div className="flex-1 min-w-0">
                                                             <div className="flex items-center gap-1.5">
@@ -1286,7 +1287,7 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                                                     </p>
                                                                     {withheldExceedsIncome && (
                                                                         <p className="text-xs font-medium text-red-500 mt-1">
-                                                                            {t('wizard.income.withheld_exceeds_income', { withheld: income.taxWithheld.toLocaleString(), currency: income.currency, annual: annualGross.toLocaleString() })}
+                                                                                {t('wizard.income.withheld_exceeds_income', { withheld: income.taxWithheld.toLocaleString(), currency: income.currency || countryCurrency, annual: annualGross.toLocaleString() })}
                                                                         </p>
                                                                     )}
                                                                 </div>
@@ -1403,6 +1404,27 @@ export const StepIncome: React.FC<StepProps> = ({ profile, setProfile, stepId })
                                 min="0"
                                 value={profile.socialInsurance?.[contribConfig.field] || ''}
                                 onChange={(e) => upd({ [contribConfig.field]: parseFloat(e.target.value) || 0 })}
+                                className="max-w-xs mt-1"
+                            />
+                        </div>
+                    )}
+
+                    {/* BG only: advance PIT payments (авансов данък, чл. 67а ЗДДФЛ) */}
+                    {isBG && isSelfEmployed && (
+                        <div className="space-y-1.5 rounded-lg border border-border bg-card px-4 py-3.5">
+                            <label className="text-sm font-medium">
+                                Авансов данък, сплачений протягом року (BGN)
+                            </label>
+                            <p className="text-xs text-muted-foreground">
+                                Самозайняті особи сплачують авансовий ПДФО щоквартально (чл. 67а ЗДДФЛ).
+                                Введіть загальну суму авансових платежів за рік — вона буде зарахована проти підсумкового ПДФО у декларації.
+                            </p>
+                            <Input
+                                type="number"
+                                placeholder="0"
+                                min="0"
+                                value={profile.socialInsurance?.advanceTaxPaidBG || ''}
+                                onChange={(e) => upd({ advanceTaxPaidBG: parseFloat(e.target.value) || 0 })}
                                 className="max-w-xs mt-1"
                             />
                         </div>

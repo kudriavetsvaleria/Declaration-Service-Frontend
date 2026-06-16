@@ -2,12 +2,13 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useTheme } from '../hooks/useTheme';
+import { usePageTitle } from '../hooks/usePageTitle';
 import '../ds-home.css';
 
 // ── Comet signal animated with rAF (avoids SMIL reliability issues in React) ──
 const SignalComet: React.FC<{
   color: string; fromAngle: number; toAngle: number; delta: number; sigKey: number;
-}> = ({ color, fromAngle, toAngle, delta, sigKey }) => {
+}> = ({ color, fromAngle, toAngle: _toAngle, delta, sigKey }) => {
   const dotRef  = useRef<SVGCircleElement>(null);
   const tailRef = useRef<SVGPathElement>(null);
   const haloRef = useRef<SVGCircleElement>(null);
@@ -98,21 +99,6 @@ const COUNTRIES_STATIC = [
 
 const fmt = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
 
-const HERO_CARDS = [
-  { flag: '🇵🇱', country: 'Польща',   tax: 'PIT',  currency: 'PLN', eurRate: 0.232,
-    refund: 4820,  income: 62400,  withheld: 11232, due: 6412  },
-  { flag: '🇩🇪', country: 'Німеччина',  tax: 'ESt',  currency: 'EUR', eurRate: 1,
-    refund: 1740,  income: 48000,  withheld: 13200, due: 11460 },
-  { flag: '🇫🇷', country: 'Франція',   tax: 'IR',   currency: 'EUR', eurRate: 1,
-    refund: 850,   income: 43000,  withheld: 9460,  due: 8610  },
-  { flag: '🇪🇸', country: 'Іспанія',    tax: 'IRPF', currency: 'EUR', eurRate: 1,
-    refund: 540,   income: 36000,  withheld: 7560,  due: 7020  },
-  { flag: '🇧🇬', country: 'Болгарія', tax: 'DDFL', currency: 'BGN', eurRate: 0.511,
-    refund: 220,   income: 22000,  withheld: 2420,  due: 2200  },
-  { flag: '🇺🇦', country: 'Україна',  tax: 'ПДФО', currency: 'UAH', eurRate: 0.022,
-    refund: 5040,  income: 280000, withheld: 55440, due: 50400 },
-];
-
 // Node positions - derived from SVG: center=(200,200) radius=160, viewBox=400x400
 // angle = -90 + i*60 deg → pos% = coord/400*100
 const NODE_POS = [
@@ -129,6 +115,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  usePageTitle(t('nav.home') || 'Головна');
   const onStart = () => navigate('/calculate');
 
   // Translated country data - computed inside component so t() is available

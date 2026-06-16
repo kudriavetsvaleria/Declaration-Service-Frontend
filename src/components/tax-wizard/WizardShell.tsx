@@ -1,15 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense, type Dispatch, type SetStateAction } from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { toast } from 'sonner';
 import { TaxProfile, DEFAULT_PROFILE } from '@/lib/tax/types';
-import { StepResidence } from './steps/StepResidence';
-import { StepIncome } from './steps/StepIncome';
-import { StepSelfEmployed } from './steps/StepSelfEmployed';
-import { StepDeductions } from './steps/StepDeductions';
-import { StepDeductionsExtended } from './steps/StepDeductionsExtended';
-import { StepSummary } from './steps/StepSummary';
 import { QuestionTree } from './QuestionTree';
+
+const StepResidence        = lazy(() => import('./steps/StepResidence').then(m => ({ default: m.StepResidence })));
+const StepIncome           = lazy(() => import('./steps/StepIncome').then(m => ({ default: m.StepIncome })));
+const StepSelfEmployed     = lazy(() => import('./steps/StepSelfEmployed').then(m => ({ default: m.StepSelfEmployed })));
+const StepDeductions       = lazy(() => import('./steps/StepDeductions').then(m => ({ default: m.StepDeductions })));
+const StepDeductionsExtended = lazy(() => import('./steps/StepDeductionsExtended').then(m => ({ default: m.StepDeductionsExtended })));
+const StepSummary          = lazy(() => import('./steps/StepSummary').then(m => ({ default: m.StepSummary })));
 import { getNextStep, getPreviousStep, getTreeNodes, getWizardGroups, isStepRelevant, isStepValid } from '@/lib/wizard/flow';
+import { getSupportedCountries, preloadCountry } from '@/lib/tax/core/country-registry';
 import { StepId, StepProps } from '@/lib/wizard/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -33,7 +35,6 @@ type WizardDraft = {
 
 const SESSION_DRAFT_KEY = 'tax_wizard_session_v4';
 const WIZARD_DRAFTS_CACHE_KEY = (uid: string) => `wizard_drafts_v1_${uid}`;
-const MAX_DRAFTS = 5;
 
 function migrateLegacyCountryCode(countryCode: string): string {
     return (countryCode || '').toUpperCase() === 'CZ' ? 'UA' : countryCode;
@@ -87,7 +88,7 @@ function declarationToDraft(d: DeclarationDto): WizardDraft | null {
     }
 }
 
-function getComponentForStep(stepId: StepId): React.FC<StepProps> | null {
+function getComponentForStep(stepId: StepId): React.LazyExoticComponent<React.FC<StepProps>> | null {
     if (stepId.startsWith('residence_')) return StepResidence;
     if (stepId.startsWith('work_mismatch_')) return StepResidence;
     if (stepId === 'tax_class' || stepId === 'tax_regime') return StepResidence;
@@ -143,6 +144,12 @@ export function WizardShell() {
         profile.residencePeriods.length > 0 ||
         profile.incomes.length > 0;
     const selectedCountry = profile.residencePeriods[0]?.country || '';
+
+    // Preload all country tax modules in the background on mount so that
+    // getCountryTaxSystem() is ready before the user finishes step 1.
+    useEffect(() => {
+        getSupportedCountries().forEach(preloadCountry);
+    }, []);
 
     // Restore current-session draft on open/reload.
     // If arriving from admin validation with a prefilled profile, skip session restore.
@@ -666,6 +673,74 @@ export function WizardShell() {
         }
     };
 
+    /**
+     * Обгортка над setProfile: при зміні ключових "розгалужувальних" полів
+     * автоматично очищає дані несумісних гілок, щоб уникнути подвійного рахунку.
+     *
+     * Приклад: якщо користувач заповнив "Джерела доходу", потім повернувся
+     * і вибрав "ФОП" — старі доходи з income_list очищаються, бо ФОП
+     * вводить виручку окремо. І навпаки.
+     */
+    const handleSetProfile: Dispatch<SetStateAction<TaxProfile>> = (updater) => {
+        setProfile(prev => {
+            const next = typeof updater === 'function' ? updater(prev) : updater;
+
+            // ── Зміна entrepreneurStatus ──────────────────────────────────────
+            if (next.entrepreneurStatus !== prev.entrepreneurStatus) {
+                // → ФОП: очищаємо profile.incomes (стандартні доходи),
+                //   бо ФОП вводить виручку через окремі поля fopAnnualRevenue.
+                //   Після заповнення ФОП-кроків користувач зможе додати
+                //   ДОДАТКОВІ доходи (оренда, дивіденди) в income_list знову.
+                if (next.entrepreneurStatus === 'FOP') {
+                    return {
+                        ...next,
+                        incomes: [],
+                    };
+                }
+                // → Не ФОП: очищаємо ФОП-специфічні поля, щоб не залишалось
+                //   сміття від попереднього шляху.
+                if (prev.entrepreneurStatus === 'FOP') {
+                    return {
+                        ...next,
+                        fopGroup: undefined,
+                        fopAnnualRevenue: undefined,
+                        fopAnnualExpenses: undefined,
+                        fopUscActual: undefined,
+                        fopVatRegistered: undefined,
+                    };
+                }
+            }
+
+            // ── Зміна selfEmployedStatus (BG/PL/DE/FR/ES) ────────────────────
+            // Якщо обрали інший статус самозайнятості — скидаємо фінансові дані,
+            // бо ліміти, ставки та поля відрізняються між режимами.
+            if (next.selfEmployedStatus !== prev.selfEmployedStatus) {
+                return {
+                    ...next,
+                    selfEmployedRevenue: undefined,
+                    selfEmployedExpenses: undefined,
+                    selfEmployedActivityType: undefined,
+                    selfEmployedUseStandardExpenses: undefined,
+                    selfEmployedCurrency: undefined,
+                };
+            }
+
+            // ── Зміна fopGroup ────────────────────────────────────────────────
+            // При зміні групи ФОП очищаємо введену виручку та витрати,
+            // бо ліміти й логіка відрізняються (гр.1/2 — фіксований ЄП,
+            // гр.3 — відсоток від виручки, загальна — чистий прибуток).
+            if (next.fopGroup !== prev.fopGroup && prev.fopGroup !== undefined) {
+                return {
+                    ...next,
+                    fopAnnualRevenue: undefined,
+                    fopAnnualExpenses: undefined,
+                };
+            }
+
+            return next;
+        });
+    };
+
     const handleJump = (stepId: StepId) => {
         if (stepId !== 'residence_country' && (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country)) {
             toast.error(t('wizard.residence_country.validationError') || 'Будь ласка, спочатку оберіть країну.');
@@ -933,21 +1008,27 @@ export function WizardShell() {
 
                     {/* Glass card */}
                     <div className="ds-wiz-card">
-                        {CurrentComponent ? (
-                            <CurrentComponent
-                                profile={profile}
-                                setProfile={setProfile}
-                                onNext={handleNext}
-                                onBack={handleBack}
-                                onJump={handleJump}
-                                stepId={currentStepId}
-                                visitedSteps={visitedSteps}
-                            />
-                        ) : (
-                            <div style={{ color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>
-                                {(t('wizard.stepNotFound') || 'Компонент кроку не знайдено: ') + currentStepId}
+                        <Suspense fallback={
+                            <div style={{ padding: '40px 0', textAlign: 'center', color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>
+                                {t('common.loading') || 'Завантаження…'}
                             </div>
-                        )}
+                        }>
+                            {CurrentComponent ? (
+                                <CurrentComponent
+                                    profile={profile}
+                                    setProfile={handleSetProfile}
+                                    onNext={handleNext}
+                                    onBack={handleBack}
+                                    onJump={handleJump}
+                                    stepId={currentStepId}
+                                    visitedSteps={visitedSteps}
+                                />
+                            ) : (
+                                <div style={{ color: 'rgba(148,163,184,0.55)', fontSize: 14 }}>
+                                    {(t('wizard.stepNotFound') || 'Компонент кроку не знайдено: ') + currentStepId}
+                                </div>
+                            )}
+                        </Suspense>
                     </div>
                 </main>
 

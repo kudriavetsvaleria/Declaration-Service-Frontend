@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useLanguage } from '@/i18n/LanguageContext';
 import { StepProps } from '@/lib/wizard/types';
 import { Label } from '@/components/ui/label';
@@ -9,17 +9,17 @@ import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2, Info } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { getCountryTaxSystem, getCountryCurrency } from '@/lib/tax/core/country-registry';
+import { getCountryCurrency } from '@/lib/tax/core/country-registry';
 
 const DEDUCTION_CURRENCIES = ['BGN', 'EUR', 'USD', 'PLN', 'GBP', 'UAH'];
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
-    const { t } = useLanguage();
+    const { t, language } = useLanguage();
+    const isEN = language === 'en';
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
-    const taxSystem = getCountryTaxSystem(countryCode);
-    const currency = taxSystem.currency;
     const countryCurrency = getCountryCurrency(countryCode, profile.taxYear);
+    const [pensionCurrency, setPensionCurrency] = useState(countryCurrency);
     const availableCurrencies = Array.from(new Set([countryCurrency, ...DEDUCTION_CURRENCIES]));
 
     // --- CHILDREN DEDUCTIONS ---
@@ -124,17 +124,27 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
             }
             if (countryCode === 'FR') {
                 const parts = count <= 2 ? count * 0.5 : 1 + (count - 2);
-                return { amount: 0, label: `+${parts} частин(и) до quotient familial` };
+                return { amount: 0, label: isEN ? `+${parts} part(s) to quotient familial` : `+${parts} частин(и) до quotient familial` };
             }
             return { amount: 0, label: '' };
         };
 
         const childrenSubtitle: Record<string, string> = {
-            BG: 'Вирахування з бази: 6 000 BGN за 1 дитину, 12 000 за 2, 18 000 за 3+ (ст. 22в ЗДДФЛ). Для дітей до 18 років або повнолітніх, що не працюють.',
-            PL: 'Ви можете отримати пільги: 1 112.04 PLN за 1 дитину, 2 224.08 PLN за 2, 3 336.12 PLN за 3 і більше. Для дітей до 18 років або студентів/інвалідів до 25 років.',
-            DE: 'Kinderfreibetrag: 4 656 EUR на кожну дитину вираховується з оподатковуваного доходу (§32 EStG). Finanzamt автоматично порівнює з Kindergeld і вибирає вигіднішу опцію.',
-            FR: 'Квотієнт familial: кожна дитина збільшує кількість "частин", що знижує ставку. 1 дитина → +0.5 частини, 2 → +1, 3+ → +2 і більше.',
-            ES: 'Mínimo por descendientes (Art. 58 LIRPF): 1-а дитина 2 400 EUR, 2-а 2 700, 3-я 4 000, 4-а+ 4 500 EUR. Для дітей до 25 років. Якщо дитина молодше 3 років — +2 800 EUR.',
+            BG: isEN
+                ? 'Base deduction: 6 000 BGN for 1 child, 12 000 for 2, 18 000 for 3+ (Art. 22c ZDDFIL). For children under 18 or non-working adults.'
+                : 'Вирахування з бази: 6 000 BGN за 1 дитину, 12 000 за 2, 18 000 за 3+ (ст. 22в ЗДДФЛ). Для дітей до 18 років або повнолітніх, що не працюють.',
+            PL: isEN
+                ? 'Eligible for relief: 1 112.04 PLN per 1 child, 2 224.08 PLN for 2, 3 336.12 PLN for 3+. For children under 18 or students/disabled up to 25.'
+                : 'Ви можете отримати пільги: 1 112.04 PLN за 1 дитину, 2 224.08 PLN за 2, 3 336.12 PLN за 3 і більше. Для дітей до 18 років або студентів/інвалідів до 25 років.',
+            DE: isEN
+                ? 'Kinderfreibetrag: 4 656 EUR per child deducted from taxable income (§32 EStG). Finanzamt automatically compares with Kindergeld and picks the better option.'
+                : 'Kinderfreibetrag: 4 656 EUR на кожну дитину вираховується з оподатковуваного доходу (§32 EStG). Finanzamt автоматично порівнює з Kindergeld і вибирає вигіднішу опцію.',
+            FR: isEN
+                ? 'Quotient familial: each child increases the number of "parts", lowering your tax rate.'
+                : 'Квотієнт familial: кожна дитина збільшує кількість "частин", що знижує ставку.',
+            ES: isEN
+                ? 'Mínimo por descendientes (Art. 58 LIRPF): 1st child 2 400 EUR, 2nd 2 700, 3rd 4 000, 4th+ 4 500 EUR. For children under 25. If child is under 3 — +2 800 EUR.'
+                : 'Mínimo por descendientes (Art. 58 LIRPF): 1-а дитина 2 400 EUR, 2-а 2 700, 3-я 4 000, 4-а+ 4 500 EUR. Для дітей до 25 років. Якщо дитина молодше 3 років — +2 800 EUR.',
         };
 
         return (
@@ -302,7 +312,6 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         // Living wage (прожитковий мінімум) on Jan 1: 2022→2481, 2023→2684, 2024/2025→3028
         const livingWageByYear: Record<number, number> = { 2022: 2481, 2023: 2684, 2024: 3028, 2025: 3028, 2026: 3541 };
         const lw = livingWageByYear[profile.taxYear] ?? 3028;
-        const pspStandard   = Math.round(lw * 0.5 * 12);   // 100% — not used here but for reference
         const psp150        = Math.round(lw * 0.5 * 1.5 * 12); // 150% PSP
         const psp200        = Math.round(lw * 0.5 * 2.0 * 12); // 200% PSP
 
@@ -926,7 +935,6 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
     // --- VOLUNTARY CONTRIBUTIONS ---
     if (stepId === 'deductions_voluntary') {
         const cc = (profile.residencePeriods[0]?.country || 'BG').toUpperCase();
-        const isDE = cc === 'DE';
         const isFR = cc === 'FR';
         const isES = cc === 'ES';
 
@@ -934,31 +942,31 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
         const showHealth = !isFR && !isES;
 
         const titles: Record<string, string> = {
-            DE: 'Vorsorgeaufwendungen (страхові внески)',
-            FR: 'Épargne retraite (пенсійні заощадження)',
-            ES: 'Plan de pensiones (пенсійний план)',
+            DE: isEN ? 'Vorsorgeaufwendungen (insurance contributions)' : 'Vorsorgeaufwendungen (страхові внески)',
+            FR: isEN ? 'Retirement savings (PER / épargne retraite)' : 'Пенсійні заощадження',
+            ES: isEN ? 'Pension plan (plan de pensiones)' : 'Plan de pensiones (пенсійний план)',
         };
         const subtitles: Record<string, string> = {
-            DE: 'Добровільні пенсійні та страхові внески. Загальний ліміт — 27 566 EUR (§10 EStG).',
-            FR: 'Внески на PER/PERP/Madelin вираховуються з доходу. Ліміт — 12 000 EUR.',
-            ES: 'Внески на plan de pensiones вираховуються з бази IRPF. Ліміт — 1 500 EUR.',
+            DE: isEN ? 'Voluntary pension and insurance contributions. Combined cap — 27 566 EUR (§10 EStG).' : 'Добровільні пенсійні та страхові внески. Загальний ліміт — 27 566 EUR (§10 EStG).',
+            FR: isEN ? 'Contributions to PER/PERP/Madelin are deductible from income. Cap — 12 000 EUR.' : 'Внески на PER/PERP/Madelin вираховуються з доходу. Ліміт — 12 000 EUR.',
+            ES: isEN ? 'Contributions to plan de pensiones are deductible from IRPF base. Cap — 1 500 EUR.' : 'Внески на plan de pensiones вираховуються з бази IRPF. Ліміт — 1 500 EUR.',
         };
         const pensionLabels: Record<string, string> = {
-            DE: 'Пенсійні внески — Altersvorsorge (EUR)',
-            FR: 'Внески на PER / PERP / Madelin (EUR)',
-            ES: 'Внески на plan de pensiones (EUR)',
-            BG: 'Добровільні пенсійні внески (BGN)',
-            UA: 'Добровільні пенсійні внески (UAH)',
+            DE: isEN ? 'Pension contributions — Altersvorsorge (EUR)' : 'Пенсійні внески — Altersvorsorge (EUR)',
+            FR: isEN ? 'Contributions to PER / PERP / Madelin' : 'Внески на PER / PERP / Madelin',
+            ES: isEN ? 'Contributions to plan de pensiones (EUR)' : 'Внески на plan de pensiones (EUR)',
+            BG: isEN ? 'Voluntary pension contributions (BGN)' : 'Добровільні пенсійні внески (BGN)',
+            UA: isEN ? 'Voluntary pension contributions (UAH)' : 'Добровільні пенсійні внески (UAH)',
         };
         const healthLabels: Record<string, string> = {
-            DE: 'Медичне страхування — Krankenversicherung (EUR)',
-            BG: 'Добровільне медичне страхування (BGN)',
-            UA: 'Добровільне медичне страхування (UAH)',
+            DE: isEN ? 'Health insurance — Krankenversicherung (EUR)' : 'Медичне страхування — Krankenversicherung (EUR)',
+            BG: isEN ? 'Voluntary health insurance (BGN)' : 'Добровільне медичне страхування (BGN)',
+            UA: isEN ? 'Voluntary health insurance (UAH)' : 'Добровільне медичне страхування (UAH)',
         };
         const caps: Record<string, string> = {
-            DE: 'Ліміт пенсія + медицина разом: 27 566 EUR',
-            FR: 'Ліміт: 12 000 EUR',
-            ES: 'Ліміт: 1 500 EUR',
+            DE: isEN ? 'Combined pension + health cap: 27 566 EUR' : 'Ліміт пенсія + медицина разом: 27 566 EUR',
+            FR: isEN ? 'Cap: 12 000 EUR' : 'Ліміт: 12 000 EUR',
+            ES: isEN ? 'Cap: 1 500 EUR' : 'Ліміт: 1 500 EUR',
         };
 
         const voluntaryYear = profile.taxYear || 2025;
@@ -999,23 +1007,35 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <Label className="text-sm font-semibold">
                                 {pensionLabels[cc] || t('wizard.deductions.voluntaryPension') || 'Добровільні пенсійні внески'}
                             </Label>
-                            <Input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={profile.deductions.voluntaryContributions.pension || ''}
-                                onChange={(e) => setProfile(prev => ({
-                                    ...prev,
-                                    deductions: {
-                                        ...prev.deductions,
-                                        voluntaryContributions: {
-                                            ...prev.deductions.voluntaryContributions,
-                                            pension: parseFloat(e.target.value) || 0
+                            <div className="flex gap-2">
+                                <Select value={pensionCurrency} onValueChange={setPensionCurrency}>
+                                    <SelectTrigger className="w-[90px] flex-shrink-0">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {availableCurrencies.map(c => (
+                                            <SelectItem key={c} value={c}>{c}</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={profile.deductions.voluntaryContributions.pension || ''}
+                                    onChange={(e) => setProfile(prev => ({
+                                        ...prev,
+                                        deductions: {
+                                            ...prev.deductions,
+                                            voluntaryContributions: {
+                                                ...prev.deductions.voluntaryContributions,
+                                                pension: parseFloat(e.target.value) || 0
+                                            }
                                         }
-                                    }
-                                }))}
-                                placeholder="0.00"
-                            />
+                                    }))}
+                                    placeholder="0.00"
+                                />
+                            </div>
                         </div>
 
                         {showHealth && (
@@ -1122,8 +1142,12 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
                             <p className="text-sm text-blue-900">
                                 {donationCountry === 'FR'
-                                    ? 'У Франції пожертви — це ПОДАТКОВИЙ КРЕДИТ (réduction d\'impôt), а не вирахування з доходу. Кредит зменшує суму податку після розрахунку. Розраховується автоматично.'
-                                    : 'В Іспанії пожертви — це ПОДАТКОВИЙ КРЕДИТ (deducción), а не вирахування з доходу. Кредит зменшує суму IRPF після розрахунку. Розраховується автоматично.'}
+                                    ? isEN
+                                        ? "In France, donations are a TAX CREDIT (réduction d'impôt), not a deduction from income. The credit reduces the tax owed after calculation. Calculated automatically."
+                                        : "У Франції пожертви — це ПОДАТКОВИЙ КРЕДИТ (réduction d'impôt), а не вирахування з доходу. Кредит зменшує суму податку після розрахунку. Розраховується автоматично."
+                                    : isEN
+                                        ? 'In Spain, donations are a TAX CREDIT (deducción), not a deduction from income. The credit reduces IRPF owed after calculation. Calculated automatically.'
+                                        : 'В Іспанії пожертви — це ПОДАТКОВИЙ КРЕДИТ (deducción), а не вирахування з доходу. Кредит зменшує суму IRPF після розрахунку. Розраховується автоматично.'}
                             </p>
                         </CardContent>
                     </Card>
@@ -1706,6 +1730,312 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             </div>
                         )}
                     </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- FRANCE: FRAIS PROFESSIONNELS (Art. 83 CGI) — abattement 10% vs frais réels ---
+    if (stepId === 'deductions_frais_professionnels') {
+        const fraisEnabled = profile.frFraisReelsEnabled ?? false;
+        const fraisAmount  = profile.frFraisReels ?? 0;
+
+        const employmentIncome = profile.incomes
+            .filter(i => i.category === 'EMPLOYMENT')
+            .reduce((sum, i) => {
+                const annual = i.period === 'MONTH' ? (i.grossAmount || 0) * (i.monthsActive || 12) : (i.grossAmount || 0);
+                return sum + annual;
+            }, 0);
+        const forfait = employmentIncome > 0
+            ? Math.min(Math.max(employmentIncome * 0.1, 504), 14171)
+            : 0;
+
+        const opts = [
+            {
+                value: false as const,
+                label: isEN ? 'Flat-rate allowance 10% (default)' : 'Абатман forfaitaire 10% (за замовчуванням)',
+                desc: forfait > 0
+                    ? `≈ ${forfait.toLocaleString('fr-FR', { maximumFractionDigits: 0 })} EUR — ${isEN ? 'no documents required' : 'без документів'}`
+                    : isEN ? 'Min 504 EUR, max 14 171 EUR — no documents required' : 'Мін 504 EUR, макс 14 171 EUR — без документів'
+            },
+            {
+                value: true as const,
+                label: isEN ? 'Frais réels (actual expenses)' : 'Frais réels (реальні витрати)',
+                desc: isEN
+                    ? 'Worth it when expenses > 10% of salary. Receipts and documents required (Form 2042).'
+                    : 'Вигідно якщо витрати > 10% від зарплати. Потрібні чеки та квитки (Form 2042).'
+            }
+        ];
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">
+                        {isEN ? 'Professional expenses — deduction method' : 'Frais professionnels — метод вирахування'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {isEN
+                            ? 'By default a flat-rate allowance of 10% applies on employment income (min 504 EUR, max 14 171 EUR). You may opt for frais réels if your actual work expenses exceed this amount.'
+                            : "За замовчуванням застосовується абатман 10% від доходів з трудової діяльності (мін 504 EUR, макс 14 171 EUR). Ви можете обрати frais réels, якщо реальні витрати перевищують цю суму."}
+                    </p>
+                </div>
+
+                <Card className="bg-blue-500/8 border-blue-500/20">
+                    <CardContent className="p-4 flex gap-3">
+                        <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                        <div className="text-sm text-blue-300 space-y-1">
+                            <p>
+                                <strong>{isEN ? 'Flat-rate 10%' : 'Абатман 10%'}</strong>:{' '}
+                                {isEN
+                                    ? `Applied automatically, no documents needed.${forfait > 0 ? ` Estimated ${forfait.toLocaleString('en', { maximumFractionDigits: 0 })} EUR for your income.` : ''}`
+                                    : `Автоматично, без документів.${forfait > 0 ? ` Орієнтовно ${forfait.toLocaleString('uk', { maximumFractionDigits: 0 })} EUR для вашого доходу.` : ''}`}
+                            </p>
+                            <p>
+                                <strong>Frais réels</strong>:{' '}
+                                {isEN
+                                    ? 'Commuting, meals, work clothing, training, home office, etc. All supporting documents must be kept for 3 years.'
+                                    : 'Транспорт на роботу, харчування, спецодяг, навчання, домашній офіс тощо. Всі підтверджуючі документи зберігати 3 роки.'}
+                            </p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardContent className="p-6 space-y-6">
+                        <div className="space-y-3">
+                            <Label className="text-base font-semibold">
+                                {isEN ? 'Choose calculation method:' : 'Оберіть метод розрахунку:'}
+                            </Label>
+                            <div className="space-y-2">
+                                {opts.map(opt => {
+                                    const isSelected = fraisEnabled === opt.value;
+                                    return (
+                                        <div
+                                            key={String(opt.value)}
+                                            className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'}`}
+                                            onClick={() => setProfile(prev => ({ ...prev, frFraisReelsEnabled: opt.value, frFraisReels: opt.value ? prev.frFraisReels : undefined }))}
+                                        >
+                                            <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                                {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                            </div>
+                                            <div>
+                                                <p className="text-sm font-medium">{opt.label}</p>
+                                                <p className="text-xs text-muted-foreground mt-0.5">{opt.desc}</p>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {fraisEnabled && (
+                            <div className="space-y-2 pt-4 border-t animate-in fade-in">
+                                <Label className="text-sm font-semibold">
+                                    {isEN ? `Total actual professional expenses (EUR)` : `Загальна сума реальних витрат (EUR)`}
+                                </Label>
+                                <Input
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={fraisAmount || ''}
+                                    onChange={(e) => setProfile(prev => ({ ...prev, frFraisReels: parseFloat(e.target.value) || 0 }))}
+                                    placeholder="0.00"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    {isEN
+                                        ? 'Includes: commuting (actual cost or km × rate), meals, work clothing, training, home office, etc.'
+                                        : 'Включає: транспорт (реальний або km × ставка), харчування, спецодяг, навчання, домашній офіс тощо.'}
+                                </p>
+                                {fraisAmount > 0 && forfait > 0 && (
+                                    <p className={`text-xs font-medium ${fraisAmount > forfait ? 'text-green-400' : 'text-amber-400'}`}>
+                                        {fraisAmount > forfait
+                                            ? isEN
+                                                ? `✓ Better than flat-rate (${forfait.toFixed(0)} EUR) — saves ${(fraisAmount - forfait).toFixed(0)} EUR from taxable base`
+                                                : `✓ Вигідніше ніж форфет (${forfait.toFixed(0)} EUR) — економія ${(fraisAmount - forfait).toFixed(0)} EUR від бази`
+                                            : isEN
+                                                ? `⚠ Flat-rate (${forfait.toFixed(0)} EUR) is more beneficial — we recommend keeping 10%`
+                                                : `⚠ Форфет (${forfait.toFixed(0)} EUR) вигідніший — рекомендуємо залишити 10%`}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- FRANCE: GARDE D'ENFANTS CREDIT (Art. 200 quater B CGI) ---
+    if (stepId === 'deductions_garde_enfants') {
+        const childrenUnder6 = profile.deductions.children.filter(c => {
+            if (!c.birthDate) return true;
+            const age = profile.taxYear - new Date(c.birthDate).getFullYear();
+            return age < 6;
+        });
+        const expenses = profile.frChildCareExpenses ?? 0;
+        const credit = Math.min(expenses * 0.50, childrenUnder6.length * 3500);
+        const maxCredit = childrenUnder6.length * 3500;
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">
+                        {isEN ? "Childcare tax credit (garde d'enfants)" : "Кредит на догляд за дітьми (garde d'enfants)"}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {isEN
+                            ? 'Tax credit for childcare expenses for children under 6 outside the home (Art. 200 quater B CGI). 50% of expenses, capped at 3 500 EUR per child.'
+                            : 'Податковий кредит на витрати з догляду за дітьми до 6 років поза домом (Art. 200 quater B CGI). 50% витрат, максимум 3 500 EUR на дитину.'}
+                    </p>
+                </div>
+
+                <Card className="bg-blue-500/8 border-blue-500/20">
+                    <CardContent className="p-4 flex gap-3">
+                        <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                        <div className="text-sm text-blue-300 space-y-1">
+                            <p>
+                                {isEN
+                                    ? <>This credit applies to <strong>out-of-home childcare</strong> (crèche, garderie, assistante maternelle agréée) for children under 6. It directly <strong>reduces the tax owed</strong> (not the taxable base).</>
+                                    : <>Цей кредит застосовується до витрат на <strong>позадомашній догляд</strong> (crèche, garderie, assistante maternelle agréée) за дітьми до 6 р. Зменшує <strong>суму податку</strong> (не базу).</>}
+                            </p>
+                            <p>
+                                {isEN
+                                    ? <>Children under 6 in profile: <strong>{childrenUnder6.length}</strong> — maximum credit: <strong>{maxCredit.toLocaleString('en')} EUR</strong>.</>
+                                    : <>Дітей до 6 р. в профілі: <strong>{childrenUnder6.length}</strong> — максимальний кредит: <strong>{maxCredit.toLocaleString('uk')} EUR</strong>.</>}
+                            </p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardContent className="p-6 space-y-4">
+                        <div className="space-y-2">
+                            <Label className="text-sm font-semibold">
+                                {isEN
+                                    ? `Childcare expenses in ${profile.taxYear} (EUR)`
+                                    : `Витрати на догляд за дітьми у ${profile.taxYear} р. (EUR)`}
+                            </Label>
+                            <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={expenses || ''}
+                                onChange={(e) => setProfile(prev => ({ ...prev, frChildCareExpenses: parseFloat(e.target.value) || 0 }))}
+                                placeholder="0.00"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {isEN
+                                    ? 'Total actual expenses paid to crèche / garderie / assistante maternelle for the year.'
+                                    : 'Загальна сума фактичних витрат на crèche / garderie / assistante maternelle за рік.'}
+                            </p>
+                        </div>
+
+                        {expenses > 0 && (
+                            <div className="p-3 bg-green-500/10 border border-green-500/20 rounded-lg animate-in fade-in">
+                                <div className="flex justify-between items-center">
+                                    <span className="text-sm font-medium text-green-300">
+                                        {isEN
+                                            ? `Tax credit (50%, max ${maxCredit.toLocaleString('en')} EUR):`
+                                            : `Кредит d'impôt (50% витрат, макс ${maxCredit.toLocaleString('uk')} EUR):`}
+                                    </span>
+                                    <span className="text-lg font-bold text-green-400">{credit.toLocaleString('en', { maximumFractionDigits: 0 })} EUR</span>
+                                </div>
+                                <p className="text-xs text-green-500/80 mt-1">
+                                    {isEN ? 'Directly reduces income tax (IR) owed.' : 'Зменшує суму нарахованого IR безпосередньо.'}
+                                </p>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- FRANCE: EMPLOI À DOMICILE CREDIT (Art. 199 sexdecies CGI) ---
+    if (stepId === 'deductions_emploi_domicile') {
+        const expenses = profile.frHomeServiceExpenses ?? 0;
+        const cappedExpenses = Math.min(expenses, 12000);
+        const credit = cappedExpenses * 0.50;
+
+        return (
+            <div className="space-y-6 animate-in fade-in max-w-3xl">
+                <div className="border-b border-border pb-4">
+                    <h3 className="text-2xl font-bold mb-2">
+                        {isEN ? 'Home services tax credit (emploi à domicile)' : 'Кредит на домашні послуги (emploi à domicile)'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {isEN
+                            ? 'Tax credit for employing a home-help worker (Art. 199 sexdecies CGI). 50% of actual expenses, capped at 12 000 EUR of expenses per year.'
+                            : 'Податковий кредит за найм домашнього працівника (Art. 199 sexdecies CGI). 50% реальних витрат, максимум 12 000 EUR витрат на рік.'}
+                    </p>
+                </div>
+
+                <Card className="bg-blue-500/8 border-blue-500/20">
+                    <CardContent className="p-4 flex gap-3">
+                        <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
+                        <div className="text-sm text-blue-300 space-y-1">
+                            <p>
+                                {isEN
+                                    ? <>Covers: cleaning, elderly/disabled care, gardening, cooking, home tutoring, etc. Services must be provided at your <strong>primary residence</strong>.</>
+                                    : <>Охоплює: прибирання, догляд за людьми похилого віку/інвалідами, садівництво, приготування їжі, уроки вдома тощо. Послуги повинні надаватись у вашому <strong>основному місці проживання</strong>.</>}
+                            </p>
+                            <p>
+                                {isEN
+                                    ? <>Expense cap: <strong>12 000 EUR/year</strong> (may be higher with children or disability — up to 15 000 EUR in the first year). Credit = 50% of eligible expenses.</>
+                                    : <>Ліміт витрат: <strong>12 000 EUR/рік</strong> (може бути вищим за наявності дітей або інвалідності — до 15 000 EUR у перший рік). Кредит = 50% від зарахованих витрат.</>}
+                            </p>
+                        </div>
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardContent className="p-6 space-y-4">
+                        <div className="space-y-2">
+                            <Label className="text-sm font-semibold">
+                                {isEN
+                                    ? `Home service expenses in ${profile.taxYear} (EUR)`
+                                    : `Витрати на emploi à domicile у ${profile.taxYear} р. (EUR)`}
+                            </Label>
+                            <Input
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={expenses || ''}
+                                onChange={(e) => setProfile(prev => ({ ...prev, frHomeServiceExpenses: parseFloat(e.target.value) || 0 }))}
+                                placeholder="0.00"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {isEN
+                                    ? 'Actual annual expenses (wages + social charges). Amounts over 12 000 EUR are automatically capped.'
+                                    : 'Реальні витрати за рік (зарплата + соціальні нарахування). Суми понад 12 000 EUR автоматично обмежуються.'}
+                            </p>
+                        </div>
+
+                        {expenses > 0 && (
+                            <div className="p-3 bg-green-500/10 border border-green-500/20 rounded-lg animate-in fade-in">
+                                <div className="space-y-2">
+                                    {expenses > 12000 && (
+                                        <p className="text-xs text-amber-400">
+                                            {isEN
+                                                ? `⚠ Expenses capped at 12 000 EUR (entered: ${expenses.toLocaleString('en')} EUR)`
+                                                : `⚠ Витрати обмежено до 12 000 EUR (введено: ${expenses.toLocaleString('uk')} EUR)`}
+                                        </p>
+                                    )}
+                                    <div className="flex justify-between items-center">
+                                        <span className="text-sm font-medium text-green-300">
+                                            {isEN
+                                                ? `Tax credit (50% of ${cappedExpenses.toLocaleString('en')} EUR):`
+                                                : `Кредит d'impôt (50% від ${cappedExpenses.toLocaleString('uk')} EUR):`}
+                                        </span>
+                                        <span className="text-lg font-bold text-green-400">{credit.toLocaleString('en', { maximumFractionDigits: 0 })} EUR</span>
+                                    </div>
+                                    <p className="text-xs text-green-500/80">
+                                        {isEN ? 'Directly reduces income tax (IR) owed.' : 'Зменшує суму нарахованого IR безпосередньо.'}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </CardContent>
                 </Card>
             </div>
         );

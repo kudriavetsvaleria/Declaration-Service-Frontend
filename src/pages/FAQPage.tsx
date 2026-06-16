@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/accordion';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useTheme } from '../hooks/useTheme';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 const ACCENT_COLORS = ['#3b82f6', '#6366f1', '#8b5cf6', '#3b82f6', '#6366f1', '#8b5cf6'];
 
@@ -14,6 +15,7 @@ export function FAQPage() {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  usePageTitle(t('nav.faq') || 'FAQ');
 
   const categories = [
     { title: t('faq.c1'), start: 1, end: 5 },
@@ -134,9 +136,9 @@ export function FAQPage() {
             background: 'radial-gradient(ellipse 70% 80% at 50% 100%, rgba(37,99,235,0.18) 0%, transparent 65%)',
             pointerEvents: 'none',
           }} />
-          <h3 style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 20, fontWeight: 800, marginBottom: 10, letterSpacing: '-0.02em', position: 'relative' }}>
+          <h2 style={{ color: isDark ? '#f1f5f9' : '#0f172a', fontSize: 20, fontWeight: 800, marginBottom: 10, letterSpacing: '-0.02em', position: 'relative' }}>
             {t('faq.stillHaveQuestions')}
-          </h3>
+          </h2>
           <p style={{ color: isDark ? 'rgba(241,245,249,0.45)' : 'rgba(15,23,42,0.55)', margin: 0, position: 'relative', fontSize: 15, lineHeight: 1.7 }}>
             {t('faq.visitSupport')}
           </p>

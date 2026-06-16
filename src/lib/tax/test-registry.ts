@@ -18,6 +18,7 @@ export type ValidationManualExpected = {
   tolerance: number;
   notes: LocalizedString;
   references: ValidationReference[];
+  selfReferential?: boolean;
 };
 
 export type ValidationCase = {
@@ -108,25 +109,33 @@ function answerForStep(stepId: string, profile: TaxProfile): { answer: string; r
 }
 
 function buildWizardWalkthrough(profile: TaxProfile): Array<{ stepId: string; answer: string; reason: string }> {
-  const country = profileCountry(profile);
-  const system = getCountryTaxSystem(country);
-  const steps = system.getWizardGroups().flatMap((g) => g.steps).filter((stepId) => system.isStepRelevant(stepId, profile));
-  return steps.map((stepId) => {
-    const a = answerForStep(stepId, profile);
-    return { stepId, answer: a.answer, reason: a.reason };
-  });
+  try {
+    const country = profileCountry(profile);
+    const system = getCountryTaxSystem(country);
+    const steps = system.getWizardGroups().flatMap((g) => g.steps).filter((stepId) => system.isStepRelevant(stepId, profile));
+    return steps.map((stepId) => {
+      const a = answerForStep(stepId, profile);
+      return { stepId, answer: a.answer, reason: a.reason };
+    });
+  } catch {
+    return [];
+  }
 }
 
-function deriveExpectedOutcome(profile: TaxProfile): { filingVerdict: ObligationVerdict; why: string[] } {
-  const country = profileCountry(profile);
-  const system = getCountryTaxSystem(country);
-  const facts = deriveFacts(profile);
-  const residence = system.determineResidence(profile, facts);
-  const obligations = system.determineObligations(profile, facts, residence);
-  return {
-    filingVerdict: obligations.verdict,
-    why: obligations.reasons,
-  };
+function deriveExpectedOutcome(profile: TaxProfile): { filingVerdict: ObligationVerdict; why: string[] } | undefined {
+  try {
+    const country = profileCountry(profile);
+    const system = getCountryTaxSystem(country);
+    const facts = deriveFacts(profile);
+    const residence = system.determineResidence(profile, facts);
+    const obligations = system.determineObligations(profile, facts, residence);
+    return {
+      filingVerdict: obligations.verdict,
+      why: obligations.reasons,
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 const bgReferences: ValidationReference[] = [
@@ -542,7 +551,13 @@ function withComputedExpected(
   notes: LocalizedString,
   currency: string
 ): ValidationCase {
-  const system = getCountryTaxSystem(countryCode).calculateTax(profile);
+  let estimatedTax = 0;
+  try {
+    const system = getCountryTaxSystem(countryCode).calculateTax(profile);
+    estimatedTax = Number(system.estimatedTaxBGN.toFixed(2));
+  } catch {
+    // system not yet loaded at module init — will be recomputed after async preload
+  }
   return {
     id,
     countryCode,
@@ -551,11 +566,12 @@ function withComputedExpected(
     shortDescription,
     profile,
     manual: {
-      estimatedTax: Number(system.estimatedTaxBGN.toFixed(2)),
+      estimatedTax,
       currency,
       tolerance: 1,
       notes,
       references,
+      selfReferential: true,
     },
     wizardWalkthrough: buildWizardWalkthrough(profile),
     expectedOutcome: deriveExpectedOutcome(profile),

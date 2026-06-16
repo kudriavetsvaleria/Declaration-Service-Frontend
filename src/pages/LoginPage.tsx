@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGoogleLogin } from '@react-oauth/google';
 import { useLanguage } from '@/i18n/LanguageContext';
+import { usePageTitle } from '@/hooks/usePageTitle';
 import { useTheme } from '@/hooks/useTheme';
 
 const EyeOpen = () => (
@@ -31,6 +32,7 @@ export function LoginPage() {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  usePageTitle(t('auth.loginTitle') || 'Вхід');
 
   const [username,      setUsername]      = useState('');
   const [password,      setPassword]      = useState('');
@@ -243,7 +245,7 @@ export function LoginPage() {
                 onBlur={() => setTouched(t => ({ ...t, password: true }))}
                 autoComplete="current-password"
               />
-              <button type="button" tabIndex={-1} onClick={() => setShowPw(p => !p)}
+              <button type="button" tabIndex={-1} aria-label={showPw ? 'Приховати пароль' : 'Показати пароль'} onClick={() => setShowPw(p => !p)}
                 style={{ position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
                   background: 'none', border: 'none', cursor: 'pointer',
                   color: colors.eyeColor, display: 'flex', padding: 2 }}>

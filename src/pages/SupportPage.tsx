@@ -1,6 +1,7 @@
 import { BookOpen, ExternalLink, Globe, FileText, ArrowRight, Landmark } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { useTheme } from '../hooks/useTheme';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 const COUNTRY_COLORS: Record<string, { accent: string; glow: string }> = {
   eu:       { accent: '#818cf8', glow: 'rgba(129,140,248,0.15)' },
@@ -32,6 +33,7 @@ export function SupportPage() {
   const { t } = useLanguage();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  usePageTitle(t('nav.support') || 'Ресурси');
 
   const officialLinks = [
     { key: 'eu',    title: t('resources.linkEU'),        description: t('resources.linkEUDesc'),        icon: Globe,    url: 'https://taxation-customs.ec.europa.eu/index_en',                                  colorKey: 'eu' },

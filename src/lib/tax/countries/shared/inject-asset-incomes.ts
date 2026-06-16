@@ -41,7 +41,6 @@ export function injectAssetIncomes(profile: TaxProfile): TaxProfile {
             period: 'YEAR',
             taxWithheld: 0,
             hasProofOfTax: false,
-            interestType: 'BANK_DEPOSIT',
         });
     }
 

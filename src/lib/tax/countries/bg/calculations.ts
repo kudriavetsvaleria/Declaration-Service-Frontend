@@ -6,8 +6,13 @@
  */
 import { assessCalculationConfidence } from '../../confidence';
 import { CalculationBreakdownItem, TaxProfile } from '../../types';
-import { TaxCalculationResult } from '../../calculations';
+import { TaxCalculationResult, calculateDeductions } from '../../calculations';
 import { rateStore } from '../../services/rateStore';
+import { getCurrentLanguage } from '@/i18n/currentLanguage';
+
+function l(uk: string, en: string): string {
+    return getCurrentLanguage() === 'uk' ? uk : en;
+}
 
 const PIT_SVOBODNA = 0.10; // 10% for свободна практика
 const PIT_ET       = 0.15; // 15% for ЕТ (commercial activity rate)
@@ -15,11 +20,14 @@ const PIT_ET       = 0.15; // 15% for ЕТ (commercial activity rate)
 // Standard Art. 29 ЗДДФЛ expense deduction
 const STD_EXPENSE_PCT = 0.25; // 25% of gross revenue
 
-// Self-employed total social contribution rates (both sides paid by individual)
-const SOC_PENSION  = 0.198 + 0.022; // ДОО 19.8% + ДЗПО 2.2% = 22%
-const SOC_HEALTH   = 0.08;           // НЗО 8%
-const SOC_ACCIDENT = 0.007;          // ТЗПБ ~0.7% (average)
-const SOC_TOTAL    = SOC_PENSION + SOC_HEALTH + SOC_ACCIDENT; // ≈ 30.7%
+// Self-employed total social contribution rates (both sides paid by individual).
+// ДОО (pension, both sides): 14.8%; ДЗПО (supplementary pension, both sides): 5%.
+// Total pension = 19.8%. ДЗПО is already included — do NOT add 2.2% again.
+// Source: КСО чл. 6 + чл. 157 (2024 rates for persons born after 1959).
+const SOC_PENSION  = 0.198; // ДОО 14.8% + ДЗПО 5% = 19.8% (both employer and employee sides)
+const SOC_HEALTH   = 0.08;  // НЗОК 8% (Art. 40 ЗЗО, full rate for self-insured)
+const SOC_ACCIDENT = 0.007; // ТЗПБ ~0.7% (average, КСО чл. 12)
+const SOC_TOTAL    = SOC_PENSION + SOC_HEALTH + SOC_ACCIDENT; // 19.8 + 8 + 0.7 = 28.5%
 
 /** Monthly insurable income thresholds (BGN) - weighted annual average */
 function getSocialThresholds(taxYear: number): { min: number; max: number } {
@@ -37,21 +45,6 @@ function toBGN(amount: number, currency?: string): number {
     return (amount || 0) * rate;
 }
 
-// Art. 22 §1 ЗДДФЛ: 15% of income for public-benefit orgs, 5% for others, 65% combined cap
-function calculateDonationsBG(profile: TaxProfile, taxBase: number): number {
-    const base = Math.max(0, taxBase);
-    const publicTotal = profile.deductions.donations
-        .filter(d => d.isPublicBenefit)
-        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
-    const standardTotal = profile.deductions.donations
-        .filter(d => !d.isPublicBenefit)
-        .reduce((s, d) => s + Math.max(0, d.amount || 0), 0);
-    return Math.min(
-        Math.min(publicTotal, base * 0.15) + Math.min(standardTotal, base * 0.05),
-        base * 0.65
-    );
-}
-
 export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResult {
     const confidence = assessCalculationConfidence(profile);
     const breakdown: CalculationBreakdownItem[] = [];
@@ -61,20 +54,26 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
 
     const grossRevenueBGN = toBGN(profile.selfEmployedRevenue || 0, currency);
 
-    // Expense deduction
+    // Art. 29 ЗДДФЛ — normative expense deduction (25% standard or actual documented expenses)
     const useStd = profile.selfEmployedUseStandardExpenses !== false;
     const expenseDeductionBGN = useStd
         ? grossRevenueBGN * STD_EXPENSE_PCT
         : Math.min(toBGN(profile.selfEmployedExpenses || 0, currency), grossRevenueBGN);
     const taxBaseBGN = Math.max(0, grossRevenueBGN - expenseDeductionBGN);
 
-    // Donation deduction (Art. 22 ЗДДФЛ) applies after standard expense deduction
-    const donationsDeductionBGN = calculateDonationsBG(profile, taxBaseBGN);
-    const taxableAfterDonationsBGN = Math.max(0, taxBaseBGN - donationsDeductionBGN);
+    // Personal deductions (Art. 18, 22б, 22в, 22г, 19 ЗДДФЛ) apply to self-employed too.
+    // 50% combined cap (Art. 22 ЗДДФЛ) applies on taxBaseBGN.
+    const deductions = calculateDeductions(profile, taxBaseBGN);
+    const maxPersonalDeduction = taxBaseBGN * 0.50;
+    const appliedPersonalDeduction = Math.min(deductions.total, maxPersonalDeduction);
+    const taxableAfterDeductionsBGN = Math.max(0, taxBaseBGN - appliedPersonalDeduction);
 
     // Income tax
     const pitRate = isSvobodna ? PIT_SVOBODNA : PIT_ET;
-    const pitBGN = taxableAfterDonationsBGN * pitRate;
+    const pitBGN = taxableAfterDeductionsBGN * pitRate;
+
+    // Credit advance PIT payments (авансов данък, чл. 67а ЗДДФЛ)
+    const advanceTaxPaidBGN = profile.socialInsurance?.advanceTaxPaidBG ?? 0;
 
     // Social contributions - on declared monthly income clamped to legal thresholds
     const thresholds = getSocialThresholds(profile.taxYear);
@@ -87,19 +86,24 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     const accidentBGN = socialAnnualBase * SOC_ACCIDENT;
     const socialBGN   = socialAnnualBase * SOC_TOTAL;
 
-    const finalTaxDue = pitBGN + socialBGN;
+    const remainingPit = Math.max(0, pitBGN - advanceTaxPaidBGN);
+    const overpaymentBGN = Math.max(0, advanceTaxPaidBGN - pitBGN);
+    const finalTaxDue = remainingPit + socialBGN;
 
     // Breakdown
     breakdown.push({
         section: 'income',
-        label: 'Валовий дохід',
+        label: l('Валовий дохід', 'Gross revenue'),
         amount: grossRevenueBGN,
         currency: 'BGN',
-        note: currency !== 'BGN' ? `Перераховано з ${currency}` : undefined,
+        note: currency !== 'BGN' ? l(`Перераховано з ${currency}`, `Converted from ${currency}`) : undefined,
     });
     breakdown.push({
         section: 'selfemployed',
-        label: `${statusLabel}: відрахування витрат (${useStd ? '25% стандарт' : 'фактичні'})`,
+        label: l(
+            `${statusLabel}: відрахування витрат (${useStd ? '25% стандарт' : 'фактичні'})`,
+            `${statusLabel}: expense deduction (${useStd ? '25% standard' : 'actual'})`,
+        ),
         amount: expenseDeductionBGN,
         base: grossRevenueBGN,
         rate: useStd ? STD_EXPENSE_PCT : undefined,
@@ -107,30 +111,54 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     });
     breakdown.push({
         section: 'selfemployed',
-        label: `${statusLabel}: оподатковувана база`,
+        label: l(
+            `${statusLabel}: оподатковувана база (після витрат)`,
+            `${statusLabel}: taxable base (after expenses)`,
+        ),
         amount: taxBaseBGN,
         currency: 'BGN',
     });
+
+    if (appliedPersonalDeduction > 0) {
+        breakdown.push({
+            section: 'deduction',
+            label: l(
+                'Особисті вирахування (деца, інвалідність, ипотека та ін.)',
+                'Personal deductions (children, disability, mortgage, etc.)',
+            ),
+            base: taxBaseBGN,
+            amount: appliedPersonalDeduction,
+            currency: 'BGN',
+            note: l(
+                `Ліміт 50% від бази = ${(taxBaseBGN * 0.50).toFixed(2)} BGN (Art. 22 ЗДДФЛ).`,
+                `50% of base cap = ${(taxBaseBGN * 0.50).toFixed(2)} BGN (Art. 22 ЗДДФЛ).`,
+            ),
+        });
+    }
+
     breakdown.push({
         section: 'tax',
-        label: `ПДФО (${(pitRate * 100).toFixed(0)}%)`,
+        label: l(`ПДФО (${(pitRate * 100).toFixed(0)}%)`, `PIT (${(pitRate * 100).toFixed(0)}%)`),
         amount: pitBGN,
-        base: taxBaseBGN,
+        base: taxableAfterDeductionsBGN,
         rate: pitRate,
         currency: 'BGN',
     });
     breakdown.push({
         section: 'social',
-        label: 'Внески - пенсійні (ДОО + ДЗПО 22%)',
+        label: l('Внески - пенсійні (ДОО + ДЗПО 19.8%)', 'Contributions - pension (ДОО + ДЗПО 19.8%)'),
         amount: pensionBGN,
         base: socialAnnualBase,
         rate: SOC_PENSION,
         currency: 'BGN',
-        note: `Місячна база: ${clampedMonthly.toFixed(0)} BGN (мін. ${thresholds.min}, макс. ${thresholds.max})`,
+        note: l(
+            `Місячна база: ${clampedMonthly.toFixed(0)} BGN (мін. ${thresholds.min}, макс. ${thresholds.max})`,
+            `Monthly base: ${clampedMonthly.toFixed(0)} BGN (min. ${thresholds.min}, max. ${thresholds.max})`,
+        ),
     });
     breakdown.push({
         section: 'social',
-        label: 'Внески - медичні (НЗО 8%)',
+        label: l('Внески - медичні (НЗО 8%)', 'Contributions - health (НЗО 8%)'),
         amount: healthBGN,
         base: socialAnnualBase,
         rate: SOC_HEALTH,
@@ -138,34 +166,50 @@ export function calculateSelfEmployedBG(profile: TaxProfile): TaxCalculationResu
     });
     breakdown.push({
         section: 'social',
-        label: 'Внески - нещасний випадок (~0.7%)',
+        label: l('Внески - нещасний випадок (~0.7%)', 'Contributions - accident (~0.7%)'),
         amount: accidentBGN,
         base: socialAnnualBase,
         rate: SOC_ACCIDENT,
         currency: 'BGN',
     });
+    if (advanceTaxPaidBGN > 0) {
+        breakdown.push({
+            section: 'payment',
+            label: l('Авансов данък (чл. 67а ЗДДФЛ) — вже сплачено', 'Advance tax (Art. 67а ЗДДФЛ) — already paid'),
+            amount: advanceTaxPaidBGN,
+            currency: 'BGN',
+        });
+    }
     breakdown.push({
         section: 'summary',
-        label: 'Загальне до сплати',
+        label: l('Залишок до сплати (ПДФО + соціальні)', 'Remaining to pay (PIT + social)'),
         amount: finalTaxDue,
         currency: 'BGN',
-        note: `ПДФО ${pitBGN.toFixed(2)} BGN + соціальні ${socialBGN.toFixed(2)} BGN`,
+        note: l(
+            `ПДФО залишок ${remainingPit.toFixed(2)} BGN + соціальні ${socialBGN.toFixed(2)} BGN${overpaymentBGN > 0 ? ` | Переплата ПДФО: ${overpaymentBGN.toFixed(2)} BGN` : ''}`,
+            `PIT remaining ${remainingPit.toFixed(2)} BGN + social ${socialBGN.toFixed(2)} BGN${overpaymentBGN > 0 ? ` | PIT overpayment: ${overpaymentBGN.toFixed(2)} BGN` : ''}`,
+        ),
     });
 
     return {
         totalIncomeBGN: grossRevenueBGN,
         socialSecurityBGN: socialBGN,
         healthInsuranceBGN: healthBGN,
-        totalTaxableIncomeBGN: taxBaseBGN,
+        totalTaxableIncomeBGN: taxableAfterDeductionsBGN,
         estimatedTaxBGN: pitBGN,
-        taxPaidBGN: 0,
-        remainingTaxBGN: pitBGN,
-        overpayment: 0,
+        taxPaidBGN: advanceTaxPaidBGN,
+        remainingTaxBGN: remainingPit,
+        overpayment: overpaymentBGN,
         currencyBreakdown: { [currency]: grossRevenueBGN },
         deductions: {
-            children: 0, disability: 0, mortgage: 0,
-            education: 0, voluntary: 0, donations: donationsDeductionBGN,
-            renovation: 0, total: expenseDeductionBGN + donationsDeductionBGN,
+            children: deductions.children,
+            disability: deductions.disability,
+            mortgage: deductions.mortgage,
+            education: deductions.education,
+            voluntary: deductions.voluntary,
+            donations: deductions.donations,
+            renovation: deductions.renovation,
+            total: expenseDeductionBGN + appliedPersonalDeduction,
         },
         dividendTax: 0,
         rentTax: 0,

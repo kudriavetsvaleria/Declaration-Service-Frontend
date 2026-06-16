@@ -52,28 +52,28 @@ export function Navigation() {
             zIndex: 50,
             transition: 'background 0.25s, border-color 0.25s',
         }}>
-            <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 24px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: 64 }}>
+            <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 32px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', height: 72 }}>
 
                     {/* Logo */}
                     <Link
                         to="/"
                         style={{
-                            display: 'flex', alignItems: 'center', gap: 10,
+                            display: 'flex', alignItems: 'center', gap: 12,
                             textDecoration: 'none', flexShrink: 0,
                         }}
                     >
                         <div style={{
-                            width: 32, height: 32, borderRadius: 8,
+                            width: 38, height: 38, borderRadius: 10,
                             background: isDark ? 'rgba(37,99,235,0.18)' : 'rgba(0,86,179,0.10)',
                             border: isDark ? '1px solid rgba(37,99,235,0.30)' : '1px solid rgba(0,86,179,0.20)',
                             display: 'flex', alignItems: 'center', justifyContent: 'center',
                             flexShrink: 0,
                         }}>
-                            <FileText size={15} color={isDark ? '#60a5fa' : '#0056b3'} />
+                            <FileText size={18} color={isDark ? '#60a5fa' : '#0056b3'} />
                         </div>
                         <span style={{
-                            fontWeight: 800, fontSize: 16, color: logoTextColor,
+                            fontWeight: 800, fontSize: 18, color: logoTextColor,
                             letterSpacing: '-0.025em', lineHeight: 1,
                             whiteSpace: 'nowrap',
                             transition: 'color 0.25s',
@@ -83,7 +83,7 @@ export function Navigation() {
                     </Link>
 
                     {/* Desktop nav links */}
-                    <div className="hidden md:flex" style={{ alignItems: 'center', gap: 8 }}>
+                    <div className="hidden lg:flex" style={{ alignItems: 'center', gap: 4 }}>
                         {navItems
                             .filter((item) => {
                                 if (item.path === '/profile') return isAuthenticated;
@@ -97,9 +97,9 @@ export function Navigation() {
                                     end={item.path === '/'}
                                     onClick={() => setMobileMenuOpen(false)}
                                     style={({ isActive }) => ({
-                                        padding: '7px 14px',
-                                        borderRadius: 10,
-                                        fontSize: 14,
+                                        padding: '9px 18px',
+                                        borderRadius: 11,
+                                        fontSize: 15,
                                         fontWeight: 600,
                                         textDecoration: 'none',
                                         whiteSpace: 'nowrap',
@@ -129,32 +129,34 @@ export function Navigation() {
                     </div>
 
                     {/* Desktop right: auth + language + theme */}
-                    <div className="hidden md:flex" style={{ alignItems: 'center', gap: 8 }}>
+                    <div className="hidden lg:flex" style={{ alignItems: 'center', gap: 10 }}>
                         {isAuthenticated ? (
-                            <span style={{ fontSize: 13, color: userNameColor, whiteSpace: 'nowrap', transition: 'color 0.25s' }}>
+                            <span style={{ fontSize: 15, color: userNameColor, whiteSpace: 'nowrap', transition: 'color 0.25s' }}>
                                 {user?.firstName} {user?.lastName}
                             </span>
                         ) : (
                             <>
-                                <Link to="/login" className="ds-btn-ghost" style={{ padding: '8px 18px', fontSize: 13, borderRadius: 10, textDecoration: 'none' }}>
+                                <Link to="/login" className="ds-btn-ghost" style={{ padding: '9px 20px', fontSize: 15, borderRadius: 11, textDecoration: 'none' }}>
                                     {t('nav.login') || 'Вхід'}
                                 </Link>
-                                <Link to="/register" className="ds-btn-primary" style={{ padding: '8px 18px', fontSize: 13, borderRadius: 10, textDecoration: 'none' }}>
+                                <Link to="/register" className="ds-btn-primary" style={{ padding: '9px 20px', fontSize: 15, borderRadius: 11, textDecoration: 'none' }}>
                                     {t('nav.register') || 'Реєстрація'}
                                 </Link>
                             </>
                         )}
 
                         {/* Language switcher */}
-                        <div style={{ display: 'flex', gap: 2, marginLeft: 4 }}>
+                        <div style={{ display: 'flex', gap: 3, marginLeft: 4 }}>
                             {(['uk', 'en'] as const).map((lang) => (
                                 <button
                                     key={lang}
                                     onClick={() => setLanguage(lang)}
+                                    aria-label={lang === 'uk' ? 'Українська мова' : 'English language'}
+                                    aria-pressed={language === lang}
                                     style={{
-                                        padding: '6px 10px',
-                                        borderRadius: 8,
-                                        fontSize: 12,
+                                        padding: '7px 13px',
+                                        borderRadius: 9,
+                                        fontSize: 13,
                                         fontWeight: 700,
                                         cursor: 'pointer',
                                         transition: 'all 0.18s',
@@ -176,7 +178,7 @@ export function Navigation() {
                     <button
                         onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                         aria-label="Toggle menu"
-                        className="md:hidden"
+                        className="lg:hidden"
                         style={{
                             padding: 8, borderRadius: 8,
                             background: mobileBtnBg,

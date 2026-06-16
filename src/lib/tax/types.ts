@@ -68,6 +68,12 @@ export interface TaxProfile {
     // Spain: selected autonomous community (affects regional IRPF portion)
     autonomousCommunity?: string;
 
+    // France-specific tax credits and deductions
+    frChildCareExpenses?: number;   // Art. 200 quater B CGI — garde d'enfants (< 6 ans), 50%, cap 3 500 EUR/child
+    frHomeServiceExpenses?: number; // Art. 199 sexdecies CGI — emploi à domicile, 50%, cap dépenses 12 000 EUR/an
+    frFraisReelsEnabled?: boolean;  // true = use actual professional expenses (frais réels) instead of abattement 10%
+    frFraisReels?: number;          // Art. 83 CGI — frais réels amount (EUR), replaces 10% forfait when enabled
+
     // Poland: entrepreneur status (affects IKZE deduction cap)
     plIsEntrepreneur?: boolean;
 
@@ -90,6 +96,9 @@ export interface TaxProfile {
         isRegisteredInBG: boolean;
         isVoluntary: boolean;
         contributionsPaidInBG?: number;
+        // Quarterly advance PIT paid during the year (чл. 67а ЗДДФЛ).
+        // Credited against final PIT in the annual tax return (Приложение 3).
+        advanceTaxPaidBG?: number;
         contributionsPaidInPL?: number;
         contributionsPaidInDE?: number;  // Germany: Sozialversicherungsbeiträge paid
         contributionsPaidInFR?: number;  // France: cotisations TNS paid (if not micro-entrepreneur)

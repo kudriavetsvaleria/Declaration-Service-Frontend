@@ -85,6 +85,20 @@ export function determineObligationsFR(
         annexes.add(FR_TAX_CONFIG.forms.annualReturn);
     }
 
+    // France-Ukraine tax treaty: signed but NOT ratified by France — legally not in force.
+    // Ukrainian residents in France may face double taxation with no treaty-based relief.
+    const hasUkraineSourceIncome = profile.incomes.some(i => (i.sourceCountry || '').toUpperCase() === 'UA');
+    if (hasUkraineSourceIncome && residence.status === 'RESIDENT') {
+        risks.sourceRuleNeedsVerification = true;
+        reasons.push(
+            'Warning: the France-Ukraine tax treaty has been signed but is NOT yet ratified by France and carries no legal force. ' +
+            'Ukrainian-source income may be taxed in both countries without treaty relief. ' +
+            'Consult a tax professional (conseiller fiscal) regarding available unilateral exemptions under French domestic law.'
+        );
+        if (verdict === 'LIKELY_NO_FILE') verdict = 'UNCERTAIN';
+        confidence = 'LOW';
+    }
+
     if (verdict === 'UNCERTAIN') {
         reasons.push('Not enough decisive indicators to determine filing obligation automatically.');
     }
