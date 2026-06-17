@@ -85,6 +85,39 @@ export interface TaxProfile {
     deCommuteWorkingDays?: number;    // working days/year (typically ~220)
     // Germany: Home-Office-Pauschale (§4 Abs. 5 Nr. 6c EStG) — 6 EUR/day, cap 1,260 EUR/year (2023+).
     deHomeOfficeDays?: number;
+    // Germany: Kirchensteuer paid during the year — deductible as Sonderausgaben
+    // in the *following* year (§10 Abs. 1 Nr. 4 EStG). Negative side: any refund is taxed.
+    deChurchTaxPaidPriorYear?: number;
+    // Germany: additional Lohnersatzleistungen subject to Progressionsvorbehalt (§32b EStG).
+    // ALG I lives in governmentBenefits.alg1Amount; these are other common ones.
+    deKrankengeld?: number;       // sick pay from statutory health insurance
+    deElterngeld?: number;        // parental allowance
+    deKurzarbeitergeld?: number;  // short-time work allowance
+    deMutterschaftsgeld?: number; // maternity allowance
+    // Germany: own use of property in §23 EStG context — exemption requires own use
+    // in the year of sale + the two previous calendar years.
+    dePropertyOwnUseFullPeriod?: boolean;
+    // Germany: Anschaffungsnebenkosten for §23 EStG gain calculation — notary,
+    // Grunderwerbsteuer, broker fees added to acquisition cost.
+    dePropertyAcquisitionCosts?: number;
+    // Germany: Alleinerziehende (single parent) — §24b EStG Entlastungsbetrag.
+    deIsSinglePareWithChildInHousehold?: boolean;
+    deAdditionalChildrenInHousehold?: number; // children beyond the first → +240 EUR each
+    // Germany: Pendlerpauschale 4 500 EUR cap waiver (§9 Abs. 1 Nr. 4 Satz 2 EStG) —
+    // cap does not apply when the taxpayer used their own or a company car.
+    deCommuteOwnCar?: boolean;
+    // Germany: special flat 7 400 EUR Behinderten-Pauschbetrag for blind / Hilflos
+    // (Merkzeichen H, Bl, TBl) — §33b Abs. 3 Satz 3 EStG.
+    deDisabilityIsBlindOrHelpless?: boolean;
+    // Germany: Kinderbetreuungskosten (§10 Abs. 1 Nr. 5 EStG) — 2/3 deductible,
+    // capped at 4 800 EUR/child up to age 14 (or disabled child of any age).
+    deChildcareCostsTotal?: number;
+    // Germany: Haushaltsnahe Dienstleistungen (§35a Abs. 2 EStG) — 20% direct tax credit,
+    // cap 4 000 EUR per year. Cleaning, gardening, in-home care, etc.
+    deHouseholdServiceCosts?: number;
+    // Germany: Handwerkerleistungen (§35a Abs. 3 EStG) — 20% direct tax credit on labour,
+    // cap 1 200 EUR per year. Tradesperson services in the household.
+    deCraftsmanLabourCosts?: number;
 
     // Ukraine FOP: actual ЄСВ paid (overrides the minimum auto-calculation)
     fopUscActual?: number;

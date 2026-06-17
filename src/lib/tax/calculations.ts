@@ -28,6 +28,7 @@ export interface TaxCalculationResult {
         voluntary: number;
         donations: number;
         renovation: number;
+        childcare?: number; // §10 Abs. 1 Nr. 5 EStG — DE-specific childcare deduction
         total: number;
     };
     // Special income tax calculations

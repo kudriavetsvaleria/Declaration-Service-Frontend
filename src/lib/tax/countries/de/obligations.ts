@@ -80,16 +80,8 @@ export function determineObligationsDE(
         }
     }
 
-    const loanThreshold = DE_TAX_CONFIG.thresholds.loansDeclarable;
-    const { givenTotal, receivedTotal, outstandingTotal } = profile.triggers.loans;
-    if (givenTotal > loanThreshold || receivedTotal > loanThreshold || outstandingTotal > loanThreshold * 4) {
-        risks.loanThresholdsExceeded = true;
-        if (residence.status === 'RESIDENT' && verdict !== 'MUST_FILE') {
-            verdict = 'LIKELY_MUST_FILE';
-            confidence = 'LOW';
-            reasons.push('Large loan transactions can trigger additional reporting checks.');
-        }
-    }
+    // German tax law has no general "loan reporting threshold" comparable to the PL/BG
+    // rules — private loans are not income-tax events. Skipping that risk-flag here.
 
     if (profile.triggers.foreignShares || profile.triggers.foreignProperty) {
         risks.foreignAssetDisclosure = true;
@@ -100,19 +92,26 @@ export function determineObligationsDE(
         }
     }
 
-    // ALG I (Arbeitslosengeld I) > 410 EUR → Pflichtveranlagung (§46 Abs. 2 Nr. 1 EStG)
+    // §46 Abs. 2 Nr. 1 EStG — total Lohnersatzleistungen subject to Progressionsvorbehalt
+    // > 410 EUR triggers mandatory filing. Aggregates ALG I, Krankengeld, Elterngeld,
+    // Kurzarbeitergeld, Mutterschaftsgeld — any of these on its own can trip the threshold.
     const alg1 = profile.governmentBenefits?.alg1Amount || 0;
-    if (alg1 > 410) {
+    const lohnersatzTotal = alg1
+        + (profile.deKrankengeld || 0)
+        + (profile.deElterngeld || 0)
+        + (profile.deKurzarbeitergeld || 0)
+        + (profile.deMutterschaftsgeld || 0);
+    if (lohnersatzTotal > 410) {
         verdict = 'MUST_FILE';
         confidence = 'HIGH';
-        reasons.push(`Received Arbeitslosengeld I (${alg1.toFixed(0)} EUR) exceeds 410 EUR — mandatory filing under §46 Abs. 2 Nr. 1 EStG (Progressionsvorbehalt).`);
+        reasons.push(`Total Lohnersatzleistungen (${lohnersatzTotal.toFixed(0)} EUR — ALG I, Krankengeld, Elterngeld, Kurzarbeitergeld, Mutterschaftsgeld) exceed 410 EUR — mandatory filing under §46 Abs. 2 Nr. 1 EStG (Progressionsvorbehalt).`);
         annexes.add(DE_TAX_CONFIG.forms.annualReturn);
-    } else if (alg1 > 0) {
+    } else if (lohnersatzTotal > 0) {
         if (verdict !== 'MUST_FILE') {
             verdict = 'LIKELY_MUST_FILE';
             confidence = 'MEDIUM';
         }
-        reasons.push(`Received Arbeitslosengeld I (${alg1.toFixed(0)} EUR). Amount ≤ 410 EUR but may still require filing if combined income exceeds Grundfreibetrag.`);
+        reasons.push(`Received Lohnersatzleistungen (${lohnersatzTotal.toFixed(0)} EUR). Amount ≤ 410 EUR but may still require filing if combined income exceeds Grundfreibetrag.`);
         annexes.add(DE_TAX_CONFIG.forms.annualReturn);
     }
 
