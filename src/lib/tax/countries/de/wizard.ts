@@ -36,7 +36,11 @@ export function getWizardGroupsDE(): WizardGroup[] {
 			title: 'Deductions & Credits',
 			steps: [
 				'family_status',
+				'de_spouse_income',
 				'deductions_children',
+				'de_commute',
+				'de_home_office',
+				'de_church_tax',
 				'deductions_disability',
 				'deductions_education',
 				'deductions_voluntary',
@@ -93,6 +97,18 @@ export function isStepRelevantDE(stepId: string, profile: TaxProfile): boolean {
 		case 'deductions_donations':
 		case 'deductions_medical':
 		case 'deductions_pension':
+			return true;
+
+		// DE-specific: spouse income only when filing jointly
+		case 'de_spouse_income':
+			return profile.filingMode === 'JOINT_SPOUSE';
+
+		// Commute / home-office / church tax: only meaningful when there's employment income
+		case 'de_commute':
+		case 'de_home_office':
+			return profile.incomes.some(i => i.category === 'EMPLOYMENT');
+
+		case 'de_church_tax':
 			return true;
 
 		default:

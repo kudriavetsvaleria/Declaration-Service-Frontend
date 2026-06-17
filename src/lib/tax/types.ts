@@ -77,6 +77,15 @@ export interface TaxProfile {
     // Poland: entrepreneur status (affects IKZE deduction cap)
     plIsEntrepreneur?: boolean;
 
+    // Germany: Kirchensteuer (church tax) — 8% in Bayern & Baden-Württemberg, 9% elsewhere.
+    // Levied as a surcharge on income tax for registered church members.
+    deChurchTaxRate?: 0 | 0.08 | 0.09;
+    // Germany: Pendlerpauschale — distance commuting allowance (§9 Abs. 1 Nr. 4 EStG).
+    deCommuteDistanceKm?: number;     // one-way distance home→work in km
+    deCommuteWorkingDays?: number;    // working days/year (typically ~220)
+    // Germany: Home-Office-Pauschale (§4 Abs. 5 Nr. 6c EStG) — 6 EUR/day, cap 1,260 EUR/year (2023+).
+    deHomeOfficeDays?: number;
+
     // Ukraine FOP: actual ЄСВ paid (overrides the minimum auto-calculation)
     fopUscActual?: number;
 

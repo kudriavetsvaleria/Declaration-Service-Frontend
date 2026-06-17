@@ -11,7 +11,10 @@ function l(uk: string, en: string): string {
 }
 
 const SELF_INSURED_CATEGORIES = ['FREELANCE', 'BUSINESS', 'RENT', 'OTHER'];
-const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST', 'PROPERTY_SALE'];
+// Abgeltungssteuer (§32d EStG) applies to capital investment income only.
+// PROPERTY_SALE (private real estate) is NOT capital income — handled separately
+// under §23 EStG (Spekulationsgeschäft): progressive rate within 10 years, else tax-free.
+const SPECIAL_INCOME_CATEGORIES = ['DIVIDEND', 'INTEREST'];
 
 function toAnnual(amount: number, period?: 'MONTH' | 'YEAR', monthsActive?: number, yearFraction = 1): number {
     const multiplier = period === 'MONTH'
@@ -70,6 +73,52 @@ function progressiveTaxDE(baseAmount: number, taxYear: number): number {
     const taxAtB4 = 0.42 * b4 - c3;
     const c4 = 0.45 * b4 - taxAtB4;
     return 0.45 * b - c4;
+}
+
+// Ehegattensplitting (§32a Abs. 5 EStG): for jointly assessed spouses the tax is
+// twice the tax on half of the combined taxable income — captures the doubled
+// Grundfreibetrag and the flatter progression for married couples.
+function incomeTaxDE(baseAmount: number, taxYear: number, isJoint: boolean): number {
+    if (isJoint) return 2 * progressiveTaxDE(Math.max(0, baseAmount) / 2, taxYear);
+    return progressiveTaxDE(baseAmount, taxYear);
+}
+
+// Solidaritätszuschlag Freigrenze (§4 SolzG 1995), doubled for joint assessment.
+function getSoliThreshold(taxYear: number, isJoint: boolean): number {
+    const single = taxYear >= 2025 ? 19950
+        : taxYear === 2024 ? 18130
+        : taxYear === 2023 ? 17543
+        : 16956;
+    return isJoint ? single * 2 : single;
+}
+
+// Sparer-Pauschbetrag (§20 Abs. 9 EStG): tax-free allowance for capital income.
+function getSparerPauschbetrag(taxYear: number, isJoint: boolean): number {
+    if (taxYear >= 2023) return isJoint ? 2000 : 1000;
+    return isJoint ? 1602 : 801;
+}
+
+// Beitragsbemessungsgrenzen (contribution ceilings) for the Vorsorgepauschale estimate.
+function getRvCeiling(taxYear: number): number {
+    // Rentenversicherung (general, unified from 2025).
+    return taxYear >= 2025 ? 96600 : taxYear === 2024 ? 90600 : 87600;
+}
+function getKvCeiling(taxYear: number): number {
+    // Kranken-/Pflegeversicherung.
+    return taxYear >= 2025 ? 66150 : taxYear === 2024 ? 62100 : 59850;
+}
+
+// Vorsorgepauschale (§10 EStG): the employee share of statutory social contributions
+// is deductible as Sonderausgaben. This is the single largest deduction for employees
+// and was previously missing for the EMPLOYMENT path. Estimated from gross employment
+// income, capped at the respective Beitragsbemessungsgrenzen.
+//   • Rentenversicherung employee share ≈ 9.3% — fully deductible since 2023 (§10 Abs. 1 Nr. 2)
+//   • Kranken-/Pflegeversicherung employee share ≈ 9.0% (Basisabsicherung) — §10 Abs. 1 Nr. 3
+function calculateEmployeeVorsorge(employmentIncomeEUR: number, taxYear: number): number {
+    if (employmentIncomeEUR <= 0) return 0;
+    const rv = Math.min(employmentIncomeEUR, getRvCeiling(taxYear)) * 0.093;
+    const kvPv = Math.min(employmentIncomeEUR, getKvCeiling(taxYear)) * 0.090;
+    return rv + kvPv;
 }
 
 // §33 Abs. 3 EStG — zumutbare Belastung (reasonable burden threshold).
@@ -169,20 +218,23 @@ function calculateSelfEmployedDE(profile: TaxProfile): TaxCalculationResult {
         : Math.min(toEUR(profile.selfEmployedExpenses || 0, currency), grossRevenueEUR);
     const taxBaseEUR = Math.max(0, grossRevenueEUR - expenseEUR);
 
-    // Progressive income tax
-    const pitEUR = progressiveTaxDE(taxBaseEUR, profile.taxYear);
+    // Progressive income tax (with optional Ehegattensplitting for joint assessment)
+    const isJointSE = profile.filingMode === 'JOINT_SPOUSE';
+    const pitEUR = incomeTaxDE(taxBaseEUR, profile.taxYear, isJointSE);
 
-    // Solidarity surcharge (Solidaritätszuschlag): 5.5% of PIT, exempt if PIT < threshold
-    const soliThreshold = profile.taxYear >= 2021 ? 17543 : 972;
-    const soliEUR = pitEUR > soliThreshold ? pitEUR * 0.055 : 0;
+    // Solidaritätszuschlag — year-indexed Freigrenze (§4 SolzG), doubled for joint.
+    const soliThresholdSE = getSoliThreshold(profile.taxYear, isJointSE);
+    const soliEUR = pitEUR > soliThresholdSE ? (pitEUR - soliThresholdSE) * 0.055 : 0;
 
-    // Gewerbesteuer (only Gewerbetreibender): effective rate ~14% on profit over 24,500 EUR Freibetrag
+    // Gewerbesteuer (only Gewerbetreibender): Steuermesszahl 3.5% × Hebesatz (typ. 400%)
+    // Freibetrag 24,500 EUR (§11 Abs. 1 Nr. 1 GewStG).
     const GEWERBE_FREIBETRAG = 24500;
     const gewerbeBase = isFreiberufler ? 0 : Math.max(0, taxBaseEUR - GEWERBE_FREIBETRAG);
-    const GEWERBE_RATE = 0.035 * 3.5; // Steuermesszahl 3.5% × typical Hebesatz 350% ≈ 12.25%
-    const gewerbeEUR = gewerbeBase * GEWERBE_RATE;
-    // Gewerbesteuer offsets income tax: credit = min(gewerbeEUR, 3.8 × Steuermesszahl)
-    const gewerbeCredit = Math.min(gewerbeEUR, gewerbeBase * 0.035 * 3.8);
+    const STEUERMESSZAHL = 0.035;
+    const HEBESATZ = 4.0; // typical German Hebesatz ≈ 400%
+    const gewerbeEUR = gewerbeBase * STEUERMESSZAHL * HEBESATZ;
+    // §35 EStG — Gewerbesteuer credit raised to 4.0× Steuermesszahl since 2020.
+    const gewerbeCredit = Math.min(gewerbeEUR, gewerbeBase * STEUERMESSZAHL * 4.0);
 
     // Statutory health insurance (GKV) for self-employed - optional but typical
     // 14.9% (GKV) + 3.4% (Pflegeversicherung) on income, capped at ~66,150 EUR/year
@@ -200,7 +252,7 @@ function calculateSelfEmployedDE(profile: TaxProfile): TaxCalculationResult {
     breakdown.push({ section: 'tax', label: 'Einkommensteuer (прогресивний)', amount: pitEUR, base: taxBaseEUR, currency: 'EUR' });
     if (soliEUR > 0) breakdown.push({ section: 'tax', label: 'Solidaritätszuschlag (5.5%)', amount: soliEUR, base: pitEUR, rate: 0.055, currency: 'EUR' });
     if (!isFreiberufler && gewerbeEUR > 0) {
-        breakdown.push({ section: 'tax', label: 'Gewerbesteuer (~12.25%)', amount: gewerbeEUR, base: gewerbeBase, rate: GEWERBE_RATE, currency: 'EUR', note: `Freibetrag ${GEWERBE_FREIBETRAG.toLocaleString()} EUR. Зарахування: ${gewerbeCredit.toFixed(2)} EUR` });
+        breakdown.push({ section: 'tax', label: `Gewerbesteuer (Hebesatz ${(HEBESATZ * 100).toFixed(0)}%)`, amount: gewerbeEUR, base: gewerbeBase, rate: STEUERMESSZAHL * HEBESATZ, currency: 'EUR', note: `Freibetrag ${GEWERBE_FREIBETRAG.toLocaleString()} EUR. Зарахування за §35 EStG (4,0×): ${gewerbeCredit.toFixed(2)} EUR` });
     }
     breakdown.push({ section: 'social', label: 'Kranken- + Pflegeversicherung (18.3%)', amount: kvEUR, base: kvBase, rate: KV_RATE, currency: 'EUR', note: `Максимальна база: ${KV_MAX_BASE.toLocaleString()} EUR/рік. Freiberufler, як правило, самостійно обирають ГКВ або ПКВ.` });
     breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `Прибутковий податок ${estimatedTax.toFixed(2)} EUR + ГКВ ${kvEUR.toFixed(2)} EUR` });
@@ -232,6 +284,7 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     const calculationConfidence = assessCalculationConfidence(profile);
     const yearFraction = getResidenceFraction(profile, profile.residencePeriods[0]?.country || 'DE');
     const isResident = isTaxResident(profile, 'DE');
+    const isJoint = profile.filingMode === 'JOINT_SPOUSE';
 
     let totalIncomeEUR = 0;
     let taxPaidEUR = 0;
@@ -239,6 +292,8 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     let regularIncomeEUR = 0;
     let employmentIncomeEUR = 0;
     let outOfScopeEUR = 0;
+    let propertyGainEUR = 0;
+    let propertyExemptEUR = 0;
     const currencyBreakdown: Record<string, number> = {};
     const breakdown: CalculationBreakdownItem[] = [];
 
@@ -260,6 +315,19 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
 
         if (SPECIAL_INCOME_CATEGORIES.includes(income.category)) {
             specialBaseEUR += grossEUR;
+        } else if (income.category === 'PROPERTY_SALE') {
+            // §23 EStG — private Veräußerungsgeschäft. Taxable at the progressive rate
+            // only if sold within the 10-year speculation period and not owner-occupied.
+            const exempt = (income.propertyHoldingYears ?? 0) >= 10
+                || income.propertySaleType === 'RESIDENTIAL_PRIMARY';
+            if (!exempt) {
+                const purchaseEUR = toEUR(income.propertyPurchasePrice || 0, income.currency);
+                const gainEUR = Math.max(0, grossEUR - purchaseEUR);
+                regularIncomeEUR += gainEUR;
+                propertyGainEUR += gainEUR;
+            } else {
+                propertyExemptEUR += grossEUR;
+            }
         } else {
             regularIncomeEUR += grossEUR;
             if (income.category === 'EMPLOYMENT') {
@@ -288,7 +356,8 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     let socialSecurityEUR = 0;
     let healthInsuranceEUR = 0;
     if (hasSelfInsured) {
-        const paid = Math.max(0, profile.socialInsurance?.contributionsPaidInPL || 0);
+        // Bug fix: was reading the Poland field (contributionsPaidInPL); now reads the DE field.
+        const paid = Math.max(0, profile.socialInsurance?.contributionsPaidInDE || 0);
         socialSecurityEUR = paid * 0.55;
         healthInsuranceEUR = paid * 0.45;
 
@@ -296,20 +365,77 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
         breakdown.push({ section: 'social', label: l('Внески на медичне страхування', 'Health contribution'), amount: healthInsuranceEUR, base: paid, rate: 0.45, currency: 'EUR' });
     }
 
-    const employmentExpenseAllowance = employmentIncomeEUR > 0 ? 1230 : 0;
+    // Vorsorgepauschale (§10 EStG) — employee share of statutory social contributions.
+    // Largest single deduction for an employee; estimated when no exact amount was entered.
+    const employeeVorsorgeEUR = !hasSelfInsured ? calculateEmployeeVorsorge(employmentIncomeEUR, profile.taxYear) : 0;
+    if (employeeVorsorgeEUR > 0) {
+        breakdown.push({
+            section: 'social',
+            label: l('Vorsorgepauschale — внески працівника (пенсія + медицина)', 'Vorsorgepauschale — employee social contributions (pension + health)'),
+            amount: employeeVorsorgeEUR,
+            base: employmentIncomeEUR,
+            currency: 'EUR',
+            note: l('§10 EStG. Оцінка внеску працівника (~9,3% пенсія + ~9,0% медицина/догляд) у межах внескових стель.',
+                    '§10 EStG. Estimated employee share (~9.3% pension + ~9.0% health/care) up to the contribution ceilings.')
+        });
+    }
 
-    // Kinderfreibetrag §32 EStG: 4,656 EUR per child per parent (2024).
-    // Finanzamt does Günstigerprüfung vs Kindergeld automatically — we apply the allowance
-    // as a taxable-income reduction since the wizard user is calculating the rough liability.
-    const KINDERFREIBETRAG_PER_CHILD = profile.taxYear >= 2025 ? 4800 : 4656;
+    // Werbungskosten (§9 EStG). The Arbeitnehmer-Pauschbetrag of 1,230 EUR is the floor;
+    // it can be replaced by larger actual expenses (Pendlerpauschale + Home-Office).
+    //   • Pendlerpauschale: 0.30 €/km for the first 20 km + 0.38 €/km from km 21 (2024/2025).
+    //   • Home-Office-Pauschale: 6 €/day, capped at 1,260 EUR/year (210 days).
+    const days = Math.max(0, profile.deCommuteWorkingDays || 0);
+    const distance = Math.max(0, profile.deCommuteDistanceKm || 0);
+    const pendlerEUR = days > 0 && distance > 0
+        ? days * (Math.min(distance, 20) * 0.30 + Math.max(0, distance - 20) * 0.38)
+        : 0;
+    const homeOfficeEUR = Math.min(Math.max(0, profile.deHomeOfficeDays || 0), 210) * 6;
+    const werbungskostenActual = pendlerEUR + homeOfficeEUR;
+    const employmentExpenseAllowance = employmentIncomeEUR > 0
+        ? Math.max(1230, werbungskostenActual)
+        : 0;
+    if (employmentIncomeEUR > 0 && werbungskostenActual > 1230) {
+        breakdown.push({
+            section: 'deduction',
+            label: l('Werbungskosten — Pendlerpauschale + Home-Office', 'Werbungskosten — commute + home-office'),
+            amount: werbungskostenActual,
+            base: employmentIncomeEUR,
+            currency: 'EUR',
+            note: l(`Pendler ${pendlerEUR.toFixed(0)} EUR + Home-Office ${homeOfficeEUR.toFixed(0)} EUR > Pauschbetrag 1 230 EUR.`,
+                    `Commute ${pendlerEUR.toFixed(0)} EUR + home-office ${homeOfficeEUR.toFixed(0)} EUR > 1,230 EUR allowance.`)
+        });
+    }
+
+    // Kinderfreibetrag §32 Abs. 6 EStG. The full per-child allowance (both parents,
+    // incl. BEA) is 9,312 EUR (2024) / 9,600 EUR (2025); per parent = half.
+    // Finanzamt performs a Günstigerprüfung: the allowance is only granted if the tax
+    // saving exceeds the Kindergeld already received — otherwise Kindergeld is kept.
+    const kinderfreibetragTotalPerChild = profile.taxYear >= 2025 ? 9600 : profile.taxYear === 2024 ? 9312 : 8952;
+    const kindergeldPerChild = profile.taxYear >= 2023 ? 3000 : 2652; // EUR/year
+    const perChildShare = isJoint ? kinderfreibetragTotalPerChild : kinderfreibetragTotalPerChild / 2;
+    const kindergeldShare = isJoint ? kindergeldPerChild : kindergeldPerChild / 2;
     const eligibleChildren = profile.deductions.children.filter(c => {
         if (!c.birthDate) return false;
         const age = new Date(`${profile.taxYear}-12-31`).getFullYear() - new Date(c.birthDate).getFullYear();
         return age < 18 || c.isDisabled || c.isStudying;
     });
-    const kinderfreibetragEUR = eligibleChildren.length * KINDERFREIBETRAG_PER_CHILD;
+    const candidateKinderfreibetrag = eligibleChildren.length * perChildShare;
 
-    const preDeductionTaxable = Math.max(0, regularIncomeEUR - socialSecurityEUR - healthInsuranceEUR - employmentExpenseAllowance - kinderfreibetragEUR);
+    // Günstigerprüfung: compare tax saving from the allowance against Kindergeld received.
+    let kinderfreibetragEUR = 0;
+    let kindergeldReceived = 0;
+    if (candidateKinderfreibetrag > 0) {
+        const baseBeforeChild = Math.max(0, regularIncomeEUR - socialSecurityEUR - healthInsuranceEUR - employeeVorsorgeEUR - employmentExpenseAllowance);
+        const taxWithout = incomeTaxDE(baseBeforeChild, profile.taxYear, isJoint);
+        const taxWith = incomeTaxDE(Math.max(0, baseBeforeChild - candidateKinderfreibetrag), profile.taxYear, isJoint);
+        const taxSaving = taxWithout - taxWith;
+        kindergeldReceived = eligibleChildren.length * kindergeldShare;
+        if (taxSaving > kindergeldReceived) {
+            kinderfreibetragEUR = candidateKinderfreibetrag;
+        }
+    }
+
+    const preDeductionTaxable = Math.max(0, regularIncomeEUR - socialSecurityEUR - healthInsuranceEUR - employeeVorsorgeEUR - employmentExpenseAllowance - kinderfreibetragEUR);
     const deductions = calculateDeductionsDE(profile, preDeductionTaxable);
     const appliedDeduction = Math.min(preDeductionTaxable, deductions.total);
     const taxableRegularEUR = Math.max(0, preDeductionTaxable - appliedDeduction);
@@ -317,10 +443,20 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     if (kinderfreibetragEUR > 0) {
         breakdown.push({
             section: 'deduction',
-            label: l(`Kinderfreibetrag (${eligibleChildren.length} × ${KINDERFREIBETRAG_PER_CHILD} EUR)`, `Kinderfreibetrag (${eligibleChildren.length} × ${KINDERFREIBETRAG_PER_CHILD} EUR)`),
+            label: l(`Kinderfreibetrag (${eligibleChildren.length} × ${perChildShare.toFixed(0)} EUR)`, `Kinderfreibetrag (${eligibleChildren.length} × ${perChildShare.toFixed(0)} EUR)`),
             amount: kinderfreibetragEUR,
             currency: 'EUR',
-            note: l('§32 EStG. Finanzamt автоматично порівнює з Kindergeld і застосовує вигіднішу опцію.', '§32 EStG. Finanzamt automatically compares with Kindergeld and applies the more favourable option.')
+            note: l(`§32 Abs. 6 EStG. Freibetrag вигідніший за Kindergeld (${kindergeldReceived.toFixed(0)} EUR) — застосовано. Kindergeld буде донараховано у Steuerbescheid.`,
+                    `§32 Abs. 6 EStG. Allowance more favourable than Kindergeld (${kindergeldReceived.toFixed(0)} EUR) — applied. Kindergeld is added back in the tax assessment.`)
+        });
+    } else if (candidateKinderfreibetrag > 0) {
+        breakdown.push({
+            section: 'deduction',
+            label: l(`Kinderfreibetrag — Kindergeld вигідніший (${eligibleChildren.length} дит.)`, `Kinderfreibetrag — Kindergeld more favourable (${eligibleChildren.length} child(ren))`),
+            amount: 0,
+            currency: 'EUR',
+            note: l(`§32 Abs. 6 EStG. Kindergeld (${kindergeldReceived.toFixed(0)} EUR) ≥ податкова економія — Freibetrag не застосовується.`,
+                    `§32 Abs. 6 EStG. Kindergeld (${kindergeldReceived.toFixed(0)} EUR) ≥ tax saving — allowance not applied.`)
         });
     }
     // deductions.renovation slot holds §33 EStG medical deduction (DE has no renovation deduction)
@@ -340,21 +476,51 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
     }
     breakdown.push({ section: 'deduction', label: l('Витратна надбавка / відрахування', 'Employment allowance / deductions'), amount: appliedDeduction, base: preDeductionTaxable, currency: 'EUR' });
 
-    const regularTaxEUR = Math.max(0, progressiveTaxDE(taxableRegularEUR, profile.taxYear));
-    const solidaritySurchargeEUR = regularTaxEUR > 18130 ? (regularTaxEUR - 18130) * 0.055 : 0;
-    const investmentTaxEUR = specialBaseEUR * DE_TAX_CONFIG.investmentIncomeTaxRate;
+    // Ehegattensplitting (§32a Abs. 5 EStG) for jointly assessed spouses: the combined
+    // taxable income is split, taxed, and doubled — capturing the doubled Grundfreibetrag
+    // and flatter progression. The taxpayer's share is prorated by income.
+    let regularTaxEUR: number;
+    if (isJoint) {
+        const spouseTaxableEUR = Math.max(0, toEUR(profile.spouseAnnualIncome || 0, profile.spouseAnnualIncomeCurrency));
+        const combinedBase = taxableRegularEUR + spouseTaxableEUR;
+        const combinedTax = incomeTaxDE(combinedBase, profile.taxYear, true);
+        regularTaxEUR = combinedBase > 0
+            ? Math.max(0, combinedTax * (taxableRegularEUR / combinedBase))
+            : 0;
+        breakdown.push({
+            section: 'tax',
+            label: l('Прибутковий податок (Ehegattensplitting §32a Abs. 5)', 'Income tax (Ehegattensplitting §32a Abs. 5)'),
+            amount: regularTaxEUR, base: taxableRegularEUR, currency: 'EUR',
+            note: l(`Спільне декларування подружжя. Дохід дружини/чоловіка: ${spouseTaxableEUR.toFixed(0)} EUR. Показано частку платника.`,
+                    `Joint spouse assessment. Spouse income: ${spouseTaxableEUR.toFixed(0)} EUR. Taxpayer's prorated share shown.`)
+        });
+    } else {
+        regularTaxEUR = Math.max(0, progressiveTaxDE(taxableRegularEUR, profile.taxYear));
+        breakdown.push({ section: 'tax', label: l('Прогресивний прибутковий податок', 'Progressive income tax'), amount: regularTaxEUR, base: taxableRegularEUR, currency: 'EUR' });
+    }
 
-    breakdown.push({ section: 'tax', label: l('Прогресивний прибутковий податок', 'Progressive income tax'), amount: regularTaxEUR, base: taxableRegularEUR, currency: 'EUR' });
+    const soliThreshold = getSoliThreshold(profile.taxYear, isJoint);
+    const solidaritySurchargeEUR = regularTaxEUR > soliThreshold ? (regularTaxEUR - soliThreshold) * 0.055 : 0;
+
+    // Abgeltungssteuer (§32d EStG) after deducting the Sparer-Pauschbetrag (§20 Abs. 9).
+    const sparerPauschbetrag = getSparerPauschbetrag(profile.taxYear, isJoint);
+    const taxableInvestmentEUR = Math.max(0, specialBaseEUR - sparerPauschbetrag);
+    const investmentTaxEUR = taxableInvestmentEUR * DE_TAX_CONFIG.investmentIncomeTaxRate;
+
     if (solidaritySurchargeEUR > 0) breakdown.push({ section: 'tax', label: l('Надбавка солідарності (5.5%)', 'Solidarity surcharge (5.5%)'), amount: solidaritySurchargeEUR, base: regularTaxEUR, rate: 0.055, currency: 'EUR' });
-    if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на інвестиційний дохід', 'Investment income tax'), amount: investmentTaxEUR, base: specialBaseEUR, rate: DE_TAX_CONFIG.investmentIncomeTaxRate, currency: 'EUR' });
+    if (specialBaseEUR > 0) breakdown.push({ section: 'deduction', label: l(`Sparer-Pauschbetrag (${sparerPauschbetrag} EUR)`, `Sparer-Pauschbetrag (${sparerPauschbetrag} EUR)`), amount: Math.min(specialBaseEUR, sparerPauschbetrag), base: specialBaseEUR, currency: 'EUR', note: l('§20 Abs. 9 EStG — неоподатковуваний мінімум для капітальних доходів.', '§20 Abs. 9 EStG — tax-free allowance for capital income.') });
+    if (investmentTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Abgeltungssteuer (25% + Soli)', 'Abgeltungssteuer (25% + Soli)'), amount: investmentTaxEUR, base: taxableInvestmentEUR, rate: DE_TAX_CONFIG.investmentIncomeTaxRate, currency: 'EUR' });
+    if (propertyGainEUR > 0) breakdown.push({ section: 'income', label: l('Прибуток від продажу нерухомості (§23 EStG)', 'Real-estate sale gain (§23 EStG)'), amount: propertyGainEUR, currency: 'EUR', note: l('Оподатковується за прогресивною ставкою у складі загального доходу (продаж у межах 10 років).', 'Taxed at the progressive rate within the regular income (sale within the 10-year period).') });
+    if (propertyExemptEUR > 0) breakdown.push({ section: 'income', label: l('Продаж нерухомості — звільнено (§23 EStG)', 'Real-estate sale — exempt (§23 EStG)'), amount: 0, base: propertyExemptEUR, currency: 'EUR', note: l('Понад 10 років володіння або власне житло — не оподатковується.', 'Held over 10 years or owner-occupied — not taxable.') });
 
     // Progressionsvorbehalt (§32b EStG): ALG I is tax-free but raises the effective rate
     // on other income. Extra tax = tax(regular + ALG I) - tax(regular).
     const alg1EUR = Math.max(0, profile.governmentBenefits?.alg1Amount || 0);
     let progressionExtra = 0;
     if (alg1EUR > 0) {
-        const taxWithAlg1 = progressiveTaxDE(taxableRegularEUR + alg1EUR, profile.taxYear);
-        progressionExtra = Math.max(0, taxWithAlg1 - regularTaxEUR);
+        const taxOwn = incomeTaxDE(taxableRegularEUR, profile.taxYear, isJoint);
+        const taxWithAlg1 = incomeTaxDE(taxableRegularEUR + alg1EUR, profile.taxYear, isJoint);
+        progressionExtra = Math.max(0, taxWithAlg1 - taxOwn);
         breakdown.push({
             section: 'tax',
             label: l('Progressionsvorbehalt — надбавка через ALG I', 'Progressionsvorbehalt — ALG I surcharge'),
@@ -368,7 +534,26 @@ export function calculateTaxDE(profile: TaxProfile): TaxCalculationResult {
         });
     }
 
-    const estimatedTaxEUR = regularTaxEUR + solidaritySurchargeEUR + investmentTaxEUR + progressionExtra;
+    // Kirchensteuer (church tax) — surcharge on Einkommensteuer for registered church members.
+    // Base = ESt (incl. Abgeltungssteuer share on capital income); rate 8% in BY/BW, else 9%.
+    const churchRate = profile.deChurchTaxRate ?? 0;
+    const kirchensteuerEUR = churchRate > 0
+        ? (regularTaxEUR + progressionExtra + investmentTaxEUR) * churchRate
+        : 0;
+    if (kirchensteuerEUR > 0) {
+        breakdown.push({
+            section: 'tax',
+            label: l(`Kirchensteuer (${(churchRate * 100).toFixed(0)}%)`, `Church tax (${(churchRate * 100).toFixed(0)}%)`),
+            amount: kirchensteuerEUR,
+            base: regularTaxEUR + progressionExtra + investmentTaxEUR,
+            rate: churchRate,
+            currency: 'EUR',
+            note: l('8% у Баварії та Баден-Вюртембергу, 9% в інших землях. Сплачується лише членами зареєстрованих релігійних громад.',
+                    '8% in Bavaria & Baden-Württemberg, 9% elsewhere. Paid only by members of registered religious communities.')
+        });
+    }
+
+    const estimatedTaxEUR = regularTaxEUR + solidaritySurchargeEUR + investmentTaxEUR + progressionExtra + kirchensteuerEUR;
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);
     const overpayment = Math.max(0, taxPaidEUR - estimatedTaxEUR);
 
