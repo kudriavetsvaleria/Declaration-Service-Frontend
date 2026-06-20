@@ -38,8 +38,10 @@ export function getWizardGroupsDE(): WizardGroup[] {
 				'family_status',
 				'de_spouse_income',
 				'deductions_children',
+				'de_childcare',
 				'de_commute',
 				'de_home_office',
+				'de_household_services',
 				'de_church_tax',
 				'deductions_disability',
 				'deductions_education',
@@ -109,6 +111,19 @@ export function isStepRelevantDE(stepId: string, profile: TaxProfile): boolean {
 			return profile.incomes.some(i => i.category === 'EMPLOYMENT');
 
 		case 'de_church_tax':
+			return true;
+
+		// Childcare — only if at least one child under 14 (or disabled).
+		case 'de_childcare':
+			return (profile.deductions.children || []).some(c => {
+				if (c.isDisabled) return true;
+				if (!c.birthDate) return false;
+				const age = new Date(`${profile.taxYear}-12-31`).getFullYear() - new Date(c.birthDate).getFullYear();
+				return age < 14;
+			});
+
+		// §35a — always shown; everyone may have household services.
+		case 'de_household_services':
 			return true;
 
 		default:

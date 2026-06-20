@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t, language } = useLanguage();
     const isEN = language === 'en';
+    const numLocale = language === 'uk' ? 'uk-UA' : 'en-US';
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const countryCurrency = getCountryCurrency(countryCode, profile.taxYear);
     const [pensionCurrency, setPensionCurrency] = useState(countryCurrency);
@@ -803,10 +804,10 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             <Info className="w-5 h-5 text-blue-400 flex-shrink-0 mt-0.5" />
                             <div className="text-sm text-blue-300 space-y-1">
                                 <p>
-                                    <strong>Як це працює:</strong> введена сума вираховується з бази ПДФО — реальна економія становить <strong>18% від витрат на навчання</strong>. Військовий збір не зменшується.
+                                    <strong>{t('wizard.deductions.uaEducationHowItWorksTitle')}</strong> {t('wizard.deductions.uaEducationHowItWorks')}
                                 </p>
                                 <p>
-                                    Ліміт: <strong>3 × мінзарплата за місяць навчання</strong> ({eduMonthlyLimit.toLocaleString('uk-UA')} грн/міс у {profile.taxYear} р.) — максимум <strong>{eduAnnualLimit.toLocaleString('uk-UA')} грн/рік</strong>. Тільки українські навчальні заклади (ст. 166.3.3 ПКУ).
+                                    {t('wizard.deductions.uaEducationLimit', { monthly: eduMonthlyLimit.toLocaleString(numLocale), year: String(profile.taxYear), annual: eduAnnualLimit.toLocaleString(numLocale) })}
                                 </p>
                             </div>
                         </CardContent>
@@ -822,7 +823,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             {/* Row 1: Для кого + Видалити */}
                             <div className="flex items-center justify-between gap-4">
                                 <div className="flex-1 space-y-1.5">
-                                    <Label className="text-sm font-semibold">Для кого?</Label>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.forWhom')}</Label>
                                     <Select
                                         value={expense.type}
                                         onValueChange={(v) => updateEducationExpense(index, 'type', v)}
@@ -831,21 +832,21 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="SELF">Для себе</SelectItem>
-                                            <SelectItem value="CHILD">Для дитини</SelectItem>
-                                            <SelectItem value="SPOUSE">Для подружжя</SelectItem>
+                                            <SelectItem value="SELF">{t('wizard.deductions.educationForSelf')}</SelectItem>
+                                            <SelectItem value="CHILD">{t('wizard.deductions.educationForChild')}</SelectItem>
+                                            <SelectItem value="SPOUSE">{t('wizard.deductions.educationForSpouse')}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
                                 <Button variant="ghost" size="sm" onClick={() => removeEducationExpense(index)} className="text-red-400 hover:text-red-300 hover:bg-red-950/30 mt-5">
-                                    <Trash2 className="w-4 h-4 mr-1" /> Видалити
+                                    <Trash2 className="w-4 h-4 mr-1" /> {t('common.delete')}
                                 </Button>
                             </div>
 
                             {/* Row 2: Сума/міс + Місяців + Валюта */}
                             <div className="grid grid-cols-3 gap-3">
                                 <div className="space-y-1.5">
-                                    <Label className="text-sm font-semibold">Сума за місяць</Label>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationMonthlyAmount')}</Label>
                                     <Input
                                         type="number"
                                         min="0"
@@ -856,7 +857,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-sm font-semibold">Місяців навчання</Label>
+                                    <Label className="text-sm font-semibold">{t('wizard.deductions.educationMonths')}</Label>
                                     <Input
                                         type="number"
                                         min="1"
@@ -866,7 +867,7 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-sm font-semibold">Валюта</Label>
+                                    <Label className="text-sm font-semibold">{t('common.currency')}</Label>
                                     <Select
                                         value={expense.currency || countryCurrency}
                                         onValueChange={(v) => updateEducationExpense(index, 'currency', v)}
@@ -886,9 +887,9 @@ export const StepDeductionsExtended: React.FC<StepProps> = ({ profile, setProfil
                             {/* Підсумок за рік */}
                             {(expense.amount || 0) > 0 && (
                                 <div className="flex items-center justify-end gap-2 text-sm">
-                                    <span className="text-muted-foreground">Разом за рік:</span>
+                                    <span className="text-muted-foreground">{t('wizard.deductions.educationTotalPerYear')}</span>
                                     <span className="font-semibold text-foreground">
-                                        {annualAmount.toLocaleString('uk-UA', { maximumFractionDigits: 0 })} {expense.currency || countryCurrency}
+                                        {annualAmount.toLocaleString(numLocale, { maximumFractionDigits: 0 })} {expense.currency || countryCurrency}
                                     </span>
                                 </div>
                             )}

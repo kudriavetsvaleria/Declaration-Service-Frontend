@@ -19,13 +19,29 @@ function isPlFilingModeCompatible(profile: TaxProfile): boolean {
 function isPlCategoryAllowedByRegime(profile: TaxProfile, category: string): boolean {
     if (!isPolandProfile(profile)) return true;
     const regime = profile.taxRegime || 'PROGRESSIVE';
-    if (regime === 'LUMP_SUM') {
-        return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
-    }
-    if (regime === 'FLAT_RATE') {
-        return ['RENT', 'BUSINESS', 'FREELANCE', 'OTHER', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE'].includes(category);
+    // The chosen tax regime (LUMP_SUM ryczałt / FLAT_RATE liniowy) applies to
+    // business/self-employment income only. Employment, pension, royalty,
+    // dividends/interest/rent/property — taxed under their own rules and may
+    // coexist with any business regime.
+    const alwaysAllowed = ['EMPLOYMENT', 'PENSION', 'ROYALTY', 'RENT', 'DIVIDEND', 'INTEREST', 'PROPERTY_SALE', 'OTHER'];
+    if (alwaysAllowed.includes(category)) return true;
+    if (regime === 'LUMP_SUM' || regime === 'FLAT_RATE') {
+        return ['BUSINESS', 'FREELANCE'].includes(category);
     }
     return true;
+}
+
+/**
+ * Ryczałt (LUMP_SUM) and liniowy (FLAT_RATE) are entrepreneur-only regimes
+ * in Poland — they are available only to JDG sole proprietors. A user who
+ * declares they are not an entrepreneur (selfEmployedStatus = NONE / undefined)
+ * cannot legally choose them.
+ */
+function isPlRegimeCompatibleWithStatus(profile: TaxProfile): boolean {
+    if (!isPolandProfile(profile)) return true;
+    const regime = profile.taxRegime || 'PROGRESSIVE';
+    if (regime !== 'LUMP_SUM' && regime !== 'FLAT_RATE') return true;
+    return profile.selfEmployedStatus === 'JDG';
 }
 
 // Get wizard groups based on country
@@ -124,7 +140,13 @@ export const STEP_CONFIG: Record<StepId, WizardStepConfig> = {
     'deductions_medical': { id: 'deductions_medical', title: 'Medical Expenses' },
     'deductions_internet': { id: 'deductions_internet', title: 'Internet Deduction' },
     'deductions_pension': { id: 'deductions_pension', title: 'Pension Contributions' },
-    'summary': { id: 'summary', title: 'Final Review' }
+    'summary': { id: 'summary', title: 'Final Review' },
+    'de_commute': { id: 'de_commute', title: 'Commute' },
+    'de_home_office': { id: 'de_home_office', title: 'Home Office' },
+    'de_church_tax': { id: 'de_church_tax', title: 'Church Tax' },
+    'de_spouse_income': { id: 'de_spouse_income', title: 'Spouse Income' },
+    'de_childcare': { id: 'de_childcare', title: 'Childcare' },
+    'de_household_services': { id: 'de_household_services', title: 'Household Services' },
 };
 
 // LOGIC: Validate if a step is complete/valid
@@ -137,6 +159,7 @@ export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
         case 'income_list':
             if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) return false;
             if (!isPlFilingModeCompatible(profile)) return false;
+            if (!isPlRegimeCompatibleWithStatus(profile)) return false;
             if (!profile.incomes.every(i => isPlCategoryAllowedByRegime(profile, i.category))) return false;
             // Self-employed / FOP users declare income via dedicated fields, not income_list.
             // Consider the step "valid" (passable) if self-employed revenue is provided.
@@ -145,7 +168,26 @@ export function isStepValid(stepId: StepId, profile: TaxProfile): boolean {
                 (profile.entrepreneurStatus === 'FOP' && (profile.fopAnnualRevenue ?? 0) > 0)
             ) return true;
             return profile.incomes.length > 0 && profile.incomes.some(i => !!i.grossAmount && i.grossAmount > 0);
-        
+
+        case 'tax_regime':
+            // Cannot move on with an entrepreneur-only regime if user is not JDG.
+            // selfemployed_gate comes AFTER tax_regime in the PL flow, so user
+            // can still set JDG on the next screen — but if they pick ryczałt
+            // here we must not accept until they confirm JDG.
+            return isPlRegimeCompatibleWithStatus(profile);
+
+        case 'selfemployed_gate':
+            // After selfemployed_gate the regime/status pair must be coherent.
+            return isPlRegimeCompatibleWithStatus(profile);
+
+        case 'family_status':
+            // SINGLE_PARENT without children does not unlock any allowance.
+            if (profile.filingMode === 'SINGLE_PARENT') {
+                const kids = profile.deductions?.children?.length ?? 0;
+                if (kids === 0) return false;
+            }
+            return true;
+
         default:
             // For other steps, check if country is selected first (required prerequisite)
             if (profile.residencePeriods.length === 0 || !profile.residencePeriods[0]?.country) {

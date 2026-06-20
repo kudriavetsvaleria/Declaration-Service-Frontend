@@ -9,6 +9,7 @@ const StepIncome           = lazy(() => import('./steps/StepIncome').then(m => (
 const StepSelfEmployed     = lazy(() => import('./steps/StepSelfEmployed').then(m => ({ default: m.StepSelfEmployed })));
 const StepDeductions       = lazy(() => import('./steps/StepDeductions').then(m => ({ default: m.StepDeductions })));
 const StepDeductionsExtended = lazy(() => import('./steps/StepDeductionsExtended').then(m => ({ default: m.StepDeductionsExtended })));
+const StepDeGermany        = lazy(() => import('./steps/StepDeGermany').then(m => ({ default: m.StepDeGermany })));
 const StepSummary          = lazy(() => import('./steps/StepSummary').then(m => ({ default: m.StepSummary })));
 import { getNextStep, getPreviousStep, getTreeNodes, getWizardGroups, isStepRelevant, isStepValid } from '@/lib/wizard/flow';
 import { getSupportedCountries, preloadCountry } from '@/lib/tax/core/country-registry';
@@ -96,6 +97,7 @@ function getComponentForStep(stepId: StepId): React.LazyExoticComponent<React.FC
     if (stepId === 'assets_ukraine' || stepId === 'social_insurance' || stepId === 'financial_assistance' || stepId === 'government_benefits') return StepIncome;
     if (stepId === 'selfemployed_gate' || stepId === 'selfemployed_financials') return StepSelfEmployed;
     if (stepId === 'deductions_intro' || stepId === 'deductions_credits' || stepId === 'deductions_fop' || stepId === 'fop_group' || stepId === 'fop_financials' || stepId === 'family_status') return StepDeductions;
+    if (stepId.startsWith('de_')) return StepDeGermany;
     if (stepId.startsWith('deductions_')) return StepDeductionsExtended;
     if (stepId === 'summary') return StepSummary;
     return null;

@@ -40,6 +40,13 @@ export type StepId =
     | 'deductions_medical'
     | 'deductions_internet'
     | 'deductions_pension'
+    // Germany-specific steps
+    | 'de_commute'
+    | 'de_home_office'
+    | 'de_church_tax'
+    | 'de_spouse_income'
+    | 'de_childcare'
+    | 'de_household_services'
     | 'summary';
 
 export interface WizardStepConfig {

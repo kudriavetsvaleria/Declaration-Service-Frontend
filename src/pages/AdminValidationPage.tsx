@@ -10,7 +10,7 @@ import { useLanguage } from "@/i18n/LanguageContext";
 import { useTheme } from "@/hooks/useTheme";
 import {
   ChevronRight, RefreshCw, Download, Monitor,
-  CheckCircle2, AlertTriangle, XCircle, FlaskConical, ExternalLink,
+  FlaskConical, ExternalLink,
 } from "lucide-react";
 
 // ─── Utilities ────────────────────────────────────────────────────────────────

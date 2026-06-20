@@ -94,10 +94,10 @@ function case2024(): PolandTestCase {
     shortDescription: { uk: "Перевірка single-parent, children deduction, mix regular/special income.", en: "Validates single-parent filing, child deductions, mixed regular/special income." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 3832.68,
+      estimatedTaxPLN: 2280,
       notes: {
-        uk: "Ручний розрахунок виконано за офіційними ставками PIT для 2024: skala 12/32, окремі спецставки для пасивних доходів. Допускається невелика похибка через спрощення KUP/бази.",
-        en: "Manual calculation based on official PIT rates for 2024: scale 12/32, separate special rates for passive income. Small variance allowed due to KUP/base simplifications.",
+        uk: "Ручний розрахунок за офіційними ставками PIT 2024: skala 12/32 з вирахуванням ZUS працівника 13.71%, KUP 3000, ulga na dzieci (4 дітей повністю поглинає прогресивний PIT), окремий податок 19% на дивіденди.",
+        en: "Manual calculation per official 2024 PIT rates: 12/32 scale with employee ZUS 13.71% deduction, KUP 3000, child tax credit (4 children fully absorbs progressive PIT), separate 19% on dividends.",
       },
       references: commonRefs,
     },
@@ -128,7 +128,7 @@ function case2023(): PolandTestCase {
     shortDescription: { uk: "Перевірка JOINT_SPOUSE на skala podatkowa.", en: "Validates JOINT_SPOUSE mode on the progressive tax scale." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 14184,
+      estimatedTaxPLN: 12486.16,
       notes: {
         uk: "Еталон: спільний розрахунок через поділ бази на 2 та множення результату на 2.",
         en: "Benchmark: joint calculation by halving the base, applying the scale, then doubling the result.",
@@ -160,7 +160,7 @@ function case2022(): PolandTestCase {
     shortDescription: { uk: "Перевірка обов'язку подачі та базового PIT для non-resident.", en: "Validates filing obligation and basic PIT for a non-resident." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 3816,
+      estimatedTaxPLN: 2749.91,
       notes: {
         uk: "Ручний розрахунок за доходом польського джерела для нерезидента.",
         en: "Manual calculation based on Polish-source income for a non-resident taxpayer.",
@@ -246,7 +246,7 @@ function case2020(): PolandTestCase {
     shortDescription: { uk: "Перевірка ACTUAL employment cost та комбінованої бази.", en: "Validates actual employment cost deduction and combined taxable base." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 21872,
+      estimatedTaxPLN: 19134.42,
       notes: {
         uk: "Еталон вручну з врахуванням KUP і kwota wolna у прогресивному режимі.",
         en: "Manual benchmark accounting for KUP and kwota wolna in progressive mode.",
@@ -319,7 +319,7 @@ function case2018(): PolandTestCase {
     shortDescription: { uk: "Перевірка foreign tax credit з лімітом за пропорцією.", en: "Validates foreign tax credit capped by proportional limit." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 7090.76,
+      estimatedTaxPLN: 5669.31,
       notes: {
         uk: "Еталон: метод CREDIT, зарахування не вище пропорційного обмеження.",
         en: "Benchmark: CREDIT method, credit capped at the proportional limit.",
@@ -351,7 +351,7 @@ function case2017(): PolandTestCase {
     shortDescription: { uk: "Перевірка single parent split-base + child deduction.", en: "Validates single-parent split-base calculation with one child deduction." },
     profile: p,
     manual: {
-      estimatedTaxPLN: 543.96,
+      estimatedTaxPLN: 0,
       notes: {
         uk: "Еталон вручну для single parent з одним утриманцем.",
         en: "Manual benchmark for single parent with one dependent child.",

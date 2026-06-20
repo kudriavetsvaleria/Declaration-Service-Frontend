@@ -275,16 +275,16 @@ function calculateSelfEmployedDE(profile: TaxProfile): TaxCalculationResult {
     const estimatedTax = Math.max(0, pitEUR + soliEUR + gewerbeEUR - gewerbeCredit);
     const finalTaxDue = estimatedTax + kvEUR;
 
-    breakdown.push({ section: 'income', label: 'Валовий дохід', amount: grossRevenueEUR, currency: 'EUR', note: currency !== 'EUR' ? `Перераховано з ${currency}` : undefined });
-    breakdown.push({ section: 'selfemployed', label: `${statusLabel}: витрати (${useStd ? '25% оцінка' : 'фактичні'})`, amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
-    breakdown.push({ section: 'selfemployed', label: `${statusLabel}: оподатковувана база`, amount: taxBaseEUR, currency: 'EUR' });
-    breakdown.push({ section: 'tax', label: 'Einkommensteuer (прогресивний)', amount: pitEUR, base: taxBaseEUR, currency: 'EUR' });
-    if (soliEUR > 0) breakdown.push({ section: 'tax', label: 'Solidaritätszuschlag (5.5%)', amount: soliEUR, base: pitEUR, rate: 0.055, currency: 'EUR' });
+    breakdown.push({ section: 'income', label: l('Валовий дохід', 'Gross revenue'), amount: grossRevenueEUR, currency: 'EUR', note: currency !== 'EUR' ? l(`Перераховано з ${currency}`, `Converted from ${currency}`) : undefined });
+    breakdown.push({ section: 'selfemployed', label: `${statusLabel}: ${l('витрати', 'expenses')} (${useStd ? l('25% оцінка', '25% estimate') : l('фактичні', 'actual')})`, amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
+    breakdown.push({ section: 'selfemployed', label: `${statusLabel}: ${l('оподатковувана база', 'taxable base')}`, amount: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: l('Прибутковий податок (Einkommensteuer, прогресивний)', 'Income tax (Einkommensteuer, progressive)'), amount: pitEUR, base: taxBaseEUR, currency: 'EUR' });
+    if (soliEUR > 0) breakdown.push({ section: 'tax', label: l('Надбавка солідарності (Solidaritätszuschlag, 5.5%)', 'Solidarity surcharge (Solidaritätszuschlag, 5.5%)'), amount: soliEUR, base: pitEUR, rate: 0.055, currency: 'EUR' });
     if (!isFreiberufler && gewerbeEUR > 0) {
-        breakdown.push({ section: 'tax', label: `Gewerbesteuer (Hebesatz ${(HEBESATZ * 100).toFixed(0)}%)`, amount: gewerbeEUR, base: gewerbeBase, rate: STEUERMESSZAHL * HEBESATZ, currency: 'EUR', note: `Freibetrag ${GEWERBE_FREIBETRAG.toLocaleString()} EUR. Зарахування за §35 EStG (4,0×): ${gewerbeCredit.toFixed(2)} EUR` });
+        breakdown.push({ section: 'tax', label: l(`Промисловий податок (Gewerbesteuer, ставка муніципалітету ${(HEBESATZ * 100).toFixed(0)}%)`, `Trade tax (Gewerbesteuer, municipal rate ${(HEBESATZ * 100).toFixed(0)}%)`), amount: gewerbeEUR, base: gewerbeBase, rate: STEUERMESSZAHL * HEBESATZ, currency: 'EUR', note: l(`Неоподатковуваний мінімум ${GEWERBE_FREIBETRAG.toLocaleString()} EUR. Зарахування за §35 EStG (4,0×): ${gewerbeCredit.toFixed(2)} EUR`, `Tax-free allowance ${GEWERBE_FREIBETRAG.toLocaleString()} EUR. Credited under §35 EStG (4.0×): ${gewerbeCredit.toFixed(2)} EUR`) });
     }
-    breakdown.push({ section: 'social', label: 'Kranken- + Pflegeversicherung (18.3%)', amount: kvEUR, base: kvBase, rate: KV_RATE, currency: 'EUR', note: `Максимальна база: ${KV_MAX_BASE.toLocaleString()} EUR/рік. Freiberufler, як правило, самостійно обирають ГКВ або ПКВ.` });
-    breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `Прибутковий податок ${estimatedTax.toFixed(2)} EUR + ГКВ ${kvEUR.toFixed(2)} EUR` });
+    breakdown.push({ section: 'social', label: l('Медичне + страхування догляду (Kranken- + Pflegeversicherung, 18.3%)', 'Health + long-term care insurance (Kranken- + Pflegeversicherung, 18.3%)'), amount: kvEUR, base: kvBase, rate: KV_RATE, currency: 'EUR', note: l(`Максимальна база: ${KV_MAX_BASE.toLocaleString()} EUR/рік. Freiberufler зазвичай обирають державне (GKV) або приватне (PKV) страхування самостійно.`, `Contribution ceiling: ${KV_MAX_BASE.toLocaleString()} EUR/year. Freiberufler typically choose statutory (GKV) or private (PKV) insurance themselves.`) });
+    breakdown.push({ section: 'summary', label: l('Загальне до сплати', 'Total payable'), amount: finalTaxDue, currency: 'EUR', note: l(`Прибутковий податок ${estimatedTax.toFixed(2)} EUR + медичне страхування ${kvEUR.toFixed(2)} EUR`, `Income tax ${estimatedTax.toFixed(2)} EUR + health insurance ${kvEUR.toFixed(2)} EUR`) });
 
     return {
         totalIncomeBGN: grossRevenueEUR,

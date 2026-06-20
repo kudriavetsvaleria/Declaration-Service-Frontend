@@ -1,5 +1,5 @@
 import { ALL_VALIDATION_CASES } from "../src/lib/tax/test-registry";
-import { getCountryTaxSystem } from "../src/lib/tax/core/country-registry";
+import { getCountryTaxSystem, getCountryTaxSystemAsync } from "../src/lib/tax/core/country-registry";
 
 type Row = {
   id: string;
@@ -13,7 +13,9 @@ type Row = {
   status: "PASS" | "WARN" | "FAIL";
 };
 
-function evaluate() {
+async function evaluate() {
+  const codes = Array.from(new Set(ALL_VALIDATION_CASES.map((c) => c.countryCode)));
+  await Promise.all(codes.map((c) => getCountryTaxSystemAsync(c)));
   const rows: Row[] = ALL_VALIDATION_CASES.map((testCase) => {
     const calc = getCountryTaxSystem(testCase.countryCode).calculateTax(testCase.profile);
     const system = calc.estimatedTaxBGN;
@@ -66,4 +68,5 @@ function evaluate() {
 }
 
 evaluate();
+
 

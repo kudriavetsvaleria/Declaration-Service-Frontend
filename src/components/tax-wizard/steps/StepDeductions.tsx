@@ -17,6 +17,10 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
 
     // Family Status step
     if (stepId === 'family_status') {
+        const isPL = countryCode === 'PL';
+        const childCount = profile.deductions?.children?.length ?? 0;
+        const showSingleParentWarning =
+            isPL && profile.filingMode === 'SINGLE_PARENT' && childCount === 0;
         return (
             <div className="space-y-6 animate-in fade-in max-w-3xl">
                 <div className="border-b border-slate-200 pb-4">
@@ -25,6 +29,14 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                         {t('wizard.familyStatus.subtitle') || 'Select your family status for tax calculation purposes.'}
                     </p>
                 </div>
+
+                {showSingleParentWarning && (
+                    <Card className="p-4 border-2 border-amber-300 bg-amber-50">
+                        <p className="text-sm text-amber-900 leading-relaxed">
+                            {t('wizard.income.plSingleParentNoChildren') || 'Ви обрали статус одинокого батька, але не додали жодної дитини. Пільга не застосується — додайте дитину або змініть форму подачі.'}
+                        </p>
+                    </Card>
+                )}
 
                 <Card className="p-6">
                     <CardContent className="space-y-6 p-0">
@@ -456,7 +468,7 @@ export const StepDeductions: React.FC<StepProps> = ({ profile, setProfile, stepI
                                     />
                                     <p className="text-xs text-muted-foreground">
                                         {isMandatory
-                                            ? `Обов'язково з 2024 р. Залиште порожнім — застосується мінімум (${fmtUAH(uscAnnual)} грн).`
+                                            ? t('wizard.deductions.fopUscMandatory', { amount: fmtUAH(uscAnnual) })
                                             : t('wizard.fop.uscHint') || 'Необов\'язково. Залиште порожнім, щоб використати мінімальне нарахування.'}
                                     </p>
                                 </div>

@@ -123,6 +123,7 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
     let rentIncomePLN = 0;
     let interestIncomePLN = 0;
     let propertySaleIncomePLN = 0;
+    let employmentIncomePLN = 0;
 
     const currencyBreakdown: Record<string, number> = {};
     const breakdown: CalculationBreakdownItem[] = [];
@@ -160,6 +161,9 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
             regularIncomePLN += grossPLN;
             if (['BUSINESS', 'FREELANCE', 'OTHER'].includes(income.category)) {
                 lumpSumCoreIncomePLN += grossPLN;
+            }
+            if (income.category === 'EMPLOYMENT') {
+                employmentIncomePLN += grossPLN;
             }
         }
 
@@ -251,6 +255,31 @@ function calculateTaxPLImpl(profile: TaxProfile): TaxCalculationResult {
                     )
             });
         }
+    }
+
+    // Employee ZUS on EMPLOYMENT income — mandatory, withheld by employer.
+    // Rates 2024: emerytalne 9.76% + rentowe 1.50% + chorobowe 2.45% = 13.71%
+    // (deductible from PIT base under skala / FLAT_RATE / LUMP_SUM).
+    // Annual cap on emerytalne+rentowe portion: 30× forecast avg wage
+    // (≈234,720 PLN 2024, ≈260,190 PLN 2025); chorobowe uncapped.
+    if (employmentIncomePLN > 0) {
+        const ZUS_CAP: Record<number, number> = { 2024: 234720, 2025: 260190, 2026: 280000 };
+        const cap = ZUS_CAP[profile.taxYear] ?? 234720;
+        const cappedBase = Math.min(employmentIncomePLN, cap);
+        const employeeZus = cappedBase * 0.1126 + employmentIncomePLN * 0.0245;
+        socialSecurityPLN += employeeZus;
+        breakdown.push({
+            section: 'social',
+            label: l('ZUS працівника (13.71%) — утримано роботодавцем', 'Employee ZUS (13.71%) — withheld by employer'),
+            amount: employeeZus,
+            base: employmentIncomePLN,
+            rate: 0.1371,
+            currency: 'PLN',
+            note: l(
+                'Емеритальний 9.76% + рентовий 1.5% (ліміт 30× середньої зарплати) + лікарняний 2.45% (без ліміту). Вираховується з бази PIT.',
+                'Pension 9.76% + disability 1.5% (capped at 30× avg wage) + sick leave 2.45% (uncapped). Deductible from PIT base.'
+            )
+        });
     }
 
     // KUP for employment income (approximation)

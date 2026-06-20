@@ -112,7 +112,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                         <AlertTriangle className="mt-px h-4 w-4 shrink-0 text-amber-400" />
                         <div className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-2">
                             <span className="text-muted-foreground">
-                                Відповіді після цього кроку буде скинуто. Змінити на <span className="font-medium text-foreground">{pendingLabel}</span>?
+                                {t('wizard.residence_country.confirmChangePrefix')} <span className="font-medium text-foreground">{pendingLabel}</span>{t('wizard.residence_country.confirmChangeSuffix')}
                             </span>
                             <div className="flex gap-2">
                                 <button
@@ -120,14 +120,14 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                     onClick={() => applyCountry(pendingCountry)}
                                     className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                                 >
-                                    Змінити
+                                    {t('common.change')}
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setPendingCountry(null)}
                                     className="rounded-md px-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                                 >
-                                    Скасувати
+                                    {t('common.cancel')}
                                 </button>
                             </div>
                         </div>
@@ -556,7 +556,23 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                             <Card
                                 key={tc.value}
                                 className={`p-4 cursor-pointer border-2 transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
-                                onClick={() => setProfile(p => ({ ...p, taxClass: tc.value as any }))}
+                                onClick={() => setProfile(p => {
+                                    const nextClass = tc.value as any;
+                                    // Klasa I = single without children → wipe children/dependents
+                                    // data so it doesn't silently affect calculation later.
+                                    if (nextClass === 'KLASA_I') {
+                                        return {
+                                            ...p,
+                                            taxClass: nextClass,
+                                            deductions: {
+                                                ...p.deductions,
+                                                children: [],
+                                                dependents: { hasDependents: false, dependents: [] },
+                                            },
+                                        };
+                                    }
+                                    return { ...p, taxClass: nextClass };
+                                })}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
@@ -624,6 +640,77 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                             </Card>
                         );
                     })}
+                </div>
+
+                <Card className="p-4 bg-blue-50 border-blue-200">
+                    <div className="flex gap-3">
+                        <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+                        <div className="text-xs text-blue-900 space-y-1 leading-relaxed">
+                            <p>• {t('wizard.income.plRegimeHintProgressive') || 'Прогресивний (skala): доступний для найманих працівників і JDG.'}</p>
+                            <p>• {t('wizard.income.plRegimeHintFlatRate') || 'Liniowy 19%: лише для JDG.'}</p>
+                            <p>• {t('wizard.income.plRegimeHintLumpSum') || 'Ryczałt: лише для JDG, обмежені види діяльності.'}</p>
+                        </div>
+                    </div>
+                </Card>
+            </div>
+        );
+    }
+
+    // --- WORK LOCATION MISMATCH (gate) ---
+    if (stepId === 'work_mismatch_check') {
+        const countryCode = profile.residencePeriods[0]?.country || 'BG';
+        const countryName = COUNTRIES.find(c => c.value === countryCode)?.label || countryCode;
+        const value = profile.hasWorkLocationMismatch;
+        return (
+            <div className="space-y-6 animate-in fade-in">
+                <div>
+                    <h3 className="text-xl font-medium mb-2">
+                        {t('wizard.work_mismatch.title') || 'Did you work in a different country?'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {t('wizard.work_mismatch.subtitle') || `Sometimes while living in ${countryName} you physically perform work in another country.`}
+                    </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl">
+                    {[
+                        { v: false, label: t('common.no') || 'Ні' },
+                        { v: true, label: t('common.yes') || 'Так' },
+                    ].map(opt => {
+                        const isSelected = value === opt.v;
+                        return (
+                            <Card
+                                key={String(opt.v)}
+                                className={`p-4 cursor-pointer border-2 transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-muted hover:border-primary/50'}`}
+                                onClick={() => setProfile(p => ({ ...p, hasWorkLocationMismatch: opt.v }))}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-primary' : 'border-muted-foreground'}`}>
+                                        {isSelected && <div className="w-2 h-2 rounded-full bg-primary" />}
+                                    </div>
+                                    <Label className="flex-1 cursor-pointer font-medium">{opt.label}</Label>
+                                </div>
+                            </Card>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    }
+
+    // --- WORK LOCATION MISMATCH (details) ---
+    if (stepId === 'work_mismatch_details') {
+        return (
+            <div className="space-y-6 animate-in fade-in">
+                <div>
+                    <h3 className="text-xl font-medium mb-2">
+                        {t('wizard.work_details.title') || 'Work Location Details'}
+                    </h3>
+                    <p className="text-muted-foreground">
+                        {t('wizard.work_details.subtitle') || 'For each income source you can specify the country where the work was physically performed on the income step.'}
+                    </p>
+                </div>
+                <div className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">
+                    {t('wizard.work_details.note') || 'You can specify the work country per income source on the «Income Sources» step.'}
                 </div>
             </div>
         );

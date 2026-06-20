@@ -105,10 +105,10 @@ const COUNTRY_SE_CONFIGS: Record<string, CountrySEConfig> = {
         options: [
             {
                 value: 'FREIBERUFLER',
-                label: 'Freiberufler (вільна профессія)',
+                label: 'Freiberufler (вільна професія)',
                 limits: 'Kleinunternehmer: звільнення від ПДВ при доході < 25 000 EUR/рік (з 2025).',
                 rates: 'Einkommensteuer прогресивний 0–45% + Solidaritätszuschlag. Немає Gewerbesteuer. GKV (медичне) ~18.3%.',
-                tooltip: 'IT-спеціалісти, дизайнери, перекладачі, журналісти, лікарі, адвокати, архітектори. Реєстрація через Finanzamt (податкова). Немає торгового податку (Gewerbesteuer). Медичне страхування (GKV або PKV) - самостійно. Пенсійне страхування - переважно добровільне для вільних профессій.',
+                tooltip: 'IT-спеціалісти, дизайнери, перекладачі, журналісти, лікарі, адвокати, архітектори. Реєстрація через Finanzamt (податкова). Немає торгового податку (Gewerbesteuer). Медичне страхування (GKV або PKV) - самостійно. Пенсійне страхування - переважно добровільне для вільних професій.',
             },
             {
                 value: 'GEWERBETREIBENDER',
@@ -139,9 +139,9 @@ const COUNTRY_SE_CONFIGS: Record<string, CountrySEConfig> = {
             {
                 value: 'MICRO_ENTREPRENEUR',
                 label: 'Auto-entrepreneur / Micro-entrepreneur',
-                limits: 'Ліміт: 188 700 EUR (торгівля) / 77 700 EUR (послуги/ліберальна профессія) на рік.',
+                limits: 'Ліміт: 188 700 EUR (торгівля) / 77 700 EUR (послуги/ліберальна професія) на рік.',
                 rates: 'Cotisations sociales: 12.3% (торгівля) або 21.2% (послуги/ліберальна). PIT: abattement 71/50/34% + прогресивний IR.',
-                tooltip: 'Найпростіший режим для фрілансерів та малого бізнесу у Франції. Реєстрація онлайн через INPI. Cotisations sociales сплачуються щоквартально від виторгу. Податок на доходи (IR) розраховується після abattement (зменшення): 71% для торгівлі, 50% для послуг, 34% для ліберальних профессій (BNC).',
+                tooltip: 'Найпростіший режим для фрілансерів та малого бізнесу у Франції. Реєстрація онлайн через INPI. Cotisations sociales сплачуються щоквартально від виторгу. Податок на доходи (IR) розраховується після abattement (зменшення): 71% для торгівлі, 50% для послуг, 34% для ліберальних професій (BNC).',
             },
         ],
         financialsTitle: 'Доходи мікропідприємця (Франція)',
@@ -152,7 +152,7 @@ const COUNTRY_SE_CONFIGS: Record<string, CountrySEConfig> = {
         stdExpensePct: 0.50,
         showActivityType: true,
         notes: [
-            'Abattement (відрахування витрат) застосовується автоматично: 71% торгівля, 50% послуги, 34% ліберальна профессія.',
+            'Abattement (відрахування витрат) застосовується автоматично: 71% торгівля, 50% послуги, 34% ліберальна професія.',
             'Cotisations sociales включають пенсійні, медичні, материнські та інші внески - сплачуються на виторг.',
         ],
     },
@@ -189,6 +189,10 @@ const COUNTRY_SE_CONFIGS: Record<string, CountrySEConfig> = {
 
 export const StepSelfEmployed: React.FC<StepProps> = ({ profile, setProfile, stepId }) => {
     const { t } = useLanguage();
+    const tr = (key: string, fallback: string): string => {
+        const v = t(key);
+        return !v || v === key ? fallback : v;
+    };
     const countryCode = profile.residencePeriods[0]?.country || 'BG';
     const config = COUNTRY_SE_CONFIGS[countryCode];
 
@@ -295,9 +299,21 @@ export const StepSelfEmployed: React.FC<StepProps> = ({ profile, setProfile, ste
         const actType = profile.selfEmployedActivityType || 'SERVICES';
 
         const activityLabels: Record<string, { label: string; limits: string; rates: string }> = {
-            COMMERCIAL: { label: 'Торгівля', limits: 'Ліміт: 188 700 EUR/рік', rates: 'Abattement 71%, cotisations 12.3%' },
-            SERVICES:   { label: 'Послуги',  limits: 'Ліміт: 77 700 EUR/рік',  rates: 'Abattement 50%, cotisations 21.2%' },
-            LIBERAL:    { label: 'Ліберальна профессія', limits: 'Ліміт: 77 700 EUR/рік', rates: 'Abattement 34%, cotisations 21.2%' },
+            COMMERCIAL: {
+                label: tr('wizard.selfEmployed.fr.activityCommercialLabel', 'Торгівля'),
+                limits: tr('wizard.selfEmployed.fr.activityCommercialLimit', 'Ліміт: 188 700 EUR/рік'),
+                rates: tr('wizard.selfEmployed.fr.activityCommercialRates', 'Знижка (abattement) 71%, соц. внески 12.3%'),
+            },
+            SERVICES: {
+                label: tr('wizard.selfEmployed.fr.activityServicesLabel', 'Послуги'),
+                limits: tr('wizard.selfEmployed.fr.activityServicesLimit', 'Ліміт: 77 700 EUR/рік'),
+                rates: tr('wizard.selfEmployed.fr.activityServicesRates', 'Знижка (abattement) 50%, соц. внески 21.2%'),
+            },
+            LIBERAL: {
+                label: tr('wizard.selfEmployed.fr.activityLiberalLabel', 'Ліберальна професія'),
+                limits: tr('wizard.selfEmployed.fr.activityLiberalLimit', 'Ліміт: 77 700 EUR/рік'),
+                rates: tr('wizard.selfEmployed.fr.activityLiberalRates', 'Знижка (abattement) 34%, соц. внески 21.2%'),
+            },
         };
 
         // ── FR micro-entrepreneur limit check ─────────────────────────────────

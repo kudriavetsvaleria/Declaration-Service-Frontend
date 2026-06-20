@@ -177,7 +177,7 @@ function calculateMicroEntrepreneurFR(profile: TaxProfile): TaxCalculationResult
     const confidence = assessCalculationConfidence(profile);
     const breakdown: CalculationBreakdownItem[] = [];
     const actType = profile.selfEmployedActivityType || 'SERVICES';
-    const actLabels: Record<string, string> = { COMMERCIAL: 'Комерційна', SERVICES: 'Послуги', LIBERAL: 'Ліберальна профессія' };
+    const actLabels: Record<string, string> = { COMMERCIAL: 'Комерційна', SERVICES: 'Послуги', LIBERAL: 'Ліберальна професія' };
     const currency = profile.selfEmployedCurrency || 'EUR';
 
     const grossRevenueEUR = toEUR(profile.selfEmployedRevenue || 0, currency);
@@ -207,7 +207,7 @@ function calculateMicroEntrepreneurFR(profile: TaxProfile): TaxCalculationResult
 
     breakdown.push({ section: 'selfemployed', label: l(`Мікро-абатман ${(abatement * 100).toFixed(0)}% (${actLabels[actType]})`, `Micro abatement ${(abatement * 100).toFixed(0)}%`), amount: grossRevenueEUR * abatement, base: grossRevenueEUR, rate: abatement, currency: 'EUR' });
     breakdown.push({ section: 'selfemployed', label: l('Оподатковувана база (після абатману)', 'Taxable base (after abatement)'), amount: taxBaseEUR, currency: 'EUR' });
-    breakdown.push({ section: 'tax', label: l('Impôt sur le revenu (прогресивний)', 'Progressive income tax'), amount: pitEUR, base: taxBaseEUR, currency: 'EUR', note: `Quotient familial: ${parts} ${l('частин', 'parts')}` });
+    breakdown.push({ section: 'tax', label: l('Прибутковий податок (Impôt sur le revenu, прогресивний)', 'Income tax (Impôt sur le revenu, progressive)'), amount: pitEUR, base: taxBaseEUR, currency: 'EUR', note: `${l('Сімейний коефіцієнт (quotient familial)', 'Family quotient (quotient familial)')}: ${parts} ${l('частин', 'parts')}` });
     breakdown.push({ section: 'social', label: `Cotisations sociales URSSAF (${(MICRO_SOCIAL[actType] * 100).toFixed(1)}%)`, amount: socialEUR, base: grossRevenueEUR, rate: MICRO_SOCIAL[actType], currency: 'EUR', note: l('Пенсійні, медичні, материнські та ін. Сплачуються на валовий дохід.', 'Pension, health, maternity etc. Applied on gross revenue.') });
     if (gardeCredit > 0)  breakdown.push({ section: 'credit', label: l('Кред. garde d\'enfants (Art. 200 quater B)', 'Garde d\'enfants credit (Art. 200 quater B)'), amount: gardeCredit, currency: 'EUR' });
     if (emploiCredit > 0) breakdown.push({ section: 'credit', label: l('Кред. emploi à domicile (Art. 199 sexdecies)', 'Emploi à domicile crédit (Art. 199 sexdecies)'), amount: emploiCredit, currency: 'EUR' });
@@ -327,10 +327,10 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
         });
 
         breakdown.push({ section: 'social',
-            label: l('Прелевман соціо — доходи від оренди (17.2%)', 'Prélèvements sociaux — rental income (17.2%)'),
+            label: l('Соціальні внески (prélèvements sociaux) на дохід від оренди (17.2%)', 'Social levies (prélèvements sociaux) on rental income (17.2%)'),
             amount: rentPsEUR, base: rentTaxable, rate: PRELEVEMENTS_SOCIAUX_RATE, currency: 'EUR',
-            note: l('CSG 9.2% + CRDS 0.5% + прелевман солідарності 7.5%. Нараховується на чистий дохід від оренди. (Art. 1600-0 C CGI)',
-                    'CSG 9.2% + CRDS 0.5% + prélèvement solidarité 7.5%. Levied on net rental income. (Art. 1600-0 C CGI)') });
+            note: l('Загальний соц. внесок (CSG) 9.2% + Соц. борг (CRDS) 0.5% + Внесок солідарності 7.5%. Нараховується на чистий дохід від оренди. (Art. 1600-0 C CGI)',
+                    'General social contribution (CSG) 9.2% + Social debt repayment (CRDS) 0.5% + Solidarity levy 7.5%. Levied on net rental income. (Art. 1600-0 C CGI)') });
     }
 
     // ── ARE (France Travail unemployment benefit) — fully taxable ────────────
@@ -397,16 +397,16 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
     const pfuRate        = getFrPfu(profile.taxYear);
     const investmentTax  = pfuBaseEUR * pfuRate;
     if (investmentTax > 0)
-        breakdown.push({ section: 'tax', label: l('PFU — Прелевман фор. унік (дивіденди, відсотки)', 'PFU — Prélèvement Forfaitaire Unique (dividends, interest)'), amount: investmentTax, base: pfuBaseEUR, rate: pfuRate, currency: 'EUR', note: '12.8% IR + 17.2% PS. (Art. 200 A CGI)' });
+        breakdown.push({ section: 'tax', label: l('Єдиний фіксований податок (PFU) на дивіденди та відсотки', 'Single flat-rate withholding (PFU) on dividends & interest'), amount: investmentTax, base: pfuBaseEUR, rate: pfuRate, currency: 'EUR', note: l('12.8% податок на дохід + 17.2% соціальні внески. (Art. 200 A CGI)', '12.8% income tax + 17.2% social levies. (Art. 200 A CGI)') });
 
     // ── CEHR — Art. 223 sexies CGI ────────────────────────────────────────────
     const totalForCehr = taxableRegularEUR + pfuBaseEUR;
     const cehrEUR      = calculateCehr(totalForCehr, profile.filingMode);
     if (cehrEUR > 0)
-        breakdown.push({ section: 'tax', label: l('CEHR — Внесок на надвисокі доходи', 'CEHR — Contribution Exceptionnelle sur les Hauts Revenus'), amount: cehrEUR, base: totalForCehr, currency: 'EUR',
+        breakdown.push({ section: 'tax', label: l('Винятковий внесок на надвисокі доходи (CEHR)', 'Exceptional contribution on high incomes (CEHR)'), amount: cehrEUR, base: totalForCehr, currency: 'EUR',
             note: profile.filingMode === 'JOINT_SPOUSE'
-                ? '3% на 500k–1M EUR, 4% понад 1M EUR (Art. 223 sexies CGI)'
-                : '3% на 250k–500k EUR, 4% понад 500k EUR (Art. 223 sexies CGI)' });
+                ? l('3% на 500k–1M EUR, 4% понад 1M EUR (Art. 223 sexies CGI)', '3% on EUR 500k–1M, 4% above EUR 1M (Art. 223 sexies CGI)')
+                : l('3% на 250k–500k EUR, 4% понад 500k EUR (Art. 223 sexies CGI)', '3% on EUR 250k–500k, 4% above EUR 500k (Art. 223 sexies CGI)') });
 
     // ── Tax credits ───────────────────────────────────────────────────────────
     const donationsCredit   = calculateDonationsCreditFR(profile, taxableRegularEUR);
@@ -414,9 +414,9 @@ export function calculateTaxFR(profile: TaxProfile): TaxCalculationResult {
     const emploiCredit      = calculateEmploiDomicileCredit(profile);
     const totalCredits      = donationsCredit + gardeCredit + emploiCredit;
 
-    if (donationsCredit > 0) breakdown.push({ section: 'credit', label: l('Ред. д\'імпо — пожертви (Art. 200 CGI)', 'Réduction d\'impôt — donations (Art. 200 CGI)'), amount: donationsCredit, currency: 'EUR', note: l('75% перші €2 000 (орг. допомоги) або 66% для інших. Ліміт: 20% доходу.', '75% on first €2,000 (hardship orgs) or 66% others. Cap: 20% of taxable income.') });
-    if (gardeCredit > 0)    breakdown.push({ section: 'credit', label: l('Кредит — garde d\'enfants (Art. 200 quater B CGI)', 'Crédit — garde d\'enfants (Art. 200 quater B CGI)'), amount: gardeCredit, currency: 'EUR', note: l('50% витрат на догляд за дітьми до 6 р. (ясла, нянька). Ліміт: 3 500 EUR/дитину.', '50% of childcare costs (crèche, assistante maternelle) per child under 6. Cap: 3,500 EUR/child.') });
-    if (emploiCredit > 0)   breakdown.push({ section: 'credit', label: l('Кредит — emploi à domicile (Art. 199 sexdecies CGI)', 'Crédit — emploi à domicile (Art. 199 sexdecies CGI)'), amount: emploiCredit, currency: 'EUR', note: l('50% витрат на домашніх працівників (прибирання, догляд). Ліміт витрат: 12 000 EUR/рік.', '50% of home-service expenses. Expenses cap: 12,000 EUR/year.') });
+    if (donationsCredit > 0) breakdown.push({ section: 'credit', label: l('Зменшення податку — пожертви (Art. 200 CGI)', 'Tax reduction — donations (Art. 200 CGI)'), amount: donationsCredit, currency: 'EUR', note: l('75% перші €2 000 (орг. допомоги) або 66% для інших. Ліміт: 20% доходу.', '75% on first €2,000 (hardship orgs) or 66% otherwise. Cap: 20% of taxable income.') });
+    if (gardeCredit > 0)    breakdown.push({ section: 'credit', label: l('Кредит — догляд за дітьми (Art. 200 quater B CGI)', 'Tax credit — childcare (Art. 200 quater B CGI)'), amount: gardeCredit, currency: 'EUR', note: l('50% витрат на догляд за дітьми до 6 р. (ясла, нянька). Ліміт: 3 500 EUR/дитину.', '50% of childcare costs (crèche, child-minder) per child under 6. Cap: 3,500 EUR/child.') });
+    if (emploiCredit > 0)   breakdown.push({ section: 'credit', label: l('Кредит — найм домашніх працівників (Art. 199 sexdecies CGI)', 'Tax credit — home employment (Art. 199 sexdecies CGI)'), amount: emploiCredit, currency: 'EUR', note: l('50% витрат на домашніх працівників (прибирання, догляд). Ліміт витрат: 12 000 EUR/рік.', '50% of home-service expenses (cleaning, care). Expense cap: 12,000 EUR/year.') });
 
     const estimatedTaxEUR = Math.max(0, regularTaxEUR + investmentTax + rentPsEUR + propertySaleTaxEUR + cehrEUR - totalCredits);
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);

@@ -193,13 +193,13 @@ function calculateAutonomoES(profile: TaxProfile): TaxCalculationResult {
 
     const finalTaxDue = irpfEUR + cuotaEUR;
 
-    breakdown.push({ section: 'income', label: 'Валовий дохід (ingresos brutos)', amount: grossRevenueEUR, currency: 'EUR', note: currency !== 'EUR' ? `Перераховано з ${currency}` : undefined });
-    breakdown.push({ section: 'selfemployed', label: `Autónomo: витрати (${useStd ? '5% спрощений' : 'фактичні'})`, amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
-    breakdown.push({ section: 'selfemployed', label: 'Autónomo: Cuota de autónomos (RETA)', amount: cuotaEUR, base: netBeforeCuota, currency: 'EUR', note: `Місячна ставка: ${(cuotaEUR / 12).toFixed(0)} EUR/міс (прогресивна, залежить від доходу). Вираховується з бази ПДФО.` });
-    breakdown.push({ section: 'selfemployed', label: 'Autónomo: оподатковувана база ПДФО', amount: taxBaseEUR, currency: 'EUR' });
-    breakdown.push({ section: 'tax', label: 'IRPF - державна частина (прогресивний)', amount: stateTaxEUR, base: taxBaseEUR, currency: 'EUR' });
-    if (regionalTaxEUR > 0) breakdown.push({ section: 'tax', label: `IRPF - регіональна частина (${ES_COMMUNITY_NAMES[community] || community})`, amount: regionalTaxEUR, base: taxBaseEUR, currency: 'EUR' });
-    breakdown.push({ section: 'summary', label: 'Загальне до сплати', amount: finalTaxDue, currency: 'EUR', note: `ПДФО ${irpfEUR.toFixed(2)} EUR + Cuota ${cuotaEUR.toFixed(2)} EUR` });
+    breakdown.push({ section: 'income', label: l('Валовий дохід (ingresos brutos)', 'Gross revenue (ingresos brutos)'), amount: grossRevenueEUR, currency: 'EUR', note: currency !== 'EUR' ? l(`Перераховано з ${currency}`, `Converted from ${currency}`) : undefined });
+    breakdown.push({ section: 'selfemployed', label: l(`Autónomo: витрати (${useStd ? '5% спрощений' : 'фактичні'})`, `Autónomo: expenses (${useStd ? '5% simplified' : 'actual'})`), amount: expenseEUR, base: grossRevenueEUR, rate: useStd ? STD_EXPENSE_PCT : undefined, currency: 'EUR' });
+    breakdown.push({ section: 'selfemployed', label: l('Autónomo: соц. внесок (Cuota de autónomos, RETA)', 'Autónomo: social contribution (Cuota de autónomos, RETA)'), amount: cuotaEUR, base: netBeforeCuota, currency: 'EUR', note: l(`Місячна ставка: ${(cuotaEUR / 12).toFixed(0)} EUR/міс (прогресивна, залежить від доходу). Вираховується з бази ПДФО.`, `Monthly rate: ${(cuotaEUR / 12).toFixed(0)} EUR/mo (progressive, income-dependent). Deducted from the IRPF base.`) });
+    breakdown.push({ section: 'selfemployed', label: l('Autónomo: оподатковувана база ПДФО', 'Autónomo: taxable IRPF base'), amount: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'tax', label: l('ПДФО (IRPF) — державна частина, прогресивна', 'Personal income tax (IRPF) — state portion, progressive'), amount: stateTaxEUR, base: taxBaseEUR, currency: 'EUR' });
+    if (regionalTaxEUR > 0) breakdown.push({ section: 'tax', label: l(`ПДФО (IRPF) — регіональна частина (${ES_COMMUNITY_NAMES[community] || community})`, `Personal income tax (IRPF) — regional portion (${ES_COMMUNITY_NAMES[community] || community})`), amount: regionalTaxEUR, base: taxBaseEUR, currency: 'EUR' });
+    breakdown.push({ section: 'summary', label: l('Загальне до сплати', 'Total payable'), amount: finalTaxDue, currency: 'EUR', note: l(`ПДФО ${irpfEUR.toFixed(2)} EUR + соц. внесок (Cuota) ${cuotaEUR.toFixed(2)} EUR`, `IRPF ${irpfEUR.toFixed(2)} EUR + Cuota ${cuotaEUR.toFixed(2)} EUR`) });
 
     return {
         totalIncomeBGN: grossRevenueEUR,
@@ -343,7 +343,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
 
     breakdown.push({
         section: 'tax',
-        label: l('IRPF - державна частина (tramo estatal)', 'IRPF - state portion (tramo estatal)'),
+        label: l('ПДФО (IRPF) — державна частина (tramo estatal)', 'Personal income tax (IRPF) — state portion (tramo estatal)'),
         amount: regularTaxEUR,
         base: taxableRegularEUR,
         currency: 'EUR',
@@ -353,7 +353,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     if (hasRegional) {
         breakdown.push({
             section: 'tax',
-            label: l(`IRPF - регіональна частина (${communityName})`, `IRPF - regional portion (${communityName})`),
+            label: l(`ПДФО (IRPF) — регіональна частина (${communityName})`, `Personal income tax (IRPF) — regional portion (${communityName})`),
             amount: regionalRegularTaxEUR,
             base: taxableRegularEUR,
             currency: 'EUR',
@@ -362,7 +362,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     } else {
         breakdown.push({
             section: 'tax',
-            label: l('IRPF - регіональна частина (tramo autonómico)', 'IRPF - regional portion (tramo autonómico)'),
+            label: l('ПДФО (IRPF) — регіональна частина (tramo autonómico)', 'Personal income tax (IRPF) — regional portion (tramo autonómico)'),
             amount: 0,
             base: taxableRegularEUR,
             currency: 'EUR',
@@ -373,7 +373,7 @@ export function calculateTaxES(profile: TaxProfile): TaxCalculationResult {
     if (savingsTaxEUR > 0) breakdown.push({ section: 'tax', label: l('Податок на заощадження (державна + регіональна)', 'Savings tax (state + regional combined)'), amount: savingsTaxEUR, base: specialBaseEUR, currency: 'EUR', note: l('Доходи від заощаджень оподатковуються за фіксованими ставками.', 'Savings income taxed at flat rates (state portion). Regional savings rates are similar.') });
 
     const donationsCredit = calculateDonationsCreditES(profile, taxableRegularEUR);
-    if (donationsCredit > 0) breakdown.push({ section: 'credit', label: l('Deducción por donativos (Art. 68.3 LIRPF)', 'Deducción por donativos (Art. 68.3 LIRPF)'), amount: donationsCredit, currency: 'EUR', note: l('80% перших €250 + 35%/40% решти. База: макс. 10% base liquidable.', '80% first €250 + 35%/40% of remainder. Base capped at 10% of base liquidable.') });
+    if (donationsCredit > 0) breakdown.push({ section: 'credit', label: l('Знижка на пожертви (Art. 68.3 LIRPF)', 'Donation tax credit (Art. 68.3 LIRPF)'), amount: donationsCredit, currency: 'EUR', note: l('80% перших €250 + 35%/40% решти. База: макс. 10% оподатковуваної бази.', '80% on first €250 + 35%/40% of remainder. Base capped at 10% of taxable income (base liquidable).') });
 
     const estimatedTaxEUR = Math.max(0, regularTaxEUR + regionalRegularTaxEUR + savingsTaxEUR - donationsCredit);
     const remainingTaxEUR = Math.max(0, estimatedTaxEUR - taxPaidEUR);

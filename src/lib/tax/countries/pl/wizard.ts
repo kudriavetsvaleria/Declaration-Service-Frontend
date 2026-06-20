@@ -1,9 +1,8 @@
-﻿// Poland Wizard Steps Configuration
+// Poland Wizard Steps Configuration
 import { WizardGroup } from '../../core/country-interface';
 import { TaxProfile } from '../../types';
 import {
     hasChildren,
-    hasIncome,
     isJointFiling,
     shouldAskFinancialAssistance,
     shouldAskFamilyStatus,
@@ -11,7 +10,12 @@ import {
 } from '../shared/wizard-rules';
 
 /**
- * Get wizard groups for Poland
+ * Get wizard groups for Poland.
+ *
+ * Note: Poland does NOT have Steuerklasse (tax classes I–V). That is the
+ * German model. PL uses `filingMode` (INDIVIDUAL / JOINT_SPOUSE / SINGLE_PARENT)
+ * collected on the `family_status` step. The legacy `tax_class` step has been
+ * removed to stop confusing users with three overlapping family questions.
  */
 export function getWizardGroupsPL(): WizardGroup[] {
     return [
@@ -28,9 +32,8 @@ export function getWizardGroupsPL(): WizardGroup[] {
         },
         {
             id: 'tax_class',
-            title: 'Tax Class & Regime',
+            title: 'Tax Regime',
             steps: [
-                'tax_class',
                 'tax_regime'
             ]
         },
@@ -73,45 +76,56 @@ export function getWizardGroupsPL(): WizardGroup[] {
  * Check if step is relevant for Poland
  */
 export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
+    const isSingleParent = profile.filingMode === 'SINGLE_PARENT';
+    const isJoint = profile.filingMode === 'JOINT_SPOUSE' || isJointFiling(profile);
+    const isIndividual = !profile.filingMode || profile.filingMode === 'INDIVIDUAL';
+
     switch (stepId) {
         case 'residence_vital_interests':
             return profile.residenceStatus?.type !== 'PERMANENT_RESIDENCE';
 
         case 'income_list':
-            return hasIncome(profile);
-
+            // Hide income_list only for JDG entrepreneurs — they declare revenue
+            // via selfemployed_financials instead. Non-entrepreneurs (NONE) and
+            // employees must always be able to add wage/freelance/rental income.
+            return profile.selfEmployedStatus !== 'JDG';
 
         case 'social_insurance':
             return shouldAskSocialInsurance(profile);
 
         case 'financial_assistance':
             return shouldAskFinancialAssistance(profile);
-        
+
+        // tax_class step is no longer used for Poland — see comment on
+        // getWizardGroupsPL above. Kept here returning `false` defensively
+        // in case a stale draft still has it as currentStepId.
         case 'tax_class':
-            return true;
-        
+            return false;
+
         case 'tax_regime':
             return true;
-        
+
         case 'family_status':
             return shouldAskFamilyStatus();
-        
+
         case 'deductions_disability':
             return true;
-        
+
         case 'deductions_spouse':
-            return profile.taxClass === 'KLASA_III' || profile.taxClass === 'KLASA_IV' || isJointFiling(profile);
-        
+            // Spouse deduction only makes sense for joint filing.
+            return isJoint;
+
         case 'deductions_dependents':
-            return true;
-        
+            // Individual filers without spouse/children have no dependents.
+            return !isIndividual;
+
         case 'deductions_medical':
             // Ulga rehabilitacyjna (Art. 26 §1 pt 6 UPDOF) — only for disabled persons
             return profile.deductions?.hasDisability === true;
-        
+
         case 'deductions_internet':
             return hasChildren(profile);
-        
+
         case 'deductions_pension':
             return true;
 
@@ -121,19 +135,19 @@ export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
         case 'selfemployed_financials':
             return !!(profile.selfEmployedStatus && profile.selfEmployedStatus !== 'NONE');
 
-        // For JDG, income_list is hidden - they enter revenue via selfemployed_financials
-        case 'income_list':
-            return profile.selfEmployedStatus !== 'JDG';
-
         case 'deductions_fop':
             return false;
 
         case 'deductions_children':
+            // Individual filers without a single-parent flag have no children
+            // to declare. Joint & single-parent filings keep the step.
+            return !isIndividual || isSingleParent;
+
         case 'deductions_education':
         case 'deductions_donations':
         case 'deductions_mortgage':
             return true;
-        
+
         default:
             return true;
     }

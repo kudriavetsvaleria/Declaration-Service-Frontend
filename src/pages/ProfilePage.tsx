@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from "react";
 import { usePageTitle } from "../hooks/usePageTitle";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter, AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
-import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays, Palette, Sun, Moon, Download } from "lucide-react";
+import { LogOut, Globe, Lock, Trash2, Check, FileText, ChevronRight, User, Settings, FolderOpen, Plus, Shield, Clock, CalendarDays, Palette, Sun, Moon } from "lucide-react";
 import { useLanguage } from "../i18n/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { changePassword } from "@/api/auth";
@@ -189,6 +189,7 @@ export function ProfilePage() {
     } finally { setPwLoading(false); }
   }
 
+  // @ts-expect-error reserved for upcoming declaration-report flow
   async function handleReport(draft: DeclarationDto) {
     if (reportUrls[draft.id]) {
       window.open(reportUrls[draft.id], '_blank');
@@ -219,6 +220,7 @@ export function ProfilePage() {
     }
   }
 
+  // @ts-expect-error reserved for upcoming draft-status UI
   function isDraftComplete(draft: DeclarationDto): boolean {
     try {
       const snap = JSON.parse(draft.profileSnapshot || '{}');
@@ -268,12 +270,26 @@ export function ProfilePage() {
         @keyframes spin { to { transform: rotate(360deg); } }
         .pf-layout { padding: 48px 60px 80px; display: grid; grid-template-columns: 220px 1fr; gap: 40px; align-items: start; }
         .pf-sidebar { position: sticky; top: 88px; }
+        .pf-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+        .pf-draft-actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; }
+        .pf-draft-row { display: flex; align-items: center; gap: 14px; padding: 16px 22px; cursor: pointer; background: transparent; }
+        .pf-decls-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
         @media (max-width: 1023px) {
           .pf-layout { grid-template-columns: 1fr; padding: 28px 20px 60px; gap: 28px; }
           .pf-sidebar { position: static; top: auto; }
         }
+        @media (max-width: 720px) {
+          .pf-grid-2 { grid-template-columns: 1fr; gap: 16px; }
+          .pf-card { padding: 18px 18px; border-radius: 14px; }
+          .pf-draft-row { flex-wrap: wrap; padding: 14px 16px; gap: 12px; }
+          .pf-draft-actions { width: 100%; justify-content: flex-end; }
+        }
         @media (max-width: 480px) {
-          .pf-layout { padding: 16px 14px 48px; gap: 20px; }
+          .pf-layout { padding: 14px 12px 48px; gap: 18px; }
+          .pf-card { padding: 14px 14px; }
+          .pf-decls-header > button { width: 100%; justify-content: center; }
+          .pf-draft-row { padding: 12px 12px; }
+          .pf-name-grid { grid-template-columns: 1fr !important; }
         }
       `}</style>
 
@@ -323,7 +339,7 @@ export function ProfilePage() {
           {/* ══ DECLARATIONS ══ */}
           {tab === 'declarations' && (
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+              <div className="pf-decls-header">
                 <div>
                   <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--foreground)' }}>{t('profile.savedDeclarations') || 'Збережені декларації'}</h2>
                   {user?.role !== 'Admin' && (
@@ -371,8 +387,8 @@ export function ProfilePage() {
                     const dlBg    = dlStatus === 'overdue' ? 'rgba(239,68,68,.1)'   : dlStatus === 'soon' ? 'rgba(245,158,11,.1)' : 'rgba(16,185,129,.08)';
                     const dlBorder= dlStatus === 'overdue' ? 'rgba(239,68,68,.2)'   : dlStatus === 'soon' ? 'rgba(245,158,11,.2)' : 'rgba(16,185,129,.18)';
                     return (
-                      <div key={draft.id} className="pf-draft"
-                        style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '16px 22px', borderBottom: i < drafts.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', cursor: 'pointer', background: 'transparent' }}
+                      <div key={draft.id} className="pf-draft pf-draft-row"
+                        style={{ borderBottom: i < drafts.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none' }}
                         onClick={() => navigate(`/calculate?draft=${draft.id}`)}>
                         <div style={{ width: 42, height: 42, borderRadius: 11, flexShrink: 0, background: country ? 'rgba(99,102,241,.15)' : 'rgba(255,255,255,0.05)', border: `1px solid ${country ? 'rgba(99,102,241,.25)' : 'rgba(255,255,255,0.08)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, color: country ? '#a5b4fc' : 'var(--muted-foreground)', letterSpacing: '0.03em' }}>
                           {country || <FileText style={{ width: 16, height: 16 }} />}
@@ -400,7 +416,7 @@ export function ProfilePage() {
                             )}
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: 8, flexShrink: 0, alignItems: 'center' }} onClick={e => e.stopPropagation()}>
+                        <div className="pf-draft-actions" onClick={e => e.stopPropagation()}>
                           <button onClick={() => navigate(`/calculate?draft=${draft.id}`)} className="pf-btn-open"
                             style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 14px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)', background: 'rgba(255,255,255,0.04)', color: 'var(--foreground)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', transition: 'all .15s' }}>
                             <ChevronRight style={{ width: 12, height: 12 }} /> {t('profile.openDraft') || 'Відкрити'}
@@ -425,7 +441,7 @@ export function ProfilePage() {
                 <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--foreground)' }}>{t('profile.profileTitle') || 'Профіль'}</h2>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+              <div className="pf-grid-2">
                 {/* Account info */}
                 <div className="pf-card">
                   <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('profile.accountSection') || 'Акаунт'}</p>
@@ -461,7 +477,7 @@ export function ProfilePage() {
                 <div className="pf-card" style={{ display: 'flex', flexDirection: 'column' }}>
                   <p style={{ margin: '0 0 14px', fontSize: 11, fontWeight: 700, color: 'var(--muted-foreground)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('profile.personalData') || 'Особисті дані'}</p>
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div className="pf-name-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                     {([
                       { label: t('profile.firstNameLabel') || "Ім'я",    val: editFirst, set: setEditFirst, ph: t('profile.firstNamePh') || "Ім'я" },
                       { label: t('profile.lastNameLabel')  || 'Прізвище', val: editLast,  set: setEditLast,  ph: t('profile.lastNamePh')  || 'Прізвище' },
@@ -522,7 +538,7 @@ export function ProfilePage() {
 
           {/* ══ SETTINGS ══ */}
           {tab === 'settings' && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20, alignItems: 'start' }}>
+            <div className="pf-grid-2">
 
               {/* Language card */}
               <div className="pf-card">

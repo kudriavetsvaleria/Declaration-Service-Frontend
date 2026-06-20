@@ -227,8 +227,18 @@ export function HomePage() {
           {/* Left */}
           <div className="ds-hero-left">
             <h1 className="ds-hero-h1">
-              {t('home.heroTitle').split(' ').slice(0, 3).join(' ')}<br />
-              <span className="ds-hero-accent">{t('home.heroTitle').split(' ').slice(3).join(' ')}</span>
+              {(() => {
+                const tokens = t('home.heroTitle').split(' ');
+                const accentCount = Math.min(2, tokens.length - 1);
+                const head = tokens.slice(0, tokens.length - accentCount).join(' ');
+                const accent = tokens.slice(tokens.length - accentCount).join(' ');
+                return (
+                  <>
+                    {head}<br />
+                    <span className="ds-hero-accent">{accent}</span>
+                  </>
+                );
+              })()}
             </h1>
 
             <p className="ds-hero-sub">{t('home.heroDescription')}</p>

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { StatusBadge } from "./StatusBadge";
 import type { DeclarationDto } from "../api/declarations";
+import { useLanguage } from "@/i18n/LanguageContext";
 
 interface DeclarationCardProps {
   declaration: DeclarationDto;
@@ -8,9 +9,9 @@ interface DeclarationCardProps {
 }
 
 export function DeclarationCard({ declaration, onDelete }: DeclarationCardProps) {
+  const { t, language } = useLanguage();
   const canEdit = declaration.status !== "Completed" && declaration.status !== "Submitted";
-
-
+  const dateLocale = language === "uk" ? "uk-UA" : "en-US";
 
   return (
     <div className="declaration-card">
@@ -24,11 +25,11 @@ export function DeclarationCard({ declaration, onDelete }: DeclarationCardProps)
       <div className="declaration-card-body">
         <div className="declaration-card-info">
           <div className="declaration-card-meta">
-            <span className="declaration-card-label">Створено:</span>
-            <span>{new Date(declaration.createdAtUtc).toLocaleDateString("uk-UA")}</span>
+            <span className="declaration-card-label">{t("declarationCard.createdAt")}</span>
+            <span>{new Date(declaration.createdAtUtc).toLocaleDateString(dateLocale)}</span>
           </div>
           <div className="declaration-card-id">
-            <span className="declaration-card-label">ID:</span>
+            <span className="declaration-card-label">{t("declarationCard.idLabel")}</span>
             <code>{declaration.id.substring(0, 8)}...</code>
           </div>
         </div>
@@ -39,14 +40,14 @@ export function DeclarationCard({ declaration, onDelete }: DeclarationCardProps)
           to={`/declarations/${declaration.id}`}
           className="btn btn-sm btn-primary"
         >
-          Відкрити
+          {t("common.open")}
         </Link>
         {canEdit && (
           <Link
             to={`/declarations/${declaration.id}?edit=true`}
             className="btn btn-sm"
           >
-            Редагувати
+            {t("common.edit")}
           </Link>
         )}
         {onDelete && canEdit && (
@@ -54,11 +55,10 @@ export function DeclarationCard({ declaration, onDelete }: DeclarationCardProps)
             className="btn btn-sm btn-danger"
             onClick={() => onDelete(declaration.id)}
           >
-            Видалити
+            {t("common.delete")}
           </button>
         )}
       </div>
     </div>
   );
 }
-
