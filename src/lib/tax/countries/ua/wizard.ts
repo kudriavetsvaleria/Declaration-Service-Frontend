@@ -63,9 +63,6 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
             // Always shown when user is NOT a FOP (user adds income here directly)
             return !isFop;
 
-        // ─────────────────────────────────────────────────────────────────────
-            return true;
-
         case 'social_insurance':
             // UA employees haven't paid USC themselves since 2016 (employer pays 22%).
             // FOP USC is captured separately in fop_financials via fopUscActual.
@@ -83,17 +80,13 @@ export function isStepRelevantUA(stepId: string, profile: TaxProfile): boolean {
             return !isFop;
 
         case 'deductions_disability':
-            // PSP (ст. 169 ПКУ) applies only to employment income — hide for FOP and when no EMPLOYMENT income
-            if (isFop) return false;
-            return profile.incomes.some(i => i.category === 'EMPLOYMENT');
-
         case 'deductions_education':
         case 'deductions_voluntary':
         case 'deductions_donations':
-            // ст. 166 ПКУ: знижка застосовується виключно до зарплатного доходу (ст. 166.4 ПКУ).
-            // ФОП не має права, фрілансери/орендодавці без зарплати — теж.
-            if (isFop) return false;
-            return profile.incomes.some(i => i.category === 'EMPLOYMENT');
+            // Показуємо для всіх не-ФОП користувачів. Калькулятор застосує пільгу
+            // лише якщо є зарплатний дохід (ст. 166, 169 ПКУ); кроки залишаються
+            // видимими, щоб користувач розумів, що таке вирахування існує.
+            return !isFop;
 
         default:
             return true;

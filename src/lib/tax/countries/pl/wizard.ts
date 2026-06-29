@@ -139,14 +139,18 @@ export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
             return false;
 
         case 'deductions_children':
-            // Individual filers without a single-parent flag have no children
-            // to declare. Joint & single-parent filings keep the step.
-            return !isIndividual || isSingleParent;
+            // All PL filers may have children eligible for ulga na dzieci,
+            // regardless of filing mode (Art. 27f UPDOF).
+            return true;
 
         case 'deductions_education':
         case 'deductions_donations':
-        case 'deductions_mortgage':
             return true;
+
+        case 'deductions_mortgage':
+            // Polish ulga odsetkowa was abolished — applies only to loans taken
+            // before 2007. Not relevant for the vast majority of users.
+            return false;
 
         default:
             return true;

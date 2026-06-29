@@ -595,6 +595,8 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
             { value: 'FLAT_RATE', label: t('wizard.tax_regime.FLAT_RATE') || 'Єдина ставка (19%)' },
             { value: 'LUMP_SUM', label: t('wizard.tax_regime.LUMP_SUM') || 'Річна сума (ryczałt)' }
         ];
+        const selectedRegime = profile.taxRegime || 'PROGRESSIVE';
+        const isJdgOnlyRegime = selectedRegime === 'FLAT_RATE' || selectedRegime === 'LUMP_SUM';
 
         return (
             <div className="space-y-6 animate-in fade-in">
@@ -617,7 +619,7 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
 
                 <div className="space-y-3">
                     {taxRegimes.map(tr => {
-                        const isSelected = profile.taxRegime === tr.value;
+                        const isSelected = selectedRegime === tr.value;
                         return (
                             <Card
                                 key={tr.value}
@@ -628,7 +630,15 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                                         (nextRegime === 'FLAT_RATE' || nextRegime === 'LUMP_SUM') &&
                                         p.filingMode && p.filingMode !== 'INDIVIDUAL'
                                             ? 'INDIVIDUAL' : p.filingMode;
-                                    return { ...p, taxRegime: nextRegime, filingMode: nextFilingMode };
+                                    // FLAT_RATE (liniowy) and LUMP_SUM (ryczałt) are legally
+                                    // available only to JDG sole proprietors. Set the status
+                                    // automatically so isStepValid passes and Далі is enabled;
+                                    // the selfemployed_gate step will let the user confirm details.
+                                    const nextSelfEmployed =
+                                        (nextRegime === 'FLAT_RATE' || nextRegime === 'LUMP_SUM')
+                                            ? 'JDG'
+                                            : p.selfEmployedStatus;
+                                    return { ...p, taxRegime: nextRegime, filingMode: nextFilingMode, selfEmployedStatus: nextSelfEmployed };
                                 })}
                             >
                                 <div className="flex items-center gap-3">
@@ -641,6 +651,18 @@ export const StepResidence: React.FC<StepProps> = ({ profile, setProfile, stepId
                         );
                     })}
                 </div>
+
+                {isJdgOnlyRegime && (
+                    <Card className="p-4 border-amber-300 bg-amber-50">
+                        <div className="flex gap-3">
+                            <Info className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+                            <p className="text-xs text-amber-900 leading-relaxed">
+                                {t('wizard.tax_regime.jdgRequired') ||
+                                    'Цей режим доступний лише для підприємців (JDG). На наступному кроці ми уточнимо ваш статус самозайнятості.'}
+                            </p>
+                        </div>
+                    </Card>
+                )}
 
                 <Card className="p-4 bg-blue-50 border-blue-200">
                     <div className="flex gap-3">
