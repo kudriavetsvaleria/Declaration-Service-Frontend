@@ -15,9 +15,13 @@ dist-ssr
 .env.*
 !.env.example
 
+# Temp validation build output
+.tmp-validation/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+.claude/
 .idea
 .DS_Store
 *.suo
