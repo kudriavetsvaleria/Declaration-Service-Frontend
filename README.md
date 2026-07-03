@@ -45,9 +45,11 @@ The wizard adapts each step to the chosen country, then calculates the result an
 
 ### Screens
 
-| FAQ | Resources | Profile |
-|:---:|:---------:|:-------:|
-| <img src="./assets/en/questions.png" width="270"/> | <img src="./assets/en/resources.png" width="270"/> | <img src="./assets/en/profile.png" width="270"/> |
+| FAQ | Resources |
+|:---:|:---------:|
+| <img src="./assets/en/questions.png" width="420"/> | <img src="./assets/en/resources.png" width="420"/> |
+| **Declarations** | **Settings** |
+| <img src="./assets/en/declarations.png" width="420"/> | <img src="./assets/en/settings.png" width="420"/> |
 
 ---
 

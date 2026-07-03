@@ -45,9 +45,11 @@
 
 ### Екрани
 
-| Питання | Ресурси | Профіль |
-|:-------:|:-------:|:-------:|
-| <img src="./assets/uk/questions.png" width="270"/> | <img src="./assets/uk/resources.png" width="270"/> | <img src="./assets/uk/profile.png" width="270"/> |
+| Питання | Ресурси |
+|:-------:|:-------:|
+| <img src="./assets/uk/questions.png" width="420"/> | <img src="./assets/uk/resources.png" width="420"/> |
+| **Декларації** | **Налаштування** |
+| <img src="./assets/uk/declarations.png" width="420"/> | <img src="./assets/uk/settings.png" width="420"/> |
 
 ---
 
