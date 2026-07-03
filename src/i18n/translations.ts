@@ -8,6 +8,8 @@ const en = {
         testing: 'Testing',
         faq: 'FAQ',
         support: 'Resources',
+        login: 'Sign in',
+        register: 'Sign up',
         appName: 'Declaration Service',
     },
     common: {
@@ -32,6 +34,8 @@ const en = {
         idLabel: 'ID:',
     },
     wizard: {
+        taxWizard: 'Tax Wizard',
+        myTaxJourney: 'My Path',
         add: 'Add',
         remove: 'Remove',
         dateStart: 'Start Date',
@@ -857,6 +861,8 @@ const en = {
         residence_vital_interests: 'Vital Interests',
         tax_class: 'Tax Class',
         tax_regime: 'Tax Regime',
+        selfemployed_gate: 'Self-employment',
+        selfemployed_financials: 'Self-employment Income',
         income_list: 'Income Sources',
         income_inheritance: 'Inheritance & Gifts',
         assets_ukraine: 'Foreign Assets',
@@ -1027,6 +1033,8 @@ const uk = {
         testing: 'Тестування',
         faq: 'Питання',
         support: 'Ресурси',
+        login: 'Вхід',
+        register: 'Реєстрація',
         appName: 'Declaration Service',
     },
     common: {
@@ -1070,6 +1078,8 @@ const uk = {
         residence_vital_interests: 'Центр інтересів',
         tax_class:               'Податковий клас',
         tax_regime:              'Податковий режим',
+        selfemployed_gate:       'Самозайнятість',
+        selfemployed_financials: 'Дохід від самозайнятості',
         income_list:             'Джерела доходу',
         income_inheritance:      'Спадщина та подарунки',
         assets_ukraine:          'Активи в Україні',
@@ -1101,6 +1111,8 @@ const uk = {
         ES: 'Іспанія',  FR: 'Франція', UA: 'Україна',
     },
     wizard: {
+        taxWizard: 'Податковий майстер',
+        myTaxJourney: 'Мій шлях',
         add: 'Додати',
         remove: 'Видалити',
         dateStart: 'Дата початку',

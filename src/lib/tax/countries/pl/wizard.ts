@@ -76,7 +76,6 @@ export function getWizardGroupsPL(): WizardGroup[] {
  * Check if step is relevant for Poland
  */
 export function isStepRelevantPL(stepId: string, profile: TaxProfile): boolean {
-    const isSingleParent = profile.filingMode === 'SINGLE_PARENT';
     const isJoint = profile.filingMode === 'JOINT_SPOUSE' || isJointFiling(profile);
     const isIndividual = !profile.filingMode || profile.filingMode === 'INDIVIDUAL';
 
