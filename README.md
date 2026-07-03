@@ -4,7 +4,7 @@
 
 </div>
 
-# Declaration Service — Frontend
+# Declaration Service - Frontend
 
 Web app that guides Ukrainians living in the EU through an interactive wizard to
 determine their tax residence and obligations, with an instant in-browser tax estimate.
@@ -19,11 +19,11 @@ Built with **React 19**, **TypeScript**, and **Vite**.
 
 ## ✨ Features
 
-- **Tax wizard** — a multi-step flow (residence → income → deductions → summary) that adapts to the selected country
-- **Client-side tax engine** for six countries — Bulgaria, Poland, Germany, France, Spain, Ukraine
+- **Tax wizard** - a multi-step flow (residence → income → deductions → summary) that adapts to the selected country
+- **Client-side tax engine** for six countries - Bulgaria, Poland, Germany, France, Spain, Ukraine
 - **Tax-treaty analysis** for double-taxation between Ukraine and EU countries
-- **Auth** — email/password and Google OAuth, with protected routes
-- **Bilingual UI** — instant switching between **Ukrainian (UA)** and **English (EN)**
+- **Auth** - email/password and Google OAuth, with protected routes
+- **Bilingual UI** - instant switching between **Ukrainian (UA)** and **English (EN)**
 - **Dark / Light** theme
 - **Accessible UI** built on shadcn/ui (Radix) and Tailwind CSS
 
@@ -31,7 +31,7 @@ Built with **React 19**, **TypeScript**, and **Vite**.
 
 ## 🎬 Demo
 
-Pick a country on the home screen — the carousel covers all six supported countries:
+Pick a country on the home screen - the carousel covers all six supported countries:
 
 ![Country carousel](./assets/en/carousel.gif)
 
@@ -67,7 +67,7 @@ The wizard adapts each step to the chosen country, then calculates the result an
 ### Prerequisites
 
 - Node.js 22.12+
-- A running [backend](https://github.com/kudriavetsvaleria/Declaration-Service-Backend) (optional — the tax estimate works fully client-side)
+- A running [backend](https://github.com/kudriavetsvaleria/Declaration-Service-Backend) (optional - the tax estimate works fully client-side)
 
 ### Setup
 
